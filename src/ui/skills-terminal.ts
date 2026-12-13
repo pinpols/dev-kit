@@ -205,11 +205,7 @@ export function showSummary(
   }
   if (run.report_path) {
     out.push(`  📄 ${p.accent(tildePath(run.report_path))}`);
-    out.push(
-      p.dim(
-        "  提示: 输入 /open 打开网页，/open md 打开 Markdown，/open csv 打开表格，/open dir 打开目录",
-      ),
-    );
+    out.push(p.dim("  下一步: 输入 /open 直接查看报告（也支持 /open md · /open csv）"));
   }
   return out.join("\n");
 }

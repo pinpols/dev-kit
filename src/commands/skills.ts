@@ -33,6 +33,7 @@ import {
 import { findFinding, latestReviews, ReviewStore } from "../modules/skills/review.ts";
 import { runUnify } from "../modules/skills/unify.ts";
 import { showSummary, TerminalProgress } from "../ui/skills-terminal.ts";
+import { tildePath } from "../ui/theme.ts";
 import { formatUnifyTerminal } from "../ui/unify-terminal.ts";
 
 const positive = { positive: true };
@@ -264,8 +265,8 @@ async function listReports(args: Args): Promise<Result> {
       throw new UsageError(target ? `未找到报告文件: ${target}` : "没有找到可打开的扫描报告");
     }
     const ok = await openWithSystem(target);
-    if (!ok) throw new UsageError(`无法使用系统默认应用打开: ${target}`);
-    return result({ opened: target }, `✓ 已使用系统默认应用打开: ${target}`);
+    if (!ok) throw new UsageError(`无法使用系统默认应用打开: ${tildePath(target)}`);
+    return result({ opened: target }, `  已打开 ${tildePath(target)}`);
   }
 
   return result(paths, paths.join("\n") || "没有找到扫描报告");

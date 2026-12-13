@@ -726,7 +726,7 @@ function WorkbenchApp({
                   <Text color="#94A3B8">/exit</Text>
                   <Text color="#64748B"> 退出</Text>
                 </>
-              ) : buf.startsWith("/") && buf.endsWith(" ") ? (
+              ) : buf.trim().length > 0 && buf.endsWith(" ") ? (
                 <>
                   <Text color="#94A3B8">Enter</Text>
                   <Text color="#64748B"> 执行 · </Text>
@@ -739,11 +739,11 @@ function WorkbenchApp({
                 <>
                   <Text color="#94A3B8">Tab</Text>
                   <Text color="#64748B"> 补全 · </Text>
-                  <Text color="#94A3B8">/help</Text>
+                  <Text color="#94A3B8">help</Text>
                   <Text color="#64748B"> 帮助 · </Text>
-                  <Text color="#94A3B8">/tasks</Text>
+                  <Text color="#94A3B8">tasks</Text>
                   <Text color="#64748B"> 任务 · </Text>
-                  <Text color="#94A3B8">/exit</Text>
+                  <Text color="#94A3B8">exit</Text>
                   <Text color="#64748B"> 退出</Text>
                 </>
               )}

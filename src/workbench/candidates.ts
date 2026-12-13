@@ -173,9 +173,11 @@ export function workbenchSuggestions(
   usageScores?: ReadonlyMap<string, number>,
 ): [number, Map<string, string>] {
   const trimmed = rawLine.trimStart();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("/ ")) return [0, new Map()];
+  if (!trimmed || trimmed.startsWith("/ ")) return [0, new Map()];
 
-  const body = trimmed.slice(1);
+  const hasSlash = trimmed.startsWith("/");
+  const body = hasSlash ? trimmed.slice(1) : trimmed;
+  const normalizedRaw = hasSlash ? trimmed : `/${trimmed}`;
   const tokens = body.trim().length ? body.trim().split(/\s+/) : [];
   const trailingSpace = /\s$/.test(trimmed);
   const lastToken = !trailingSpace && tokens.length > 0 ? tokens[tokens.length - 1]! : "";
@@ -183,13 +185,10 @@ export function workbenchSuggestions(
   // Option / option-value completion: ONLY open when the user explicitly types
   // `-...` or is filling a value for an option that takes an argument (e.g. `--engine `).
   if (lastToken.startsWith("-") || body.includes(" -")) {
-    const [pLen, raw] = suggestions(registry, module, rawLine);
-    // If trailing space and no pending option value (all choices start with `-`),
-    // stay quiet until the user types `-` so they can just press Enter to run!
+    const [pLen, raw] = suggestions(registry, module, normalizedRaw);
     if (trailingSpace && [...raw.keys()].every((k) => k.startsWith("-"))) {
       return [0, new Map()];
     }
-    // Put business options first, hide redundant `-h` / `-v` short aliases, put `--help` last.
     const ordered = new Map<string, string>();
     let helpEntry: [string, string] | null = null;
     for (const [k, v] of raw) {
@@ -214,10 +213,11 @@ export function workbenchSuggestions(
   const startNode = module.length ? registry.find(module) : registry.root;
   if (!startNode) return [0, new Map()];
 
+  const prefixChar = hasSlash ? "/" : "";
   const flat: Array<[string, string]> = [];
   const collect = (node: Node, prefixParts: string[]) => {
     if (node.spec) {
-      const cmd = `/${prefixParts.join(" ")}`;
+      const cmd = `${prefixChar}${prefixParts.join(" ")}`;
       const badge = node.spec.mutates ? " [需 --yes]" : "";
       flat.push([cmd, `${node.spec.summary}${badge}`]);
       return;
@@ -228,39 +228,42 @@ export function workbenchSuggestions(
   };
   collect(startNode, []);
   for (const [nav, desc] of Object.entries(NAV_HELP)) {
-    flat.push([`/${nav}`, desc]);
+    flat.push([`${prefixChar}${nav}`, desc]);
   }
-  flat.push(["/tasks", "查看/取消后台运行中的任务"]);
-  flat.push(["/open", "用系统默认应用打开最新报告（/open [html|md|csv|dir|路径]）"]);
+  flat.push([`${prefixChar}tasks`, "查看/取消后台运行中的任务"]);
+  flat.push([`${prefixChar}open`, "用系统默认应用打开最新报告（open [html|md|csv|dir|路径]）"]);
 
-  const scoreOf = (cmd: string) => usageScores?.get(cmd) ?? 0;
+  const canonical = (cmd: string) => (cmd.startsWith("/") ? cmd : `/${cmd}`);
+  const scoreOf = (cmd: string) => usageScores?.get(canonical(cmd)) ?? 0;
 
-  const query = trimmed.toLowerCase();
+  const query = body.toLowerCase();
   const replaceLen = [...trimmed].length;
-  if (query === "/") {
-    flat.sort((a, b) => scoreOf(b[0]) - scoreOf(a[0]) || priorityRank(a[0]) - priorityRank(b[0]));
+  if (query === "") {
+    flat.sort(
+      (a, b) =>
+        scoreOf(b[0]) - scoreOf(a[0]) ||
+        priorityRank(canonical(a[0])) - priorityRank(canonical(b[0])),
+    );
     return [replaceLen, new Map(flat)];
   }
 
   // Rank (aligned with Claude Code commandSuggestions.ts):
   //   0) command prefix match
-  //   1) command segment/token match (e.g. `/unify` -> `/skills unify check`)
-  //   2) fuzzy subsequence match (e.g. `/skls` -> `/skills ...`)
-  //   3) description match (e.g. `/整理` -> `/skills unify check`, `/快照` -> `/storage backup`)
-  const qNoSlash = query.slice(1);
-  const qTokens = qNoSlash.split(/\s+/).filter(Boolean);
+  //   1) command segment/token match (e.g. `unify` -> `skills unify check`)
+  //   2) fuzzy subsequence match (e.g. `skls` -> `skills ...`)
+  //   3) description match (e.g. `整理` -> `skills unify check`, `快照` -> `storage backup`)
+  const qTokens = query.split(/\s+/).filter(Boolean);
   const scored: Array<{ rank: number; entry: [string, string] }> = [];
   for (const entry of flat) {
-    const hay = entry[0].toLowerCase();
-    const hayNoSlash = hay.slice(1);
+    const hayNoSlash = canonical(entry[0]).slice(1).toLowerCase();
     const desc = entry[1].toLowerCase();
-    if (hay.startsWith(query)) {
+    if (hayNoSlash.startsWith(query)) {
       scored.push({ rank: 0, entry });
     } else if (qTokens.every((t) => hayNoSlash.includes(t))) {
       scored.push({ rank: 1, entry });
     } else {
       let qi = 0;
-      const needle = qNoSlash.replace(/\s+/g, "");
+      const needle = query.replace(/\s+/g, "");
       let fuzzy = false;
       for (const ch of hayNoSlash) {
         if (ch === needle[qi]) qi++;
@@ -280,7 +283,7 @@ export function workbenchSuggestions(
     (a, b) =>
       a.rank - b.rank ||
       scoreOf(b.entry[0]) - scoreOf(a.entry[0]) ||
-      priorityRank(a.entry[0]) - priorityRank(b.entry[0]),
+      priorityRank(canonical(a.entry[0])) - priorityRank(canonical(b.entry[0])),
   );
   return [replaceLen, new Map(scored.map((s) => s.entry))];
 }

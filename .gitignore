@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+*.db
+*.db-*
+*.sqlite*
+.env*
+*.pem
+*.key
+reports/
+backups/
+logs/
+local/
+dist/
+.DS_Store

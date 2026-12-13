@@ -1,0 +1,15 @@
+[report]
+output_dir = "~/Downloads"
+auto_open = true
+[scan]
+jobs = 4
+timeout_seconds = 180
+cache_ttl_days = 7
+incremental = true
+[storage]
+db_path = "~/.local/share/devkit/devkit.db"
+busy_timeout_ms = 5000
+[git]
+roots = ["~/Projects"]
+[security]
+network_allowed = false

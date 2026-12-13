@@ -593,20 +593,23 @@ function WorkbenchApp({
 
   return (
     <Box flexDirection="column" width={cols}>
-      {/* Live non-blocking background task bar (strictly clamped < cols so it never wraps) */}
+      {/* Live non-blocking background task bar (compact <= 55 cols so window shrink never reflows) */}
       {runningTasks.length > 0 && (
         <Box flexDirection="column" width={cols} paddingX={1}>
           {runningTasks.map((t) => {
             const cleanProg = t.progress.replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/, "");
-            const headLen = t.id.length + t.command.length + 16;
-            const progText = fitVisible(cleanProg, Math.max(12, cols - headLen)).trimEnd();
+            // Extract concise count/percent if it's a TerminalProgress line (avoids duplicate clock & overflow)
+            const m = cleanProg.match(/(\d+\/\d+\s*\(\d+%\))(?:\s*·\s*(缓存\s*\d+))?/);
+            const compact = m
+              ? [m[1], m[2]].filter(Boolean).join(" · ")
+              : fitVisible(cleanProg, Math.max(12, Math.min(30, cols - 30))).trimEnd();
             return (
               <Text key={t.id} wrap="truncate-end">
                 <Text color="#38BDF8">{spin} </Text>
                 <Text color="#F8FAFC" bold>
                   [{t.id}] {t.command}
                 </Text>{" "}
-                <Text color="#94A3B8">{progText}</Text>{" "}
+                <Text color="#94A3B8">{compact}</Text>{" "}
                 <Text color="#64748B">({formatElapsed(t.startedAt)})</Text>
               </Text>
             );

@@ -73,8 +73,10 @@ if [ "$owned" -eq 1 ] && [ "$(shasum -a 256 "$target" | awk '{print $1}')" = "$n
   exit 0
 fi
 
-cp "$binary" "$target"
-chmod 0755 "$target"
+tmp_target="$prefix/.devctl.tmp.$$"
+cp "$binary" "$tmp_target"
+chmod 0755 "$tmp_target"
+mv -f "$tmp_target" "$target"
 printf '%s  %s\n' "$new_sha" "$target" > "$manifest"
 echo "已安装 $target ($new_sha)"
 echo "PATH 需包含 ${prefix}；卸载运行 scripts/uninstall.sh --prefix '${prefix}'。"

@@ -21,7 +21,7 @@
 ## 目标技术栈（TS 阶段适用）
 
 - 运行时 Bun（版本写入 `.bun-version` 与 `packageManager`），TypeScript strict，`bun:sqlite`、Bun 内置 TOML、`Bun.spawn`；测试 `bun test`；开发依赖仅 `typescript`、`@types/bun`、`@biomejs/biome`。
-- 运行时第三方依赖预算为 0。新增任何依赖（含候选 `zod`、`yargs`）须先写明替代方案、收益、体积与启动成本，并经用户批准；同步更新 `package.json`、`bun.lock`、CI 与回退说明。
+- 运行时依赖仅限交互工作台按需加载的 `ink` + `react`（经用户确认引入，非全屏 inline 渲染，直接命令与 `DEVKIT_BASIC=1` 不加载；核心、命令、业务模块与适配器仍保持 0 第三方依赖）。新增任何其他依赖须先写明替代方案、收益、体积与启动成本，并经用户批准；同步更新 `package.json`、`bun.lock`、CI 与回退说明。
 - 提交 `bun.lock`，用 `bun install --frozen-lockfile`；不得提交 `node_modules`、数据库及其 `-wal/-shm`、报告和凭据。
 - 发布形态为 `bun build --compile` 单文件；资源（SQL、CSS、JS、TOML）以文本导入嵌入，不依赖运行时联网或外部字体。
 

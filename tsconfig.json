@@ -13,6 +13,7 @@
     "noFallthroughCasesInSwitch": true,
     "noImplicitOverride": true,
     "skipLibCheck": true,
+    "jsx": "react-jsx",
     "types": ["bun"]
   },
   "include": ["src", "test", "bun-env.d.ts"]

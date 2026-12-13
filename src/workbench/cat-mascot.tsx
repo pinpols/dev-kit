@@ -54,10 +54,11 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
       nose: " ᴥ ",
       eyeR: phase < 6 ? "◑" : "◐",
       faceRight: " )",
-      botPrefix: " ",
-      pawsLeft: "╰─",
-      pawsCenter: alt ? "▪═▪" : "═▪═",
-      pawsRight: "─╯",
+      botPrefix: "",
+      pawsLeft: "( ",
+      pawsCenter: alt ? "u   u" : " u u ",
+      pawsRight: " )",
+      botSuffix: alt ? "~" : "∿",
     };
   }
 
@@ -76,10 +77,11 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
       nose: " ᴥ ",
       eyeR: "◐",
       faceRight: " )",
-      botPrefix: " ",
-      pawsLeft: "╰─",
-      pawsCenter: alt ? "▪═▪" : "═▪═",
-      pawsRight: "─╯",
+      botPrefix: "",
+      pawsLeft: "( ",
+      pawsCenter: alt ? "u ▪ u" : "u ═ u",
+      pawsRight: " )",
+      botSuffix: alt ? "~" : "∿",
     };
   }
 
@@ -100,10 +102,11 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
       nose: " ᴥ ",
       eyeR: "^",
       faceRight: " )",
-      botPrefix: "  ",
-      pawsLeft: "╰─",
-      pawsCenter: "═✓═",
-      pawsRight: "─╯",
+      botPrefix: " ",
+      pawsLeft: "( ",
+      pawsCenter: "u ✓ u",
+      pawsRight: " )",
+      botSuffix: "♪",
     };
   }
 
@@ -124,10 +127,11 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
       nose: " ᴥ ",
       eyeR: "◉",
       faceRight: " )",
-      botPrefix: "  ",
-      pawsLeft: "╰─",
-      pawsCenter: "═!═",
-      pawsRight: "─╯",
+      botPrefix: " ",
+      pawsLeft: "( ",
+      pawsCenter: "u ! u",
+      pawsRight: " )",
+      botSuffix: "~",
     };
   }
 
@@ -145,22 +149,23 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
       nose: " ᴥ ",
       eyeR: "×",
       faceRight: " )",
-      botPrefix: " ",
-      pawsLeft: "╰─",
-      pawsCenter: "═✕═",
-      pawsRight: "─╯",
+      botPrefix: "",
+      pawsLeft: "( ",
+      pawsCenter: "u ✕ u",
+      pawsRight: " )",
     };
   }
 
   // Calm idle cycle: sit -> ear twitch -> blink -> gentle glance -> cozy nap -> sit
   const phase = tick % 28;
+  const tail = phase % 4 === 0 ? "∿" : "~";
   if (phase === 6 || phase === 15) {
     return {
       leftPad: 5,
       furColor: "#F59E0B",
       eyeColor: "#FEF3C7",
       noseColor: "#FB7185",
-      accentColor: "#38BDF8",
+      accentColor: "#F59E0B",
       topPrefix: " ",
       ears: "/\\___/\\",
       faceLeft: "( ",
@@ -168,10 +173,11 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
       nose: " ᴥ ",
       eyeR: "-",
       faceRight: " )",
-      botPrefix: " ",
-      pawsLeft: "╰─",
-      pawsCenter: "═══",
-      pawsRight: "─╯",
+      botPrefix: "",
+      pawsLeft: "( ",
+      pawsCenter: "u   u",
+      pawsRight: " )",
+      botSuffix: tail,
     };
   }
 
@@ -182,7 +188,7 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
       furColor: "#F59E0B",
       eyeColor: "#FEF3C7",
       noseColor: "#FB7185",
-      accentColor: "#38BDF8",
+      accentColor: "#F59E0B",
       topPrefix: " ",
       ears: lookLeft ? "╱\\___/\\" : "/\\___/╲",
       faceLeft: "( ",
@@ -190,10 +196,11 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
       nose: " ᴥ ",
       eyeR: lookLeft ? "◐" : "◑",
       faceRight: " )",
-      botPrefix: " ",
-      pawsLeft: "╰─",
-      pawsCenter: "═══",
-      pawsRight: "─╯",
+      botPrefix: "",
+      pawsLeft: "( ",
+      pawsCenter: "u   u",
+      pawsRight: " )",
+      botSuffix: tail,
     };
   }
 
@@ -213,10 +220,11 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
       nose: " ᴥ ",
       eyeR: "-",
       faceRight: " )",
-      botPrefix: " ",
-      pawsLeft: "╰─",
-      pawsCenter: "───",
-      pawsRight: "─╯",
+      botPrefix: "",
+      pawsLeft: "( ",
+      pawsCenter: "_   _",
+      pawsRight: " )",
+      botSuffix: "~",
     };
   }
 
@@ -225,7 +233,7 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
     furColor: "#F59E0B",
     eyeColor: "#FEF3C7",
     noseColor: "#FB7185",
-    accentColor: "#38BDF8",
+    accentColor: "#F59E0B",
     topPrefix: " ",
     ears: phase === 3 ? "╱\\___/╲" : "/\\___/\\",
     faceLeft: "( ",
@@ -233,10 +241,11 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
     nose: " ᴥ ",
     eyeR: "◕",
     faceRight: " )",
-    botPrefix: " ",
-    pawsLeft: "╰─",
-    pawsCenter: "═══",
-    pawsRight: "─╯",
+    botPrefix: "",
+    pawsLeft: "( ",
+    pawsCenter: "u   u",
+    pawsRight: " )",
+    botSuffix: tail,
   };
 }
 

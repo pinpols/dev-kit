@@ -21,6 +21,10 @@ export type Params = unknown[] | Record<string, unknown>;
 export const checksum = (text: string): string =>
   createHash("sha256").update(text, "utf8").digest("hex");
 
+/** Open an existing SQLite file strictly read-only without running migrations. */
+export const openRawReadonly = (path: string): BunDatabase =>
+  new BunDatabase(path, { readonly: true });
+
 export class Database {
   readonly path: string;
   readonly busyTimeoutMs: number;

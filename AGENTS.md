@@ -27,10 +27,12 @@
 
 ## 分层与编码边界
 
-- 新功能默认写在 `src/`（TS）。`src/core/`、`src/modules/`、`src/adapters/` 不得读写 `process.stdout/stdin`，不得导入 `cli/`、`ui/`、`workbench/`；由边界测试强制。
-- Shell 只用于准备环境、定位入口或 `exec ... "$@"` 原样转发参数和退出码。已有 `devctl` 入口直接复用。禁止 `eval`、拼命令、内嵌业务代码或解析业务输出。
+完整 TypeScript / Shell / SQL 边界、设计模式取舍与注释规范见 [编码与边界规范](docs/coding-standards.md)，硬性规则由 `test/boundary.test.ts` 自动强制。
+
+- 新功能默认写在 `src/`（TS）。`src/core/`、`src/modules/`、`src/adapters/` 不得读写 `process.stdout/stdin`，不得导入 `cli/`、`ui/`、`workbench/`；只有 `src/core/db.ts` 可导入 `bun:sqlite`，只有 `src/core/runner.ts` 可启动子进程，只有 `src/cli/output.ts` 可写 stdout/stderr。
+- Shell 只用于准备环境、安装卸载或 `exec ... "$@"` 原样转发参数和退出码。禁止 `eval`、拼命令、内嵌业务代码或解析业务输出。
+- SQL 迁移文件位于 `src/migrations/*.sql` 并以文本导入嵌入；禁止 ORM 与动态拼接 SQL，多步写入必须显式 `db.transaction()`。
 - CLI 参数、配置、外部工具调用与结果判定、缓存、报告和用户数据变更统一由 TypeScript 负责。外部命令只经 `core/runner.ts` 传参数数组，统一超时、`AbortSignal`、输出上限与进程组终止；禁止 `shell: true`、字符串拼接命令，`Bun.$` 仅限测试中的固定字面量。写用户资产只经 `core/policy.ts`。不得在两种语言中重复实现规则。
-- `legacy/` 只作对照，禁止照搬旧脚本架构。
 
 ## 统一 CLI 与工作台
 

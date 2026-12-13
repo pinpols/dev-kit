@@ -72,7 +72,7 @@ GOLDEN_ALL=1 bun test test/golden.test.ts
 bun run build                              # 生成 dist/devctl 单文件
 ```
 
-开发前请阅读 [AGENTS.md](AGENTS.md) 和 [设计 §17.5](docs/design.md#175-shell-与-typescript-边界)。
+开发前请阅读 [AGENTS.md](AGENTS.md)、[编码与边界规范](docs/coding-standards.md) 和 [设计 §14.1.1](docs/design.md#1411-shell-与-typescript-编码边界)。
 
 ## 已知限制
 
@@ -82,7 +82,7 @@ bun run build                              # 生成 dist/devctl 单文件
 - NVIDIA 默认 `--no-llm`，属于静态/YARA/行为规则分析，不是完整语义审计。
 - 隔离只保证可恢复移动；执行前仍需确认 Agent 未在使用目标 Skill。
 - 报告只含 MD/HTML/CSV，原始 JSON 仅作证据附件；原生 HTML/CSS/JS，无 CDN。
-- `legacy/` 与 `~/bin/skillsctl` 保持独立只读；不自动覆盖或删除旧入口。
+- 旧脚本与 Python 基线已备份至本地并保留于 Git 历史（`legacy-py` 分支、`py-v1.4-final` 标签）。
 
 ## 回滚
 

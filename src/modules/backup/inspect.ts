@@ -1,7 +1,6 @@
-import { Database as BunDatabase } from "bun:sqlite";
 import { lstatSync, realpathSync, statSync } from "node:fs";
 import { expandUser } from "../../core/config.ts";
-import { verifySchema } from "../../core/db.ts";
+import { openRawReadonly, verifySchema } from "../../core/db.ts";
 import type { Args } from "../../core/policy.ts";
 import type { Check } from "../../core/status.ts";
 
@@ -14,7 +13,7 @@ export function verify(args: Args): Check[] {
   } catch {}
   if (!regular)
     return [{ name: "backup", status: "ERROR", detail: "expected a regular snapshot file" }];
-  const conn = new BunDatabase(realpathSync(path), { readonly: true });
+  const conn = openRawReadonly(realpathSync(path));
   try {
     verifySchema(conn);
     const rows = conn.query("PRAGMA integrity_check").all() as Record<string, unknown>[];

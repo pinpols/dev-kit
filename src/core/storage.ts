@@ -1,7 +1,6 @@
-import { Database as BunDatabase } from "bun:sqlite";
 import { existsSync, lstatSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { snapshot, verifySchema } from "./db.ts";
+import { openRawReadonly, snapshot, verifySchema } from "./db.ts";
 
 export { backupPath, snapshot } from "./db.ts";
 
@@ -16,7 +15,7 @@ const isFile = (p: string) => {
 /** Never creates or migrates a database implicitly. */
 export function check(path: string): string {
   if (!isFile(path)) return "not initialized";
-  const db = new BunDatabase(resolve(path), { readonly: true });
+  const db = openRawReadonly(resolve(path));
   try {
     db.run("PRAGMA busy_timeout = 5000");
     return (db.query("PRAGMA quick_check").all() as any[])
@@ -35,7 +34,7 @@ export function restore(source: string, target: string, opts: { confirmed: boole
     exists = true;
   } catch {}
   if (!opts.confirmed || exists) throw new Error("confirmation and a new destination required");
-  const conn = new BunDatabase(resolve(source), { readonly: true });
+  const conn = openRawReadonly(resolve(source));
   try {
     verifySchema(conn);
     return snapshot(conn, target);

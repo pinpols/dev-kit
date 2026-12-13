@@ -409,19 +409,14 @@ function WorkbenchApp({
             const isSel = i === selected;
             const paddedName = name + " ".repeat(Math.max(0, nameW - Bun.stringWidth(name)));
             return (
-              <Box
-                key={name}
-                width="100%"
-                flexDirection="row"
-                backgroundColor={isSel ? "#1E293B" : undefined}
-              >
-                <Text color={isSel ? "#38BDF8" : "#64748B"}>{isSel ? "❯ " : "  "}</Text>
-                <CommandGlyph name={name} />
-                <Text color={isSel ? "#F8FAFC" : "#38BDF8"} bold={isSel}>
-                  {paddedName}
-                </Text>
-                <Text color="#94A3B8" wrap="truncate-end">
-                  {desc}
+              <Box key={name} width="100%" backgroundColor={isSel ? "#1E293B" : undefined}>
+                <Text wrap="truncate-end">
+                  <Text color={isSel ? "#38BDF8" : "#64748B"}>{isSel ? "❯ " : "  "}</Text>
+                  <CommandGlyph name={name} />
+                  <Text color={isSel ? "#F8FAFC" : "#38BDF8"} bold={isSel}>
+                    {paddedName}
+                  </Text>
+                  <Text color="#94A3B8">{desc}</Text>
                 </Text>
               </Box>
             );

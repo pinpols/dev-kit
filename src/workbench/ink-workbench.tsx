@@ -958,26 +958,27 @@ function WorkbenchApp({
               </Text>
             </Text>
           ) : buf.length === 0 && quickIdx >= 0 ? (
-            <Text wrap="truncate-end">
-              {QUICK_BAR_CMDS.map((q, i) => {
-                const active = i === quickIdx;
-                return (
-                  <Text key={q.cmd}>
-                    {i > 0 ? <Text color="#475569"> </Text> : null}
-                    {active ? (
-                      <Text backgroundColor="#1E293B" color="#38BDF8" bold>
-                        {` ${q.label} `}
-                      </Text>
-                    ) : (
-                      <Text color="#64748B">{q.label}</Text>
-                    )}
+            (() => {
+              const n = QUICK_BAR_CMDS.length;
+              const prev = QUICK_BAR_CMDS[(quickIdx - 1 + n) % n]!;
+              const curr = QUICK_BAR_CMDS[quickIdx]!;
+              const next = QUICK_BAR_CMDS[(quickIdx + 1) % n]!;
+              return (
+                <Text wrap="truncate-end">
+                  <Text color="#475569">│ … </Text>
+                  <Text color="#64748B">{prev.label}</Text>
+                  <Text color="#475569"> </Text>
+                  <Text backgroundColor="#1E293B" color="#38BDF8" bold>
+                    {` ${curr.label} `}
                   </Text>
-                );
-              })}
-              <Text color="#475569"> │ </Text>
-              <Text color="#94A3B8">Enter/Tab</Text>
-              <Text color="#64748B"> 填入</Text>
-            </Text>
+                  <Text color="#475569"> </Text>
+                  <Text color="#64748B">{next.label}</Text>
+                  <Text color="#475569"> … │ </Text>
+                  <Text color="#94A3B8">Enter/Tab</Text>
+                  <Text color="#64748B"> 填入</Text>
+                </Text>
+              );
+            })()
           ) : (
             <Text wrap="truncate-end">
               {cwdSwitched && (

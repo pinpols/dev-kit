@@ -1,0 +1,21 @@
+#!/bin/bash
+# Local Skills maintenance wrapper, macOS Bash 3 compatible.
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+BIN="$HOME/bin"
+case "${1:-help}" in
+  check|apply|scan|reports|doctor|help|-h|--help) action="${1:-help}"; [ "$#" -eq 0 ] || shift ;;
+  *) echo '用法: skillsctl check|apply|scan|reports|doctor'; exit 2 ;;
+esac
+run_script() {
+  local script="$1"; shift
+  if [ ! -f "$BIN/$script" ]; then echo "[ERROR] 缺少 $BIN/$script，请先安装原始脚本" >&2; return 1; fi
+  bash "$BIN/$script" "$@"
+}
+case "$action" in
+  check) run_script skills-unify.sh --dry-run "$@" ;;
+  apply) echo '请先退出 Agent 并暂停 CC Switch 同步；仅合并符合条件的重复副本。'; printf '确认执行？输入 yes: '; read -r answer; [ "$answer" = yes ] || { echo '已取消'; exit 0; }; run_script skills-unify.sh --apply "$@" ;;
+  scan) for cmd in skill-scanner skillspector; do command -v "$cmd" >/dev/null 2>&1 || echo "[WARN] 未检测到 $cmd，继续扫描，报告可能不完整"; done; run_script agent-security-scan.sh --extra "$HOME/.cc-switch/skills" "$@" ;;
+  reports) for dir in "$HOME/skills-reports" "$HOME/agent-security-reports"; do if [ -d "$dir" ]; then open "$dir"; else echo "[WARN] 报告目录尚不存在: $dir"; fi; done ;;
+  doctor) for cmd in python3 uv skill-scanner skillspector; do command -v "$cmd" || echo "[WARN] 未检测到 $cmd"; done; for script in skills-unify.sh agent-security-scan.sh; do if [ -f "$BIN/$script" ]; then bash -n "$BIN/$script" && echo "[OK] $BIN/$script"; else echo "[WARN] 缺少 $BIN/$script"; fi; done ;;
+  *) printf '%s\n' 'skillsctl check   预演整理' 'skillsctl apply   正式合并（需要确认）' 'skillsctl scan    双引擎扫描' 'skillsctl reports 打开报告目录' 'skillsctl doctor  检查工具和脚本' ;;
+esac

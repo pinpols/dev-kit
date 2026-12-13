@@ -9,6 +9,7 @@ from typing import Any
 
 from devkit.modules.skills.models import (
     AuditRun,
+    Disposition,
     ReviewStatus,
     SkillAudit,
 )
@@ -61,14 +62,19 @@ def _engine_cell(skill: SkillAudit) -> str:
 def _review_cell(skill: SkillAudit) -> str:
     if skill.unreviewed_count:
         return f"🔎 {skill.unreviewed_count} 未复核"
-    if skill.findings:
-        statuses = {finding.review_status for finding in skill.findings}
-        if statuses == {ReviewStatus.FALSE_POSITIVE}:
-            return "误报"
-        if ReviewStatus.CONFIRMED_RISK in statuses:
-            return "确认风险"
-        return "已复核"
-    return "—"
+    reviewable = [
+        finding
+        for finding in skill.findings
+        if finding.effective and finding.disposition is not Disposition.ADVISORY
+    ]
+    if not reviewable:
+        return "—"
+    statuses = {finding.review_status for finding in reviewable}
+    if statuses == {ReviewStatus.FALSE_POSITIVE}:
+        return "误报"
+    if ReviewStatus.CONFIRMED_RISK in statuses:
+        return "确认风险"
+    return "已复核"
 
 
 def _detail_lines(skill: SkillAudit) -> list[str]:

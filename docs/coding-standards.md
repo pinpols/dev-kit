@@ -117,3 +117,15 @@ src/main.ts
    - 禁止保留大段注释掉的旧代码（历史代码在 Git 中）。
    - 禁止遗留无上下文的 `TODO` / `FIXME` 占位。
    - 禁止在注释中写入真实个人路径、令牌或敏感样本。
+
+---
+
+## 6. 终端 UI 与 macOS 工程防坑规则
+
+1. **交互布局交由 Ink Yoga 管理**：禁止在 Ink 组件内手动输出 `\x1b[2J` 清屏或给 `resize` 加 `setTimeout` 防抖；外层 `<Box>` 使用 `width="100%"`，同一行混排文本必须嵌套在**同一个 `<Text wrap="truncate-end">`** 内，防止窄屏拆行。
+2. **默认按窄屏设计，少画四周边框**：优先使用无外框布局 + 单行水平细线（`divider`），长路径使用 `tildePath` 与 `fitVisible` 截断，保证窄终端不折乱。
+3. **图标统一为严格 1 格几何符号**：禁止混用带 `\uFE0F` 变体选择符的 Emoji 或宽字符导致列宽漂移；统一使用 `src/ui/theme.ts` 的 `COMMAND_ICONS_META`（`●` / `◆` / `■` / `▲`）。
+4. **流式长任务走 `suspendTerminal()`**：工作台执行真实命令时交还原生 stdout/stderr 与 `SIGINT`，结束后无缝恢复提示符。
+5. **macOS 专属安全细节**：
+   - 安装/覆盖 Mach-O 可执行文件必须采用“同目录临时文件 + `mv -f`”换新 inode（`scripts/install.sh`），避免 Apple Silicon AMFI 触发 `SIGKILL 137`。
+   - 扩展属性（`xattr`）校验忽略系统自动附加的 `com.apple.provenance`，但严格拦截 `com.apple.quarantine` 等真实属性。

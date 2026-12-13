@@ -130,9 +130,20 @@ function WorkbenchApp({
         const elapsed = `\x1b[38;2;100;116;139m(${formatElapsed(task.startedAt, task.finishedAt)})\x1b[0m`;
         const header = `  ${dot} \x1b[1;38;2;248;250;252m${task.command}\x1b[0m  ${statusBadge}  ${elapsed}`;
         const parts = [header];
-        if (task.stdout.trimEnd()) parts.push(task.stdout.trimEnd());
-        if (task.stderr.trimEnd())
-          parts.push(`  \x1b[38;2;244;63;94m${task.stderr.trimEnd()}\x1b[0m`);
+        const bodyRaw = [
+          task.stdout.trimEnd(),
+          task.stderr.trimEnd() ? `\x1b[38;2;244;63;94m${task.stderr.trimEnd()}\x1b[0m` : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+        if (bodyRaw) {
+          const bodyLines = bodyRaw.split("\n");
+          const connector = "\x1b[38;2;71;85;105m⎿\x1b[0m";
+          parts.push(`  ${connector} ${bodyLines[0]!.trimStart()}`);
+          for (const line of bodyLines.slice(1)) {
+            parts.push(`    ${line.startsWith("  ") ? line.slice(2) : line}`);
+          }
+        }
         writeScrollback(`${parts.join("\n")}\n\n`);
       }
     });

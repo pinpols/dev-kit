@@ -226,14 +226,14 @@ export function showSummary(
     }
   }
   if (run.report_path) {
-    const more =
-      run.skills.length > maxRows
-        ? `${p.dim(`其余 ${run.skills.length - maxRows} 个见报告`)} ${p.border("·")} `
-        : "";
-    out.push(`  📄 ${p.accent(tildePath(run.report_path))}`);
-    out.push(`  ${more}${p.dim("输入")} ${p.accent("/open")} ${p.dim("打开报告")}`);
+    out.push(
+      `  📄 ${p.accent(tildePath(run.report_path))}  ${p.dim("(输入")} ${p.accent("open")} ${p.dim("打开)")}`,
+    );
+    if (run.skills.length > maxRows) {
+      out.push(p.muted(`  其余 ${run.skills.length - maxRows} 个 Skill 见报告`));
+    }
   } else if (run.skills.length > maxRows) {
-    out.push(p.dim(`  其余 ${run.skills.length - maxRows} 个 Skill 见报告`));
+    out.push(p.muted(`  其余 ${run.skills.length - maxRows} 个 Skill 见报告`));
   }
   return out.join("\n");
 }

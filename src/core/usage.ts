@@ -55,6 +55,29 @@ export function loadUsageScores(dbPath: string, now = Date.now()): Map<string, n
 }
 
 /**
+ * Strictly read-only load of recently used normalized command names (ordered
+ * most-recent first) for cross-session `↑`/`↓` recall. Never contains
+ * arguments, paths, or secrets because `command_usage` stores only canonical IDs.
+ */
+export function loadRecentCommands(dbPath: string, limit = 20): string[] {
+  const resolved = resolve(dbPath);
+  if (!existsSync(resolved)) return [];
+  try {
+    const conn = openRawReadonly(resolved);
+    try {
+      const rows = conn
+        .query("SELECT command_id FROM command_usage ORDER BY last_used_at DESC LIMIT $limit")
+        .all({ limit }) as Array<{ command_id: string }>;
+      return rows.map((r) => (r.command_id.startsWith("/") ? r.command_id.slice(1) : r.command_id));
+    } finally {
+      conn.close();
+    }
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Record one usage of a normalized command ID (e.g. "/skills scan").
  * Debounced per command for 60s to avoid redundant writes; failures are
  * swallowed so usage tracking never breaks command execution.

@@ -6,7 +6,7 @@ import { expandUser } from "../core/config.ts";
 import { openRawReadonly } from "../core/db.ts";
 import type { Args } from "../core/policy.ts";
 import { primaryReportFile, resolveReportFormats, writeReport } from "../core/report.ts";
-import { type Result, result } from "../core/result.ts";
+import { type Result, result, UsageError } from "../core/result.ts";
 import { which } from "../core/runner.ts";
 import type { Check } from "../core/status.ts";
 import * as storage from "../core/storage.ts";
@@ -155,6 +155,19 @@ export function registerSystem(reg: Registry, modules: () => string[]): void {
       summary,
       mutates: name === "restore",
       requiresYes: name === "restore",
+      ...(name === "restore"
+        ? {
+            describeMutation: (a) => {
+              if (!a.explicitTarget) throw new UsageError("恢复需要显式 --db-path 指向新文件");
+              return {
+                summary: `恢复快照 ${a.source} → ${a.dbPath}`,
+                risk: "high" as const,
+                targets: a.dbPath ? [String(a.dbPath)] : [],
+                rollback: "仅写入指定新文件，不覆盖原数据库",
+              };
+            },
+          }
+        : {}),
       options: [
         str(["--db-path"], "dbPath", "数据库路径，恢复时指定不存在的新文件"),
         flag(["--json"], "json"),

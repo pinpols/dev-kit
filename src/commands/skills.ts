@@ -386,6 +386,12 @@ export function registerSkills(reg: Registry): void {
     summary: "执行隔离计划",
     mutates: true,
     requiresYes: true,
+    describeMutation: (a) => ({
+      summary: `执行隔离计划 ${a.plan}`,
+      risk: "high",
+      targets: typeof a.plan === "string" && a.plan.includes("/") ? [a.plan] : [],
+      rollback: "可通过 skills isolate restore 恢复原路径",
+    }),
     options: [
       str(["--plan"], "plan", "计划 ID 或 plan JSON 路径", { required: true }),
       flag(["--yes"], "yes", "确认移动；缺省拒绝执行"),
@@ -399,6 +405,11 @@ export function registerSkills(reg: Registry): void {
     summary: "从隔离区恢复",
     mutates: true,
     requiresYes: true,
+    describeMutation: (a) => ({
+      summary: `恢复隔离记录 ${a.isolationId}`,
+      risk: "medium",
+      rollback: "恢复前强制校验清单 SHA-256，目标已存在时拒绝覆盖",
+    }),
     options: [
       str(["--id"], "isolationId", undefined, { required: true }),
       str(["--operator"], "operator"),
@@ -447,6 +458,17 @@ export function registerSkills(reg: Registry): void {
     summary: "将与主仓库完全一致的重复 Skill 备份后转为软链",
     mutates: true,
     requiresYes: true,
+    describeMutation: (a) => {
+      const master = String(a.master ?? "~/.cc-switch/skills");
+      const backupDir = String(a.backupDir ?? "~/skills-reports");
+      return {
+        summary: `整理重复 Skills 为软链（主仓库 ${master}）`,
+        risk: "high",
+        targets: [master, ...(Array.isArray(a.extra) ? a.extra.map(String) : [])],
+        backup: backupDir,
+        rollback: "被替换的重复目录已完整备份，可随时还原",
+      };
+    },
     options: [
       str(["--master"], "master", "主仓库目录（默认 ~/.cc-switch/skills）"),
       append(["--extra"], "extra", "额外 Skill 根目录", { default: [] }),

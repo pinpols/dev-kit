@@ -126,6 +126,11 @@ src/main.ts
 2. **默认按窄屏设计，少画四周边框**：优先使用无外框布局 + 单行水平细线（`divider`），长路径使用 `tildePath` 与 `fitVisible` 截断，保证窄终端不折乱。
 3. **图标统一为严格 1 格几何符号**：禁止混用带 `\uFE0F` 变体选择符的 Emoji 或宽字符导致列宽漂移；统一使用 `src/ui/theme.ts` 的 `COMMAND_ICONS_META`（`●` / `◆` / `■` / `▲`）。
 4. **流式长任务走 `suspendTerminal()`**：工作台执行真实命令时交还原生 stdout/stderr 与 `SIGINT`，结束后无缝恢复提示符。
-5. **macOS 专属安全细节**：
+5. **统一语义色板（`COLORS` in `src/ui/theme.ts`）**：
+   - 遵循“正常降噪、异常分级突出”原则，所有模块与工作台统一使用 `theme.ts` Token：
+     - `critical`（加粗 `#F43F5E`）> `high`（`#FB923C`）> `medium` / `warn`（`#FBBF24`）> `low`（`#93C5FD`）四级风险阶梯；
+     - 正常基线（`COMPLETE`、`INFO`、`—`、`0`）使用 `muted`（`#64748B`）退居背景，`ok`（`#34D399`）仅用于 `✓ NONE` / `✓ OK` / `✓ 完成`；
+     - 临时反馈（错误、提示、`/open`、`/tasks cancel`）统一走工作台底部 Toast 区，不污染滚动历史。
+6. **macOS 专属安全细节**：
    - 安装/覆盖 Mach-O 可执行文件必须采用“同目录临时文件 + `mv -f`”换新 inode（`scripts/install.sh`），避免 Apple Silicon AMFI 触发 `SIGKILL 137`。
    - 扩展属性（`xattr`）校验忽略系统自动附加的 `com.apple.provenance`，但严格拦截 `com.apple.quarantine` 等真实属性。

@@ -1,6 +1,7 @@
 import { expandUser, loadConfig } from "../core/config.ts";
 import { DatabaseError } from "../core/db.ts";
 import { type Args, authorize, type Confirm } from "../core/policy.ts";
+import { redactSecrets } from "../core/redact.ts";
 import { failure, printable, type Result, toJson, UsageError } from "../core/result.ts";
 import { VERSION } from "../version.ts";
 import { writeErr, writeOut } from "./output.ts";
@@ -114,7 +115,7 @@ export async function executeCaptured(
     if (text) out = `${printable(text)}\n`;
   }
   const err = result.error ? `ERROR: ${result.error}\n` : "";
-  return { code: result.code, stdout: out, stderr: err };
+  return { code: result.code, stdout: redactSecrets(out), stderr: redactSecrets(err) };
 }
 
 export async function dispatch(

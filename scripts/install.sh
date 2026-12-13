@@ -32,14 +32,20 @@ while [ $# -gt 0 ]; do
 done
 
 want="$(tr -d '[:space:]' < .bun-version)"
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 have="$(bun --version 2>/dev/null || true)"
 if [ "$have" != "$want" ]; then
-  echo "需要 Bun ${want}（当前: ${have:-未安装}），请按设计 §17.12 校验后安装。" >&2
+  echo "✖ 需要 Bun ${want}（当前: ${have:-未安装}）。" >&2
+  echo "建议运行以下命令安装匹配版本后重试：" >&2
+  echo "  curl -fsSL https://bun.sh/install | bash -s \"bun-v${want}\"" >&2
   exit 1
 fi
 
 binary="dist/devctl"
 if [ "$build" -eq 1 ] || [ ! -x "$binary" ]; then
+  if [ ! -d node_modules ]; then
+    bun install --frozen-lockfile
+  fi
   bun run build
 fi
 
@@ -78,5 +84,15 @@ cp "$binary" "$tmp_target"
 chmod 0755 "$tmp_target"
 mv -f "$tmp_target" "$target"
 printf '%s  %s\n' "$new_sha" "$target" > "$manifest"
-echo "已安装 $target ($new_sha)"
-echo "PATH 需包含 ${prefix}；卸载运行 scripts/uninstall.sh --prefix '${prefix}'。"
+echo "✓ 已安装 $target ($new_sha)"
+case ":${PATH}:" in
+  *":${prefix}:"*)
+    echo "直接运行 devctl 即可开始使用（卸载：scripts/uninstall.sh --prefix '${prefix}'）。" ;;
+  *)
+    shell_rc="$HOME/.zshrc"
+    if [ "${SHELL:-}" = "/bin/bash" ] || [ "${SHELL:-}" = "/usr/bin/bash" ]; then
+      shell_rc="$HOME/.bashrc"
+    fi
+    echo "检测到 ${prefix} 尚未加入 PATH，建议执行："
+    echo "  echo 'export PATH=\"${prefix}:\$PATH\"' >> ${shell_rc} && source ${shell_rc}" ;;
+esac

@@ -8,11 +8,18 @@
 
 > 迁移与收尾记录见[设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20)与[验收记录](docs/cli-acceptance.md#typescript--bun-迁移t3t6)。
 
-## 安装（编译单文件）
+## 一键安装
 
 ```sh
-bun install --frozen-lockfile
-scripts/install.sh --build                 # 默认安装到 ~/.local/bin/devctl
+curl -fsSL https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.sh | bash
+```
+
+安装完成后直接运行 `devctl` 即可进入工作台（若缺少 Bun / Git 或 `~/.local/bin` 不在 `PATH`，安装过程会直接给出对应修复命令）。
+
+已克隆本仓库时本地一条命令安装或更新：
+
+```sh
+scripts/install.sh --build                 # 自动安装依赖、编译并安装到 ~/.local/bin/devctl
 scripts/uninstall.sh --dry-run             # 查看将删除哪些本项目文件
 scripts/uninstall.sh --restore             # 回滚到最近备份的旧入口
 ```

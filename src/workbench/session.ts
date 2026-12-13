@@ -12,13 +12,12 @@ import type { Confirm } from "../core/policy.ts";
 import { describe, latest } from "../core/summary.ts";
 import {
   commandIcon,
-  divider,
   fitVisible,
   logoLines,
   padVisible,
   palette,
-  splitCard,
   termWidth,
+  visibleWidth,
 } from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
 import { suggestions } from "./candidates.ts";
@@ -37,6 +36,36 @@ export class Session {
     return `${crumbs} ${p.accent("❯")} `;
   }
 
+  /** Format command grid lines for inside the unified dashboard card or sub-menu. */
+  menuLines(contentWidth: number): string[] {
+    const p = palette();
+    const node = this.module.length ? this.registry.root.children.get(this.module[0]!) : undefined;
+    const entries = [...(node ?? this.registry.root).children.entries()];
+    const formatItem = ([n, child]: [string, import("../cli/registry.ts").Node], colW: number) => {
+      const icon = commandIcon(n, p.color);
+      const badge = child.spec?.mutates ? ` ${p.warn("[需 --yes]")}` : "";
+      const text = `${icon}${p.accent(padVisible(`/${n}`, 11))} ${p.dim(child.summary)}${badge}`;
+      return fitVisible(text, colW);
+    };
+
+    const lines: string[] = [];
+    if (contentWidth >= 78 && entries.length > 5) {
+      const half = Math.ceil(entries.length / 2);
+      const colW = Math.floor((contentWidth - 2) / 2);
+      for (let i = 0; i < half; i++) {
+        const left = formatItem(entries[i]!, colW);
+        const rightEntry = entries[i + half];
+        const right = rightEntry ? formatItem(rightEntry, colW) : "";
+        lines.push(`${left}  ${right}`.trimEnd());
+      }
+    } else {
+      for (const entry of entries) {
+        lines.push(formatItem(entry, contentWidth).trimEnd());
+      }
+    }
+    return lines;
+  }
+
   async menu(): Promise<void> {
     const p = palette();
     const node = this.module.length ? this.registry.root.children.get(this.module[0]!) : undefined;
@@ -46,33 +75,12 @@ export class Session {
       await writeOut("/help 帮助   /back 返回   /exit 退出\n");
       return;
     }
-
-    const total = Math.max(60, termWidth() - 2);
-    const formatItem = ([n, child]: [string, import("../cli/registry.ts").Node], colW: number) => {
-      const icon = commandIcon(n, p.color);
-      const badge = child.spec?.mutates ? ` ${p.warn("[需 --yes]")}` : "";
-      const text = `${icon}${p.accent(padVisible(`/${n}`, 12))} ${p.dim(child.summary)}${badge}`;
-      return fitVisible(text, colW);
-    };
-
-    const lines: string[] = [];
-    if (total >= 86 && entries.length > 5) {
-      const half = Math.ceil(entries.length / 2);
-      const colW = Math.floor((total - 4) / 2);
-      for (let i = 0; i < half; i++) {
-        const left = formatItem(entries[i]!, colW);
-        const rightEntry = entries[i + half];
-        const right = rightEntry ? formatItem(rightEntry, colW) : "";
-        lines.push(`  ${left}  ${right}`.trimEnd());
-      }
-    } else {
-      for (const entry of entries) {
-        lines.push(`  ${formatItem(entry, total - 2)}`.trimEnd());
-      }
-    }
+    const contentWidth = Math.max(54, termWidth() - 6);
+    const lines = this.menuLines(contentWidth).map((l) => `  ${l}`);
     await writeOut(`${lines.join("\n")}\n`);
-    await writeOut(`${divider(total, p)}\n`);
-    await writeOut(`${p.dim("  /help 帮助   /back 返回   /exit 退出   Tab 补全")}\n`);
+    await writeOut(
+      `${p.dim("  /help 帮助   /back 返回   /exit 退出   输入 / 实时候选 · Tab 补全")}\n`,
+    );
   }
 
   complete(line: string): string[] {
@@ -201,30 +209,85 @@ export async function runWorkbench(registry: Registry): Promise<number> {
     data = { state: "unavailable" };
   }
   if (p.color) {
-    const width = Math.max(60, termWidth() - 2);
+    const width = Math.max(60, Math.min(104, termWidth() - 2));
+    const cat = logoLines(p);
     const left = [
-      ...logoLines(p, VERSION),
-      "",
-      `DevKit · 本地工作台 ${p.dim("· 就绪")}`,
-      p.dim(describe(data)),
+      `${cat[0]}   ${p.bold("本地工作台")}  ${p.dim("· 默认离线 · 只读优先")}`,
+      `${cat[1]}   ${p.dim(describe(data))}`,
+      `${cat[2]}   ${p.dim("写操作需显式 --yes 并二次确认")}`,
     ];
     const right = [
-      `${p.bold("✨ 快捷开始")}`,
-      `${p.accent("🔗 /skills unify check")}  ${p.dim("预演重复 Skill 整理")}`,
-      `${p.accent("🔍 /skills scan")}         ${p.dim("双引擎安全审计")}`,
-      `${p.accent("🩺 /doctor")}              ${p.dim("本地开发工具体检")}`,
-      `${p.accent("📊 /status")}              ${p.dim("最近任务摘要")}`,
-      `${p.warn("▲")} ${p.dim("写操作需显式 --yes 并在本页确认")}`,
+      `${p.dim("输入")} ${p.accent("/")} ${p.dim("查看全部命令与实时候选")}`,
+      `${p.accent("/skills unify check")}  ${p.dim("预演重复整理")}`,
+      `${p.accent("/doctor")}  ${p.dim("环境体检")}  ${p.border("·")}  ${p.accent("/help")}  ${p.dim("帮助")}`,
     ];
-    const banner = splitCard(`DevKit v${VERSION}`, left, right, { width });
-    await writeOut(`${banner}\n\n`);
+    // Compact single-section 2-column card (Claude Code minimal welcome)
+    const innerWidth = Math.max(56, width - 2);
+    const titlePart = ` ${p.brand(`DevKit v${VERSION}`)} `;
+    const rightBar = Math.max(1, innerWidth - 1 - visibleWidth(titlePart));
+    const top = p.border("╭─") + titlePart + p.border(`${"─".repeat(rightBar)}╮`);
+    const bottom = p.border(`╰${"─".repeat(innerWidth)}╯`);
+    const cardLines: string[] = [top];
+    if (width >= 82) {
+      const leftW = Math.max(38, Math.floor((innerWidth - 5) * 0.54));
+      const rightW = innerWidth - 5 - leftW;
+      for (let i = 0; i < 3; i++) {
+        cardLines.push(
+          `${p.border("│")} ${fitVisible(left[i] ?? "", leftW)} ${p.border("│")} ${fitVisible(right[i] ?? "", rightW)} ${p.border("│")}`,
+        );
+      }
+    } else {
+      const contentW = innerWidth - 2;
+      for (const l of left) {
+        cardLines.push(`${p.border("│")} ${fitVisible(l, contentW)} ${p.border("│")}`);
+      }
+    }
+    cardLines.push(bottom);
+    await writeOut(`${cardLines.join("\n")}\n\n`);
   } else {
     await writeOut("DevKit · 本地工作台   |   默认离线 · 未执行检查\n");
     await writeOut(`${describe(data)}\n`);
+    await session.menu();
   }
-  await session.menu();
 
   const dumb = ["dumb", "unknown"].includes(process.env.TERM ?? "");
+  const useEnhanced =
+    p.color &&
+    Boolean(process.stdin.isTTY && process.stdout.isTTY) &&
+    !dumb &&
+    process.env.DEVKIT_BASIC !== "1";
+
+  if (useEnhanced) {
+    const { readLineInteractive } = await import("./inline-editor.ts");
+    const allowedHistory: string[] = [];
+    const remember = (line: string) => {
+      const at = allowedHistory.indexOf(line);
+      if (at >= 0) allowedHistory.splice(at, 1);
+      allowedHistory.unshift(line);
+    };
+    const confirm: Confirm = async (operation) => {
+      const warnPrefix = `${p.warn("▲")} `;
+      const ev = await readLineInteractive({
+        prompt: `${warnPrefix}${operation} · 输入 yes 确认 [默认取消] `,
+        enableMenu: false,
+      });
+      return ev.k === "line" && ev.v.trim() === "yes";
+    };
+
+    for (;;) {
+      const ev = await readLineInteractive({
+        prompt: session.prompt,
+        getCandidates: (line) => suggestions(registry, session.module, line),
+        history: allowedHistory,
+        enableMenu: true,
+      });
+      if (ev.k === "eof") break;
+      if (ev.k === "sigint") continue;
+      const keep = await session.execute(ev.v, remember, { confirm });
+      if (!keep) break;
+    }
+    return 0;
+  }
   let reader: Reader;
   const rl = createInterface({
     input: process.stdin,

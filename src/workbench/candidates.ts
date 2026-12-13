@@ -118,6 +118,21 @@ export function suggestions(
     }
     choices = merged;
   }
-  const matches = new Map([...choices].filter(([k]) => k.startsWith(prefix)));
+  let matches = new Map([...choices].filter(([k]) => k.startsWith(prefix)));
+  // Fuzzy subsequence fallback for display only (never executes without exact parse).
+  if (matches.size === 0 && prefix.length > 1) {
+    const needle = prefix.toLowerCase();
+    matches = new Map(
+      [...choices].filter(([k]) => {
+        const hay = k.toLowerCase();
+        let qi = 0;
+        for (const ch of hay) {
+          if (ch === needle[qi]) qi++;
+          if (qi === needle.length) return true;
+        }
+        return false;
+      }),
+    );
+  }
   return [empty ? 0 : [...prefix].length, matches];
 }

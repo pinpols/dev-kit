@@ -114,6 +114,7 @@ export function parse(registry: Registry, argv: string[]): Parsed {
     args.skillsCommand = second;
     args.reviewCommand = second === "review" ? third : undefined;
     args.isolateCommand = second === "isolate" ? third : undefined;
+    args.unifyCommand = second === "unify" ? third : undefined;
   } else {
     args.action = second;
   }

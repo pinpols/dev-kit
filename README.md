@@ -55,6 +55,10 @@ devctl skills review list
 devctl skills isolate plan --asset-id <asset_id> --reason "人工复核"
 devctl skills isolate apply --plan <plan_id> --yes
 devctl skills isolate restore --id <isolation_id> --yes
+
+# 重复 Skill 保守整理：先只读预演，再显式 --yes 备份并转为软链
+devctl skills unify check
+devctl skills unify apply --yes
 ```
 
 默认只读、离线。扫描器未安装时对应引擎记为 `MISSING_ENGINE`，不会把缺失当作安全。Cisco 与 NVIDIA 的退出码、JSON 契约、规则指纹和真实样本回归位于 `test/fixtures/scans/` 与 `docs/design.md` 第 16 章。

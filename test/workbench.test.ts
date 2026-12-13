@@ -23,7 +23,7 @@ function testRegistry(): Registry {
         },
       },
       "test",
-      { skills: "skills: scan/review/isolate/reports" },
+      { skills: "skills: scan/review/isolate/reports/unify" },
     );
   add({
     path: ["skills", "scan"],

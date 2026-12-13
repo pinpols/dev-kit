@@ -144,7 +144,7 @@ test("modules lists the full business module surface", async () => {
   expect(r.code).toBe(0);
   expect(r.out).toContain(
     [
-      "skills: scan/review/isolate/reports",
+      "skills: scan/review/isolate/reports/unify",
       "backup: verify",
       "postgres: doctor",
       "project: doctor",

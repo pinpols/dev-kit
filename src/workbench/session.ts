@@ -10,8 +10,7 @@ import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
 import type { Confirm } from "../core/policy.ts";
 import { describe, latest } from "../core/summary.ts";
-import { commandIcon, fitVisible, logoLines, padVisible, palette, termWidth } from "../ui/theme.ts";
-import { VERSION } from "../version.ts";
+import { commandIcon, fitVisible, padVisible, palette, termWidth } from "../ui/theme.ts";
 import { suggestions } from "./candidates.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
 
@@ -195,32 +194,6 @@ class Reader {
 export async function runWorkbench(registry: Registry): Promise<number> {
   const session = new Session(registry);
   const p = palette();
-  let data: Record<string, unknown>;
-  try {
-    data = latest(expandUser(loadConfig().storage!.db_path));
-  } catch {
-    data = { state: "unavailable" };
-  }
-  if (p.color) {
-    const cat = logoLines(p);
-    const cwd = process.cwd();
-    const header = [
-      "",
-      ` ${cat[0]}  ${p.bold("DevKit")} ${p.dim(`v${VERSION}`)}`,
-      ` ${cat[1]}  ${p.dim("本地工作台 · 默认离线 · 只读优先")}`,
-      ` ${cat[2]}  ${p.dim(cwd)}`,
-      "",
-      `  ${p.white(describe(data))}`,
-      `  ${p.dim("输入")} ${p.accent("/")} ${p.dim("浏览全部命令与实时候选 ·")} ${p.accent("/doctor")} ${p.dim("环境体检 ·")} ${p.accent("/help")} ${p.dim("帮助")}`,
-      "",
-    ];
-    await writeOut(`${header.join("\n")}\n`);
-  } else {
-    await writeOut("DevKit · 本地工作台   |   默认离线 · 未执行检查\n");
-    await writeOut(`${describe(data)}\n`);
-    await session.menu();
-  }
-
   const dumb = ["dumb", "unknown"].includes(process.env.TERM ?? "");
   const useEnhanced =
     p.color &&
@@ -229,37 +202,19 @@ export async function runWorkbench(registry: Registry): Promise<number> {
     process.env.DEVKIT_BASIC !== "1";
 
   if (useEnhanced) {
-    const { readLineInteractive } = await import("./inline-editor.ts");
-    const allowedHistory: string[] = [];
-    const remember = (line: string) => {
-      const at = allowedHistory.indexOf(line);
-      if (at >= 0) allowedHistory.splice(at, 1);
-      allowedHistory.unshift(line);
-    };
-    const confirm: Confirm = async (operation) => {
-      const warnPrefix = `${p.warn("▲")} `;
-      const ev = await readLineInteractive({
-        prompt: `${warnPrefix}${operation} · 输入 yes 确认 [默认取消] `,
-        enableMenu: false,
-      });
-      return ev.k === "line" && ev.v.trim() === "yes";
-    };
-
-    for (;;) {
-      const ev = await readLineInteractive({
-        prompt: session.prompt,
-        getCandidates: (line) => suggestions(registry, session.module, line),
-        history: allowedHistory,
-        enableMenu: true,
-        statusLine: `${p.accent(`[DevKit v${VERSION}]`)}  ${p.dim("离线只读")}  ${p.border("·")}  ${p.dim(session.module.length ? `/${session.module.join(" / ")}  ·  /back 返回` : "输入 / 实时候选  ·  Tab 补全  ·  /exit 退出")}`,
-      });
-      if (ev.k === "eof") break;
-      if (ev.k === "sigint") continue;
-      const keep = await session.execute(ev.v, remember, { confirm });
-      if (!keep) break;
-    }
-    return 0;
+    const { runInkWorkbench } = await import("./ink-workbench.tsx");
+    return runInkWorkbench(registry, session);
   }
+
+  let data: Record<string, unknown>;
+  try {
+    data = latest(expandUser(loadConfig().storage!.db_path));
+  } catch {
+    data = { state: "unavailable" };
+  }
+  await writeOut("DevKit · 本地工作台   |   默认离线 · 未执行检查\n");
+  await writeOut(`${describe(data)}\n`);
+  await session.menu();
   let reader: Reader;
   const rl = createInterface({
     input: process.stdin,

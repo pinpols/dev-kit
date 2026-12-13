@@ -82,7 +82,7 @@ src/main.ts
 ## 4. TypeScript 编码与类型规范
 
 - **编译与检查门禁**：启用 `strict`、`noUncheckedIndexedAccess`、`verbatimModuleSyntax`；类型导入必须使用 `import type`；通过 `bun run typecheck` 与 `bun run lint`（Biome 0 错误 0 警告）。
-- **零运行时依赖**：`package.json` 不设 `dependencies`；只使用 Bun 与 Node 内置模块（显式 `node:*` / `bun:*` 前缀）。
+- **依赖边界**：核心层、命令层、业务模块与适配器保持 0 第三方依赖；仅 `src/workbench/ink-workbench.tsx` 按需加载 `ink` + `react`（非全屏 inline 模式，直接命令不加载，`DEVKIT_BASIC=1` 自动退回零依赖 `node:readline`）。只使用 Bun 与 Node 内置模块（显式 `node:*` / `bun:*` 前缀）。
 - **命名约定**：
   - 文件名：单词小写或 `kebab-case`（如 `skills-terminal.ts`）。
   - 函数、变量、参数、CLI `dest`：`camelCase`。

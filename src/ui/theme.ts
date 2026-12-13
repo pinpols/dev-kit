@@ -7,7 +7,7 @@
  */
 import { homedir } from "node:os";
 
-export function useColor(plain = false): boolean {
+export function shouldUseColor(plain = false): boolean {
   if (plain) return false;
   if (!process.stdout.isTTY) return false;
   if (process.env.NO_COLOR !== undefined && process.env.NO_COLOR !== "") return false;
@@ -91,7 +91,7 @@ export interface Palette {
 }
 
 export function palette(plain = false): Palette {
-  const color = useColor(plain);
+  const color = shouldUseColor(plain);
   const tc = color && supportsTrueColor();
   const fg =
     (rgb: string, fallback: string, bold = false) =>
@@ -124,7 +124,7 @@ export function palette(plain = false): Palette {
  * Guaranteed 1-cell geometric icons with semantic color tones (zero emoji
  * width drift across macOS Terminal.app, iTerm2, Ghostty, Warp, VS Code).
  */
-const ICON_DEF: Readonly<
+export const COMMAND_ICONS_META: Readonly<
   Record<string, [string, "ok" | "info" | "warn" | "brand" | "brandEnd" | "accent"]>
 > = {
   doctor: ["✦", "ok"],
@@ -164,7 +164,7 @@ const ICON_DEF: Readonly<
 export function commandIcon(name: string, color: boolean): string {
   if (!color) return "";
   const p = palette(false);
-  const def = ICON_DEF[name];
+  const def = COMMAND_ICONS_META[name];
   if (!def) return `${p.dim("·")} `;
   const [glyph, tone] = def;
   return `${p[tone](glyph)} `;

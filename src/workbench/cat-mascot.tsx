@@ -7,7 +7,7 @@
  */
 import { Box, Text } from "ink";
 
-export type CatMood = "idle" | "typing" | "working" | "happy" | "warn" | "error";
+export type CatMood = "idle" | "resting" | "typing" | "working" | "happy" | "warn" | "error";
 
 export const CAT_STAGE_WIDTH = 20;
 
@@ -156,10 +156,38 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
     };
   }
 
-  // Calm idle cycle: sit -> ear twitch -> blink -> gentle glance -> cozy nap -> sit
-  const phase = tick % 28;
-  const tail = phase % 4 === 0 ? "∿" : "~";
-  if (phase === 6 || phase === 15) {
+  if (mood === "resting") {
+    // Cozy nap when no input & no running task for > 8s (occasional ear twitch)
+    const phase = tick % 12;
+    const z = phase % 4 < 2 ? "z" : "Z";
+    const drift = phase % 3 === 0 ? ` ${z}` : `  ${z}`;
+    return {
+      leftPad: 5,
+      furColor: "#D97706",
+      eyeColor: "#94A3B8",
+      noseColor: "#FB7185",
+      accentColor: "#818CF8",
+      topPrefix: " ",
+      ears: phase === 9 ? "╱\\___/\\" : "/\\___/\\",
+      topSuffix: drift,
+      faceLeft: "( ",
+      eyeL: "-",
+      nose: " ᴥ ",
+      eyeR: "-",
+      faceRight: " )",
+      botPrefix: "",
+      pawsLeft: "( ",
+      pawsCenter: "_   _",
+      pawsRight: " )",
+      botSuffix: "~",
+    };
+  }
+
+  // Awake lively idle cycle on launch / right after activity:
+  // sit -> ear twitch -> blink -> curious glance left/right
+  const phase = tick % 16;
+  const tail = phase % 2 === 0 ? "∿" : "~";
+  if (phase === 6 || phase === 14) {
     return {
       leftPad: 5,
       furColor: "#F59E0B",
@@ -201,30 +229,6 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
       pawsCenter: "u   u",
       pawsRight: " )",
       botSuffix: tail,
-    };
-  }
-
-  if (phase >= 20 && phase <= 24) {
-    const z = phase % 2 === 0 ? "z" : "Z";
-    return {
-      leftPad: 5,
-      furColor: "#D97706",
-      eyeColor: "#94A3B8",
-      noseColor: "#FB7185",
-      accentColor: "#818CF8",
-      topPrefix: " ",
-      ears: "/\\___/\\",
-      topSuffix: `  ${z}`,
-      faceLeft: "( ",
-      eyeL: "-",
-      nose: " ᴥ ",
-      eyeR: "-",
-      faceRight: " )",
-      botPrefix: "",
-      pawsLeft: "( ",
-      pawsCenter: "_   _",
-      pawsRight: " )",
-      botSuffix: "~",
     };
   }
 

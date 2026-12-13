@@ -41,9 +41,9 @@ function printWelcomeHeader(statusText: string, cwd: string): void {
 
   const lines = [
     "",
-    `  ${amber("/\\___/\\")}    ${white("DevKit")} ${slate(`v${VERSION}`)}`,
-    ` ${amber("(")} ${cream("◕")} ${pink("ᴥ")} ${cream("◕")} ${amber(")")}   ${slate("本地工作台 · 默认离线 · 只读优先")}`,
-    `  ${amber("╰─")}${sky("═══")}${amber("─╯")}    ${muted(cwd)}`,
+    `   ${amber("/\\___/\\")}    ${white("DevKit")} ${slate(`v${VERSION}`)}`,
+    `  ${amber("(")} ${cream("◕")} ${pink("ᴥ")} ${cream("◕")} ${amber(")")}   ${slate("本地工作台 · 默认离线 · 只读优先")}`,
+    `   ${amber("╰─")}${sky("═══")}${amber("─╯")}    ${muted(cwd)}`,
     "",
     `  ${cream(statusText)}`,
     `  ${slate("输入")} ${sky("/")} ${slate("浏览命令与实时候选 ·")} ${sky("/doctor")} ${slate("环境体检 ·")} ${sky("/tasks")} ${slate("任务管理")}`,
@@ -107,7 +107,7 @@ function WorkbenchApp({
                 : task.exitCode === 3
                   ? `\x1b[38;2;251;191;36m▲ 部分检查不完整或执行失败\x1b[0m`
                   : `\x1b[38;2;251;113;133m✖ 执行失败（退出码 ${task.exitCode ?? 2}）\x1b[0m`;
-        const header = `${exitLabel} \x1b[1;38;2;248;250;252m${task.command}\x1b[0m \x1b[38;2;100;116;139m[${task.id} · ${formatElapsed(task.startedAt, task.finishedAt)}]\x1b[0m`;
+        const header = `  ${exitLabel} \x1b[1;38;2;248;250;252m${task.command}\x1b[0m \x1b[38;2;100;116;139m[${task.id} · ${formatElapsed(task.startedAt, task.finishedAt)}]\x1b[0m`;
         const parts = [header];
         if (task.stdout.trimEnd()) parts.push(task.stdout.trimEnd());
         if (task.stderr.trimEnd())
@@ -421,7 +421,7 @@ function WorkbenchApp({
     });
     setRunningTasks([...tm.running()]);
     writeScrollback(
-      `\x1b[38;2;56;189;248m❯\x1b[0m \x1b[1;38;2;248;250;252m${trimmed}\x1b[0m \x1b[38;2;100;116;139m[${rec.id}]\x1b[0m\n`,
+      `  \x1b[38;2;56;189;248m❯\x1b[0m \x1b[1;38;2;248;250;252m${trimmed}\x1b[0m \x1b[38;2;100;116;139m[${rec.id}]\x1b[0m\n`,
     );
   };
 
@@ -595,10 +595,9 @@ function WorkbenchApp({
     <Box flexDirection="column" width={cols}>
       {/* Live non-blocking background task bar (compact <= 55 cols so window shrink never reflows) */}
       {runningTasks.length > 0 && (
-        <Box flexDirection="column" width={cols} paddingX={1}>
+        <Box flexDirection="column" width={cols} paddingLeft={2} paddingRight={1}>
           {runningTasks.map((t) => {
             const cleanProg = t.progress.replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/, "");
-            // Extract concise count/percent if it's a TerminalProgress line (avoids duplicate clock & overflow)
             const m = cleanProg.match(/(\d+\/\d+\s*\(\d+%\))(?:\s*·\s*(缓存\s*\d+))?/);
             const compact = m
               ? [m[1], m[2]].filter(Boolean).join(" · ")
@@ -617,8 +616,8 @@ function WorkbenchApp({
         </Box>
       )}
 
-      {/* Clean borderless prompt */}
-      <Box width={cols} paddingX={1}>
+      {/* Clean borderless prompt aligned to 2-space left gutter */}
+      <Box width={cols} paddingLeft={2} paddingRight={1}>
         <Text wrap="truncate-start">
           {modulePath.length > 0 && (
             <Text color="#F8FAFC" bold>
@@ -651,7 +650,7 @@ function WorkbenchApp({
 
       {/* Scrollable candidate dropdown OR bottom status bar */}
       {visibleItems.length > 0 ? (
-        <Box flexDirection="column" width="100%" paddingX={1}>
+        <Box flexDirection="column" width="100%" paddingLeft={2} paddingRight={1}>
           {visibleItems.map(([name, desc], offset) => {
             const realIdx = windowStart + offset;
             const isSel = realIdx === selected;
@@ -678,22 +677,55 @@ function WorkbenchApp({
           </Box>
         </Box>
       ) : (
-        <Box paddingX={1}>
+        <Box paddingLeft={2} paddingRight={1}>
           <Text wrap="truncate-end">
-            <Text color="#38BDF8">[DevKit v{VERSION}]</Text> <Text color="#34D399">离线只读</Text>
+            <Text color="#38BDF8">DevKit v{VERSION}</Text>
+            <Text color="#475569"> · </Text>
+            <Text color="#34D399">离线只读</Text>
             {runningTasks.length > 0 && (
-              <Text color="#FBBF24"> · {runningTasks.length} 个任务运行中</Text>
+              <>
+                <Text color="#475569"> · </Text>
+                <Text color="#FBBF24">{runningTasks.length} 个任务运行中</Text>
+              </>
             )}
-            {modulePath.length > 0 && <Text color="#94A3B8"> /{modulePath.join(" / ")}</Text>}
+            {modulePath.length > 0 && (
+              <>
+                <Text color="#475569"> · </Text>
+                <Text color="#94A3B8">/{modulePath.join(" / ")}</Text>
+              </>
+            )}
             {cols >= 68 && (
-              <Text color="#64748B">
-                {"  ·  "}
-                {runningTasks.length > 0
-                  ? "Ctrl-C 取消 · /tasks 管理 · /exit 退出"
-                  : buf.startsWith("/") && buf.endsWith(" ")
-                    ? "Enter 执行 · - 添加参数 · Ctrl+U 清空"
-                    : "Tab 补全 · /tasks 任务 · /exit 退出"}
-              </Text>
+              <>
+                <Text color="#475569"> │ </Text>
+                {runningTasks.length > 0 ? (
+                  <>
+                    <Text color="#94A3B8">Ctrl-C</Text>
+                    <Text color="#64748B"> 取消 · </Text>
+                    <Text color="#94A3B8">/tasks</Text>
+                    <Text color="#64748B"> 任务 · </Text>
+                    <Text color="#94A3B8">/exit</Text>
+                    <Text color="#64748B"> 退出</Text>
+                  </>
+                ) : buf.startsWith("/") && buf.endsWith(" ") ? (
+                  <>
+                    <Text color="#94A3B8">Enter</Text>
+                    <Text color="#64748B"> 执行 · </Text>
+                    <Text color="#94A3B8">-</Text>
+                    <Text color="#64748B"> 参数 · </Text>
+                    <Text color="#94A3B8">Ctrl+U</Text>
+                    <Text color="#64748B"> 清空</Text>
+                  </>
+                ) : (
+                  <>
+                    <Text color="#94A3B8">Tab</Text>
+                    <Text color="#64748B"> 补全 · </Text>
+                    <Text color="#94A3B8">/tasks</Text>
+                    <Text color="#64748B"> 任务 · </Text>
+                    <Text color="#94A3B8">/exit</Text>
+                    <Text color="#64748B"> 退出</Text>
+                  </>
+                )}
+              </>
             )}
           </Text>
         </Box>

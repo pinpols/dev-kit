@@ -108,7 +108,8 @@ function history(args: Args): Result {
 }
 
 export function registerSystem(reg: Registry, modules: () => string[]): void {
-  const add = (s: CommandSpec) => reg.add(s, "system");
+  const groups = { storage: "本地 SQLite 存储、快照与恢复" };
+  const add = (s: CommandSpec) => reg.add(s, "system", groups);
   add({
     path: ["doctor"],
     summary: "轻量只读环境探测",

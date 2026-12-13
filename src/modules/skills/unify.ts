@@ -248,8 +248,12 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
     let realDir: string;
     let entryNames: string[];
     try {
+      if (!lexists(raw)) {
+        log("SKIP", raw, "目录不存在，已跳过");
+        continue;
+      }
       if (!isDir(raw)) {
-        log("WARN", raw, "目录不存在或不可访问");
+        log("WARN", raw, "路径非目录或不可访问");
         continue;
       }
       realDir = realpathSync(raw);
@@ -354,18 +358,46 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
   };
 }
 
+const STATUS_LABELS: ReadonlyArray<[UnifyStatus, string]> = [
+  ["PLAN", "待合并"],
+  ["OK", "已合并"],
+  ["CONFLICT", "冲突保留"],
+  ["SHARED", "已共享"],
+  ["KEEP", "原样保留"],
+  ["SKIP", "跳过"],
+  ["WARN", "警告"],
+  ["ERROR", "错误"],
+];
+
 export function formatUnifyText(res: UnifyResult, opts: { verbose?: boolean } = {}): string {
   const quiet = new Set<UnifyStatus>(["SKIP", "SHARED", "KEEP"]);
-  const lines: string[] = [
-    `MODE: ${res.mode === "apply" ? "APPLY" : "DRY RUN"}`,
-    `MASTER: ${res.master}`,
-  ];
-  for (const r of res.records) {
-    if (!opts.verbose && res.mode === "dry-run" && quiet.has(r.status)) continue;
-    lines.push(`[${r.status}] ${r.path}${r.message ? ` ${r.message}` : ""}`);
+  const modeLabel = res.mode === "apply" ? "执行（已备份）" : "预演（只读）";
+  const lines: string[] = [`Skills 重复整理 · ${modeLabel}`, `主仓库: ${res.master}`];
+
+  const shown = res.records.filter(
+    (r) => opts.verbose || res.mode === "apply" || !quiet.has(r.status),
+  );
+  if (shown.length > 0) {
+    lines.push("");
+    for (const r of shown) {
+      lines.push(`[${r.status.padEnd(8)}] ${r.path}${r.message ? `  ${r.message}` : ""}`);
+    }
   }
+
+  const parts = STATUS_LABELS.filter(([k]) => (res.counts[k] ?? 0) > 0).map(
+    ([k, label]) => `${label} ${res.counts[k]}`,
+  );
   lines.push("");
-  lines.push(`汇总: ${JSON.stringify(res.counts)}`);
-  if (res.backup_dir) lines.push(`备份与报告: ${res.backup_dir}`);
+  lines.push(`汇总: ${parts.join(" · ") || "无记录"}`);
+  if (res.backup_dir) {
+    lines.push(`备份与报告: ${res.backup_dir}`);
+  } else if (res.mode === "dry-run") {
+    const planCount = res.counts.PLAN ?? 0;
+    lines.push(
+      planCount > 0
+        ? `下一步: 确认无误后执行 devctl skills unify apply --yes（共 ${planCount} 项可合并）`
+        : "状态: 无需合并",
+    );
+  }
   return lines.join("\n");
 }

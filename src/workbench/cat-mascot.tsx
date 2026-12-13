@@ -1,17 +1,9 @@
 /**
- * Studio-grade 3-line animated companion cat mascot (bottom-right stage).
+ * Clean, chubby 3-line companion cat mascot (`/\___/\` / `( ◕ ᴥ ◕ )` / `╰─═══─╯`).
  *
- * Features per-part TrueColor styling and rich micro-behaviors:
- *   - idle:    asymmetric ear twitches, blinks, left/right glances, rolling pink
- *              yarn ball play, casual stroll, and cozy nap with drifting z/Z
- *   - typing:  perks up, watches left toward your cursor, paws tap mini keys
- *   - working: 2-phase running legs + ping-pong sprint + cyan speed dust trail
- *   - happy:   joyful hop with emerald sparkles & music note
- *   - warn:    pinned ears + pulsing amber alert
- *   - error:   droopy ears + crimson dizzy eyes + sweat drop
- *
- * Every frame is strictly bounded to CAT_STAGE_WIDTH (20 cells) so the
- * terminal layout never shifts or wraps.
+ * Keeps spacious, symmetrical proportions (no cramped symbols) while adding
+ * smooth, restrained micro-animations for idle, typing, working, happy, warn,
+ * and error states. Strictly bounded within CAT_STAGE_WIDTH (20 cells).
  */
 import { Box, Text } from "ink";
 
@@ -25,7 +17,6 @@ export interface CatFrame {
   eyeColor: string;
   noseColor: string;
   accentColor: string;
-  groundColor: string;
   topPrefix?: string;
   ears: string;
   topSuffix?: string;
@@ -37,300 +28,215 @@ export interface CatFrame {
   faceRight: string;
   midSuffix?: string;
   botPrefix?: string;
-  paws: string;
+  pawsLeft: string;
+  pawsCenter: string;
+  pawsRight: string;
   botSuffix?: string;
 }
 
 /** Deterministic 3-line frame generator (exported for width/layout tests). */
 export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
   if (mood === "working") {
-    // 16-step ping-pong sprint (positions 0..7..0) with alternating stride & dust
-    const phase = tick % 16;
-    const right = phase < 8;
-    const pos = right ? phase : 15 - phase;
-    const stride = tick % 2 === 0;
-    const dust = stride ? "∘·" : "· ";
-    return right
-      ? {
-          leftPad: pos,
-          furColor: "#F59E0B",
-          eyeColor: "#38BDF8",
-          noseColor: "#FB7185",
-          accentColor: "#38BDF8",
-          groundColor: "#334155",
-          topPrefix: "  ",
-          ears: stride ? "/\\_/\\" : "╱\\_/\\",
-          midPrefix: dust,
-          faceLeft: "(= ",
-          eyeL: "◕",
-          nose: "ᴥ",
-          eyeR: "◕",
-          faceRight: "=)",
-          midSuffix: stride ? "»" : "›",
-          botPrefix: "  ",
-          paws: stride ? "╰〃 〃╯" : "╰,, ,,╯",
-        }
-      : {
-          leftPad: pos,
-          furColor: "#F59E0B",
-          eyeColor: "#38BDF8",
-          noseColor: "#FB7185",
-          accentColor: "#38BDF8",
-          groundColor: "#334155",
-          topPrefix: " ",
-          ears: stride ? "/\\_/\\" : "/\\_/╲",
-          midPrefix: stride ? "«" : "‹",
-          faceLeft: "(=",
-          eyeL: "◕",
-          nose: "ᴥ",
-          eyeR: "◕",
-          faceRight: " =)",
-          midSuffix: dust,
-          botPrefix: " ",
-          paws: stride ? "╰〃 〃╯" : "╰,, ,,╯",
-        };
+    // Smooth glide left & right across the stage with glowing tapping keyboard
+    const phase = tick % 12;
+    const pos = phase < 6 ? phase + 1 : 12 - phase;
+    const alt = tick % 2 === 0;
+    return {
+      leftPad: pos,
+      furColor: "#F59E0B",
+      eyeColor: "#38BDF8",
+      noseColor: "#FB7185",
+      accentColor: "#38BDF8",
+      topPrefix: " ",
+      ears: alt ? "/\\___/\\" : "╱\\___/╲",
+      faceLeft: "( ",
+      eyeL: phase < 6 ? "◑" : "◐",
+      nose: " ᴥ ",
+      eyeR: phase < 6 ? "◑" : "◐",
+      faceRight: " )",
+      botPrefix: " ",
+      pawsLeft: "╰─",
+      pawsCenter: alt ? "▪═▪" : "═▪═",
+      pawsRight: "─╯",
+    };
   }
 
   if (mood === "typing") {
-    // Watches left curiously toward user input while tapping mini keyboard
-    const step = tick % 4;
-    const keys = step % 2 === 0 ? "▪═▪" : "═▪═";
-    const wag = step === 1 || step === 2 ? "∿" : "~";
+    const alt = tick % 2 === 0;
     return {
       leftPad: 5,
       furColor: "#F59E0B",
       eyeColor: "#67E8F9",
       noseColor: "#FB7185",
       accentColor: "#38BDF8",
-      groundColor: "#475569",
       topPrefix: " ",
-      ears: step === 2 ? "╱\\_/\\" : "/\\_/\\",
-      faceLeft: "(=",
+      ears: "/\\___/\\",
+      faceLeft: "( ",
       eyeL: "◐",
-      nose: "ᴥ",
+      nose: " ᴥ ",
       eyeR: "◐",
-      faceRight: "=)",
-      midSuffix: wag,
+      faceRight: " )",
       botPrefix: " ",
-      paws: `╰${keys}╯`,
+      pawsLeft: "╰─",
+      pawsCenter: alt ? "▪═▪" : "═▪═",
+      pawsRight: "─╯",
     };
   }
 
   if (mood === "happy") {
-    const hop = tick % 2 === 0;
+    const sp = tick % 2 === 0 ? "✦" : "·";
     return {
       leftPad: 4,
       furColor: "#34D399",
       eyeColor: "#FEF3C7",
       noseColor: "#FB7185",
       accentColor: "#34D399",
-      groundColor: "#34D399",
-      topPrefix: hop ? "✦ " : "♪ ",
-      ears: "/\\_/\\",
-      topSuffix: hop ? " ♪" : " ✦",
+      topPrefix: `${sp} `,
+      ears: "/\\___/\\",
+      topSuffix: ` ${sp}`,
       midPrefix: " ",
-      faceLeft: "(=",
+      faceLeft: "( ",
       eyeL: "^",
-      nose: "ᴥ",
+      nose: " ᴥ ",
       eyeR: "^",
-      faceRight: "=)",
-      midSuffix: hop ? "♥" : " ",
+      faceRight: " )",
       botPrefix: "  ",
-      paws: hop ? "╰^ ^╯" : "╰─✓─╯",
+      pawsLeft: "╰─",
+      pawsCenter: "═✓═",
+      pawsRight: "─╯",
     };
   }
 
   if (mood === "warn") {
-    const pulse = tick % 2 === 0;
+    const pulse = tick % 2 === 0 ? "!" : " ";
     return {
       leftPad: 4,
       furColor: "#FBBF24",
       eyeColor: "#FEF3C7",
       noseColor: "#FB7185",
       accentColor: "#FBBF24",
-      groundColor: "#475569",
-      topPrefix: pulse ? "! " : "  ",
-      ears: "╱\\_/╲",
-      topSuffix: pulse ? " !" : "  ",
+      topPrefix: `${pulse} `,
+      ears: "╱\\___/╲",
+      topSuffix: ` ${pulse}`,
       midPrefix: " ",
-      faceLeft: "(=",
+      faceLeft: "( ",
       eyeL: "◉",
-      nose: "ᴥ",
+      nose: " ᴥ ",
       eyeR: "◉",
-      faceRight: "=)",
+      faceRight: " )",
       botPrefix: "  ",
-      paws: "╰═!═╯",
+      pawsLeft: "╰─",
+      pawsCenter: "═!═",
+      pawsRight: "─╯",
     };
   }
 
   if (mood === "error") {
-    const sweat = tick % 2 === 0 ? "'" : " ";
     return {
       leftPad: 5,
       furColor: "#F43F5E",
       eyeColor: "#FDA4AF",
       noseColor: "#FB7185",
       accentColor: "#F43F5E",
-      groundColor: "#475569",
       topPrefix: " ",
-      ears: "╲\\_/╱",
-      topSuffix: sweat,
-      faceLeft: "(=",
+      ears: "/\\___/\\",
+      faceLeft: "( ",
       eyeL: "×",
-      nose: "ᴥ",
+      nose: " ᴥ ",
       eyeR: "×",
-      faceRight: "=)",
+      faceRight: " )",
       botPrefix: " ",
-      paws: "╰═✕═╯",
+      pawsLeft: "╰─",
+      pawsCenter: "═✕═",
+      pawsRight: "─╯",
     };
   }
 
-  // Idle 36-tick rich storybook loop:
-  //   0..5   calm sit + asymmetric ear twitch
-  //   6..7   smooth blink
-  //   8..11  curious glance left / right
-  //   12..18 playful pink yarn ball batting
-  //   19..22 casual 2-step stroll
-  //   23..29 cozy curl-up nap with floating z/Z
-  //   30..35 stretch & settle back
-  const phase = tick % 36;
-
-  if (phase === 6 || phase === 7) {
+  // Calm idle cycle: sit -> ear twitch -> blink -> gentle glance -> cozy nap -> sit
+  const phase = tick % 28;
+  if (phase === 6 || phase === 15) {
     return {
-      leftPad: 6,
+      leftPad: 5,
       furColor: "#F59E0B",
       eyeColor: "#FEF3C7",
       noseColor: "#FB7185",
-      accentColor: "#F59E0B",
-      groundColor: "#334155",
+      accentColor: "#38BDF8",
       topPrefix: " ",
-      ears: "/\\_/\\",
-      faceLeft: "(=",
+      ears: "/\\___/\\",
+      faceLeft: "( ",
       eyeL: "-",
-      nose: "ᴥ",
+      nose: " ᴥ ",
       eyeR: "-",
-      faceRight: "=)",
+      faceRight: " )",
       botPrefix: " ",
-      paws: "╰─═─╯",
+      pawsLeft: "╰─",
+      pawsCenter: "═══",
+      pawsRight: "─╯",
     };
   }
 
-  if (phase >= 8 && phase <= 11) {
-    const lookLeft = phase < 10;
-    const eye = lookLeft ? "◐" : "◑";
+  if (phase >= 9 && phase <= 12) {
+    const lookLeft = phase < 11;
     return {
-      leftPad: 6,
+      leftPad: 5,
       furColor: "#F59E0B",
       eyeColor: "#FEF3C7",
       noseColor: "#FB7185",
-      accentColor: "#F59E0B",
-      groundColor: "#334155",
+      accentColor: "#38BDF8",
       topPrefix: " ",
-      ears: lookLeft ? "╱\\_/\\" : "/\\_/╲",
-      faceLeft: "(=",
-      eyeL: eye,
-      nose: "ᴥ",
-      eyeR: eye,
-      faceRight: "=)",
-      midSuffix: "~",
+      ears: lookLeft ? "╱\\___/\\" : "/\\___/╲",
+      faceLeft: "( ",
+      eyeL: lookLeft ? "◐" : "◑",
+      nose: " ᴥ ",
+      eyeR: lookLeft ? "◐" : "◑",
+      faceRight: " )",
       botPrefix: " ",
-      paws: "╰─═─╯",
+      pawsLeft: "╰─",
+      pawsCenter: "═══",
+      pawsRight: "─╯",
     };
   }
 
-  if (phase >= 12 && phase <= 18) {
-    // Batting a pink yarn ball back and forth
-    const sub = phase - 12;
-    const ball = sub % 3 === 0 ? "●  " : sub % 3 === 1 ? " ● " : "  ●";
-    return {
-      leftPad: 3,
-      furColor: "#F59E0B",
-      eyeColor: "#FEF3C7",
-      noseColor: "#FB7185",
-      accentColor: "#F472B6",
-      groundColor: "#334155",
-      topPrefix: "    ",
-      ears: sub % 2 === 0 ? "/\\_/\\" : "╱\\_/╲",
-      midPrefix: "   ",
-      faceLeft: "(=",
-      eyeL: "^",
-      nose: "ω",
-      eyeR: "^",
-      faceRight: "=)",
-      botPrefix: ball,
-      paws: sub % 2 === 0 ? "っ─═╯" : "╰─═─╯",
-    };
-  }
-
-  if (phase >= 19 && phase <= 22) {
-    // Leisurely stroll left & back
-    const offsets = [5, 3, 5, 7];
-    const x = offsets[phase - 19]!;
-    const step = phase % 2 === 0;
-    return {
-      leftPad: x,
-      furColor: "#F59E0B",
-      eyeColor: "#FEF3C7",
-      noseColor: "#FB7185",
-      accentColor: "#94A3B8",
-      groundColor: "#334155",
-      topPrefix: " ",
-      ears: "/\\_/\\",
-      faceLeft: "(=",
-      eyeL: "◕",
-      nose: "ᴥ",
-      eyeR: "◕",
-      faceRight: "=)",
-      midSuffix: step ? "~" : "∿",
-      botPrefix: " ",
-      paws: step ? "╰· ·╯" : "╰ · ╯",
-    };
-  }
-
-  if (phase >= 23 && phase <= 29) {
-    // Cozy nap with drifting indigo z -> Z
+  if (phase >= 20 && phase <= 24) {
     const z = phase % 2 === 0 ? "z" : "Z";
-    const drift = phase % 3 === 0 ? ` ${z}` : `  ${z}`;
     return {
       leftPad: 5,
       furColor: "#D97706",
       eyeColor: "#94A3B8",
       noseColor: "#FB7185",
       accentColor: "#818CF8",
-      groundColor: "#334155",
       topPrefix: " ",
-      ears: "/\\_/\\",
-      topSuffix: drift,
+      ears: "/\\___/\\",
+      topSuffix: `  ${z}`,
       faceLeft: "( ",
       eyeL: "-",
-      nose: ".",
+      nose: " ᴥ ",
       eyeR: "-",
       faceRight: " )",
-      midSuffix: "~",
       botPrefix: " ",
-      paws: "╰───╯",
+      pawsLeft: "╰─",
+      pawsCenter: "───",
+      pawsRight: "─╯",
     };
   }
 
-  // Calm sit with occasional single-ear twitch
-  const twitch = phase === 3 ? "╱\\_/\\" : phase === 33 ? "/\\_/╲" : "/\\_/\\";
   return {
-    leftPad: 6,
+    leftPad: 5,
     furColor: "#F59E0B",
     eyeColor: "#FEF3C7",
     noseColor: "#FB7185",
-    accentColor: "#F59E0B",
-    groundColor: "#334155",
+    accentColor: "#38BDF8",
     topPrefix: " ",
-    ears: twitch,
-    faceLeft: "(=",
+    ears: phase === 3 ? "╱\\___/╲" : "/\\___/\\",
+    faceLeft: "( ",
     eyeL: "◕",
-    nose: "ᴥ",
+    nose: " ᴥ ",
     eyeR: "◕",
-    faceRight: "=)",
-    midSuffix: phase % 4 === 0 ? "∿" : "~",
+    faceRight: " )",
     botPrefix: " ",
-    paws: "╰─═─╯",
+    pawsLeft: "╰─",
+    pawsCenter: "═══",
+    pawsRight: "─╯",
   };
 }
 
@@ -351,7 +257,9 @@ export function CatMascot({ mood, tick }: { mood: CatMood; tick: number }) {
       <Text wrap="truncate-end">
         {pad}
         {f.midPrefix ? <Text color={f.accentColor}>{f.midPrefix}</Text> : null}
-        <Text color={f.furColor}>{f.faceLeft}</Text>
+        <Text color={f.furColor} bold>
+          {f.faceLeft}
+        </Text>
         <Text color={f.eyeColor} bold>
           {f.eyeL}
         </Text>
@@ -359,16 +267,24 @@ export function CatMascot({ mood, tick }: { mood: CatMood; tick: number }) {
         <Text color={f.eyeColor} bold>
           {f.eyeR}
         </Text>
-        <Text color={f.furColor}>{f.faceRight}</Text>
+        <Text color={f.furColor} bold>
+          {f.faceRight}
+        </Text>
         {f.midSuffix ? <Text color={f.accentColor}>{f.midSuffix}</Text> : null}
       </Text>
       <Text wrap="truncate-end">
         {pad}
         {f.botPrefix ? <Text color={f.accentColor}>{f.botPrefix}</Text> : null}
-        <Text color={mood === "working" || mood === "typing" ? f.accentColor : f.furColor}>
-          {f.paws}
+        <Text color={f.furColor} bold>
+          {f.pawsLeft}
         </Text>
-        {f.botSuffix ? <Text color={f.groundColor}>{f.botSuffix}</Text> : null}
+        <Text color={f.accentColor} bold>
+          {f.pawsCenter}
+        </Text>
+        <Text color={f.furColor} bold>
+          {f.pawsRight}
+        </Text>
+        {f.botSuffix ? <Text color={f.accentColor}>{f.botSuffix}</Text> : null}
       </Text>
     </Box>
   );

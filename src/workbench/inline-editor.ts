@@ -12,7 +12,15 @@
  *   - Confirmation prompts run without dropdown or history.
  */
 import { emitKeypressEvents, type Key } from "node:readline";
-import { divider, fitVisible, padVisible, palette, termWidth, visibleWidth } from "../ui/theme.ts";
+import {
+  commandIcon,
+  divider,
+  fitVisible,
+  padVisible,
+  palette,
+  termWidth,
+  visibleWidth,
+} from "../ui/theme.ts";
 
 export type EditorEvent = { k: "line"; v: string } | { k: "sigint" } | { k: "eof" };
 
@@ -68,9 +76,7 @@ export function readLineInteractive(opts: InlinePromptOptions): Promise<EditorEv
     };
 
     const framed = Boolean(opts.statusLine);
-    if (framed) {
-      stdout.write(`${divider(termWidth(), p)}\r\n`);
-    }
+    let topDrawn = false;
 
     const render = () => {
       const { items } = getMatches();
@@ -81,35 +87,45 @@ export function readLineInteractive(opts: InlinePromptOptions): Promise<EditorEv
         selected = 0;
       }
 
+      const cols = Math.max(20, termWidth());
+      if (framed) {
+        if (topDrawn) {
+          stdout.write(`\x1b[1A\r\x1b[2K${divider(cols, p)}\r\n`);
+        } else {
+          stdout.write(`${divider(cols, p)}\r\n`);
+          topDrawn = true;
+        }
+      }
+
       // Redraw prompt + input line
       const promptVis = visibleWidth(opts.prompt);
       const beforeCursor = buf.slice(0, cursor);
-      const cursorCol = promptVis + visibleWidth(beforeCursor) + 1;
+      const cursorCol = Math.min(cols, promptVis + visibleWidth(beforeCursor) + 1);
 
       stdout.write(`\r\x1b[2K${opts.prompt}${p.white(buf)}`);
       stdout.write("\x1b[J");
       renderedMenuLines = 0;
 
       const below: string[] = [];
-      const cols = Math.max(30, termWidth());
       if (framed) below.push(divider(cols, p));
 
       if (items.length > 0) {
-        const totalW = Math.max(28, cols - 2);
+        const totalW = Math.max(20, cols - 2);
         const visibleItems = items.slice(0, MAX_ITEMS);
         const nameW = Math.min(
           Math.floor(totalW * 0.45),
           Math.max(10, ...visibleItems.map(([k]) => visibleWidth(k))) + 2,
         );
-        const descW = Math.max(8, totalW - nameW - 5);
+        const descW = Math.max(8, totalW - nameW - 7);
 
         for (let i = 0; i < visibleItems.length; i++) {
           const [name, desc] = visibleItems[i]!;
           const isSel = i === selected;
           const marker = isSel ? p.accent("❯") : " ";
+          const icon = commandIcon(name.replace(/^\//, ""), p.color);
           const label = isSel ? p.bold(padVisible(name, nameW)) : p.accent(padVisible(name, nameW));
           const info = p.dim(fitVisible(desc, descW));
-          const row = fitVisible(` ${marker} ${label} ${info}`, cols);
+          const row = fitVisible(` ${marker} ${icon}${label} ${info}`, cols);
           below.push(isSel ? p.selectBg(row) : row);
         }
         const more = items.length > MAX_ITEMS ? ` · 共 ${items.length} 项` : "";
@@ -141,9 +157,12 @@ export function readLineInteractive(opts: InlinePromptOptions): Promise<EditorEv
       menuDismissed = false;
     };
 
+    const onResize = () => render();
+
     const cleanup = (ev: EditorEvent) => {
       clearMenuBelow();
       stdin.off("keypress", onKey);
+      stdout.off("resize", onResize);
       if (stdin.isTTY && !wasRaw) stdin.setRawMode(false);
       stdin.pause();
       stdout.write("\r\n");
@@ -154,6 +173,7 @@ export function readLineInteractive(opts: InlinePromptOptions): Promise<EditorEv
       if (key.ctrl && key.name === "c") {
         clearMenuBelow();
         stdin.off("keypress", onKey);
+        stdout.off("resize", onResize);
         if (stdin.isTTY && !wasRaw) stdin.setRawMode(false);
         stdin.pause();
         stdout.write("\r\n");
@@ -314,6 +334,7 @@ export function readLineInteractive(opts: InlinePromptOptions): Promise<EditorEv
     };
 
     stdin.on("keypress", onKey);
+    stdout.on("resize", onResize);
     render();
   });
 }

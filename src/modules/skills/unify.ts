@@ -25,6 +25,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { expandUser } from "../../core/config.ts";
+import { dirSymlinkType, isMac } from "../../core/platform.ts";
 import { csvLine, md } from "../../core/report.ts";
 import { run as runCommand } from "../../core/runner.ts";
 import { stampLocal } from "../../core/time.ts";
@@ -98,7 +99,7 @@ function lexists(path: string): boolean {
 const IGNORED_XATTRS = new Set(["com.apple.provenance"]);
 
 async function hasExtendedAttributes(root: string): Promise<boolean> {
-  if (process.platform !== "darwin") return false;
+  if (!isMac()) return false;
   try {
     const res = await runCommand(["xattr", "-r", root], { timeoutMs: 5000 });
     if (res.code !== 0) return false;
@@ -322,7 +323,7 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
 
         renameSync(target, backup);
         try {
-          symlinkSync(source, target, "dir");
+          symlinkSync(source, target, dirSymlinkType());
         } catch (exc) {
           if (!lexists(target)) {
             renameSync(backup, target);

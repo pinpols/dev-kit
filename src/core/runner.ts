@@ -5,6 +5,7 @@
 import { createCombinedAbortSignal } from "./abort.ts";
 import { TailByteBuffer } from "./buffer.ts";
 import { sanitizeEnv } from "./env.ts";
+import { isWindows, killTreeCommand } from "./platform.ts";
 
 export interface RunOptions {
   timeoutMs?: number;
@@ -63,9 +64,10 @@ export async function run(argv: string[], options: RunOptions = {}): Promise<Run
   const cap = options.maxOutput ?? 16 * 1024 * 1024;
   let proc: ReturnType<typeof Bun.spawn>;
   const cleanEnv = sanitizeEnv(options.env ?? process.env, { allow: options.allowEnv });
+  const win = isWindows();
   try {
     proc = Bun.spawn(argv, {
-      detached: true,
+      detached: !win,
       cwd: options.cwd,
       env: cleanEnv,
       stdin: options.stdin === undefined ? "ignore" : new TextEncoder().encode(options.stdin),
@@ -86,6 +88,13 @@ export async function run(argv: string[], options: RunOptions = {}): Promise<Run
     };
   }
   const killGroup = () => {
+    const winKill = killTreeCommand(proc.pid);
+    if (winKill) {
+      try {
+        Bun.spawnSync(winKill, { stdout: "ignore", stderr: "ignore" });
+        return;
+      } catch {}
+    }
     try {
       process.kill(-proc.pid, "SIGKILL");
     } catch {

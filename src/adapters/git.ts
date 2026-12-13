@@ -8,6 +8,7 @@
  */
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import { defaultSafePath, nullDevice } from "../core/platform.ts";
 import { run } from "../core/runner.ts";
 
 export interface WorktreeInfo {
@@ -32,14 +33,16 @@ export interface BranchInfo {
   current: boolean;
 }
 
-const SAFE_GIT_ENV: Record<string, string> = {
-  PATH: "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
-  GIT_TERMINAL_PROMPT: "0",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_NO_LAZY_FETCH: "1",
-  LC_ALL: "C",
-};
+function safeGitEnv(): Record<string, string> {
+  return {
+    PATH: defaultSafePath(),
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: nullDevice(),
+    GIT_NO_LAZY_FETCH: "1",
+    LC_ALL: "C",
+  };
+}
 
 /** Parse `git worktree list --porcelain -z` output into structured WorktreeInfo[]. */
 export function parseWorktreesPorcelain(raw: string): WorktreeInfo[] {
@@ -125,7 +128,7 @@ export async function runReadOnlyGit(root: string, argv: string[]): Promise<stri
   }
   const r = await run(
     ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", target, ...argv],
-    { env: SAFE_GIT_ENV, timeoutMs: 10_000 },
+    { env: safeGitEnv(), timeoutMs: 10_000 },
   );
   if (r.missing || r.timedOut || r.aborted || r.code !== 0) return null;
   return Buffer.from(r.stdoutBytes).toString("utf8");

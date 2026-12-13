@@ -7,6 +7,7 @@ import type { Registry } from "../cli/registry.ts";
 import { append, type CommandSpec, flag, int, type OptionSpec, str } from "../cli/spec.ts";
 import { expandUser } from "../core/config.ts";
 import { Database } from "../core/db.ts";
+import { openCommand } from "../core/platform.ts";
 import type { Args } from "../core/policy.ts";
 import { type Result, result, UsageError } from "../core/result.ts";
 import { run as runCommand } from "../core/runner.ts";
@@ -77,19 +78,18 @@ async function withDatabase<T>(
 
 /** Open a local file or directory with the OS default application via core/runner.ts. */
 export async function openWithSystem(path: string): Promise<boolean> {
-  const opener = process.platform === "darwin" ? "open" : "xdg-open";
   try {
-    const res = await runCommand([opener, path], { timeoutMs: 10_000 });
+    const res = await runCommand(openCommand(path), { timeoutMs: 10_000 });
     return res.code === 0;
   } catch {
     return false;
   }
 }
 
-/** webbrowser.open(file URL) on macOS; failures are ignored like Python's. */
+/** Open an HTML report in the system default browser; failures are ignored. */
 async function openReport(path: string): Promise<void> {
   try {
-    await runCommand(["open", pathToFileURL(path).href], { timeoutMs: 10_000 });
+    await runCommand(openCommand(pathToFileURL(path).href), { timeoutMs: 10_000 });
   } catch {
     /* webbrowser.open never raises for a missing browser */
   }

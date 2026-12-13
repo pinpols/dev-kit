@@ -30,7 +30,7 @@ const PAGE_SIZE = 8;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
 const REMEMBERED = new Set(["doctor", "modules", "status"]);
 
-function printWelcomeHeader(statusText: string, cwd: string): void {
+function printWelcomeHeader(statusText: string | null, cwd: string): void {
   const amber = (s: string) => `\x1b[1;38;2;245;158;11m${s}\x1b[0m`;
   const cream = (s: string) => `\x1b[38;2;254;243;199m${s}\x1b[0m`;
   const pink = (s: string) => `\x1b[38;2;251;113;133m${s}\x1b[0m`;
@@ -45,9 +45,10 @@ function printWelcomeHeader(statusText: string, cwd: string): void {
     `  ${amber("(")} ${cream("◕")} ${pink("ᴥ")} ${cream("◕")} ${amber(")")}   ${slate("本地工作台 · 默认离线 · 只读优先")}`,
     `   ${amber("╰─")}${sky("═══")}${amber("─╯")}    ${muted(cwd)}`,
     "",
-    `  ${cream(statusText)}`,
-    "",
   ];
+  if (statusText) {
+    lines.push(`  ${muted(statusText)}`, "");
+  }
   process.stdout.write(`${lines.join("\n")}\n`);
 }
 
@@ -61,7 +62,7 @@ function WorkbenchApp({
 }: {
   registry: Registry;
   session: Session;
-  initialStatus: string;
+  initialStatus: string | null;
   cwd: string;
   dbPath: string;
   initialUsage: Map<string, number>;
@@ -740,7 +741,9 @@ export async function runInkWorkbench(registry: Registry, session: Session): Pro
     data = { state: "unavailable" };
   }
   const initialUsage = loadUsageScores(dbPath);
-  const statusText = describe(data);
+  // Only show a calm summary line on the landing screen when a real scan exists;
+  // omit noisy WAL/empty-DB notices (still available via `/status`).
+  const statusText = data.state === "ok" ? describe(data) : null;
   const cwd = process.cwd();
   printWelcomeHeader(statusText, cwd);
   const instance = render(

@@ -10,15 +10,7 @@ import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
 import type { Confirm } from "../core/policy.ts";
 import { describe, latest } from "../core/summary.ts";
-import {
-  commandIcon,
-  fitVisible,
-  logoLines,
-  padVisible,
-  palette,
-  termWidth,
-  visibleWidth,
-} from "../ui/theme.ts";
+import { commandIcon, fitVisible, logoLines, padVisible, palette, termWidth } from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
 import { suggestions } from "./candidates.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
@@ -32,7 +24,8 @@ export class Session {
   get prompt(): string {
     const p = palette();
     if (!p.color) return `${["devkit", ...this.module].join(" / ")} ❯ `;
-    const crumbs = [p.brand("devkit"), ...this.module.map((m) => p.bold(m))].join(p.dim(" / "));
+    if (this.module.length === 0) return `${p.accent("❯")} `;
+    const crumbs = this.module.map((m) => p.bold(m)).join(p.dim(" / "));
     return `${crumbs} ${p.accent("❯")} `;
   }
 
@@ -209,41 +202,19 @@ export async function runWorkbench(registry: Registry): Promise<number> {
     data = { state: "unavailable" };
   }
   if (p.color) {
-    const width = Math.max(60, Math.min(104, termWidth() - 2));
     const cat = logoLines(p);
-    const left = [
-      `${cat[0]}   ${p.bold("本地工作台")}  ${p.dim("· 默认离线 · 只读优先")}`,
-      `${cat[1]}   ${p.dim(describe(data))}`,
-      `${cat[2]}   ${p.dim("写操作需显式 --yes 并二次确认")}`,
+    const cwd = process.cwd();
+    const header = [
+      "",
+      ` ${cat[0]}  ${p.bold("DevKit")} ${p.dim(`v${VERSION}`)}`,
+      ` ${cat[1]}  ${p.dim("本地工作台 · 默认离线 · 只读优先")}`,
+      ` ${cat[2]}  ${p.dim(cwd)}`,
+      "",
+      `  ${p.white(describe(data))}`,
+      `  ${p.dim("输入")} ${p.accent("/")} ${p.dim("浏览全部命令与实时候选 ·")} ${p.accent("/doctor")} ${p.dim("环境体检 ·")} ${p.accent("/help")} ${p.dim("帮助")}`,
+      "",
     ];
-    const right = [
-      `${p.dim("输入")} ${p.accent("/")} ${p.dim("查看全部命令与实时候选")}`,
-      `${p.accent("/skills unify check")}  ${p.dim("预演重复整理")}`,
-      `${p.accent("/doctor")}  ${p.dim("环境体检")}  ${p.border("·")}  ${p.accent("/help")}  ${p.dim("帮助")}`,
-    ];
-    // Compact single-section 2-column card (Claude Code minimal welcome)
-    const innerWidth = Math.max(56, width - 2);
-    const titlePart = ` ${p.brand(`DevKit v${VERSION}`)} `;
-    const rightBar = Math.max(1, innerWidth - 1 - visibleWidth(titlePart));
-    const top = p.border("╭─") + titlePart + p.border(`${"─".repeat(rightBar)}╮`);
-    const bottom = p.border(`╰${"─".repeat(innerWidth)}╯`);
-    const cardLines: string[] = [top];
-    if (width >= 82) {
-      const leftW = Math.max(38, Math.floor((innerWidth - 5) * 0.54));
-      const rightW = innerWidth - 5 - leftW;
-      for (let i = 0; i < 3; i++) {
-        cardLines.push(
-          `${p.border("│")} ${fitVisible(left[i] ?? "", leftW)} ${p.border("│")} ${fitVisible(right[i] ?? "", rightW)} ${p.border("│")}`,
-        );
-      }
-    } else {
-      const contentW = innerWidth - 2;
-      for (const l of left) {
-        cardLines.push(`${p.border("│")} ${fitVisible(l, contentW)} ${p.border("│")}`);
-      }
-    }
-    cardLines.push(bottom);
-    await writeOut(`${cardLines.join("\n")}\n\n`);
+    await writeOut(`${header.join("\n")}\n`);
   } else {
     await writeOut("DevKit · 本地工作台   |   默认离线 · 未执行检查\n");
     await writeOut(`${describe(data)}\n`);
@@ -280,6 +251,7 @@ export async function runWorkbench(registry: Registry): Promise<number> {
         getCandidates: (line) => suggestions(registry, session.module, line),
         history: allowedHistory,
         enableMenu: true,
+        statusLine: `${p.accent(`[DevKit v${VERSION}]`)}  ${p.dim("离线只读")}  ${p.border("·")}  ${p.dim(session.module.length ? `/${session.module.join(" / ")}  ·  /back 返回` : "输入 / 实时候选  ·  Tab 补全  ·  /exit 退出")}`,
       });
       if (ev.k === "eof") break;
       if (ev.k === "sigint") continue;

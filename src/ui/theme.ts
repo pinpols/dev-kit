@@ -74,6 +74,7 @@ export function tildePath(path: string, home = process.env.HOME || homedir()): s
 
 export interface Palette {
   color: boolean;
+  white: (s: string) => string;
   brand: (s: string) => string;
   brandMid: (s: string) => string;
   brandEnd: (s: string) => string;
@@ -101,18 +102,19 @@ export function palette(plain = false): Palette {
     };
   return {
     color,
+    white: fg("248;250;252", "97", false), // slate-50
     brand: fg("56;189;248", "36", true), // sky-400
     brandMid: fg("103;232;249", "36", true), // cyan-300
     brandEnd: fg("129;140;248", "34", true), // indigo-400
-    bold: (s: string) => (color ? `\x1b[1m${s}\x1b[0m` : s),
-    dim: fg("148;163;184", "2"), // slate-400
+    bold: fg("248;250;252", "97", true), // bold slate-50
+    dim: fg("148;163;184", "37"), // slate-400
     border: fg("71;85;105", "90"), // slate-600
     ok: fg("52;211;153", "32"), // emerald-400
     warn: fg("251;191;36", "33"), // amber-400
     err: fg("251;113;133", "31"), // rose-400
     info: fg("56;189;248", "36"), // sky-400
     muted: fg("100;116;139", "90"), // slate-500
-    accent: fg("34;211;238", "36"), // cyan-400
+    accent: fg("56;189;248", "36"), // sky-400
     selectBg: (s: string) =>
       color ? (tc ? `\x1b[48;2;30;41;59m${s}\x1b[0m` : `\x1b[7m${s}\x1b[0m`) : s,
   };
@@ -168,13 +170,9 @@ export function commandIcon(name: string, color: boolean): string {
   return `${p[tone](glyph)} `;
 }
 
-/** 3-line cat-at-keyboard mascot (exact 7-cell width, zero title duplication). */
+/** 3-line solid pixel-art cat mascot (Claude-Code block style, zero border wrapping). */
 export function logoLines(p: Palette): string[] {
-  return [
-    p.brand(" /\\_/\\ "),
-    `${p.brandMid("(")} ${p.accent("o")}${p.dim(".")}${p.accent("o")} ${p.brandMid(")")}`,
-    p.brandEnd("╭┴───┴╮"),
-  ];
+  return [p.brand(" ▐▙███▟▌ "), p.brand(" ▐█▀█▀█▌ "), p.brand(" ▝▀▘ ▝▀▘ ")];
 }
 
 export function divider(width: number, p: Palette): string {

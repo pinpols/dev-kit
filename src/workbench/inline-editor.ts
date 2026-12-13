@@ -12,7 +12,7 @@
  *   - Confirmation prompts run without dropdown or history.
  */
 import { emitKeypressEvents, type Key } from "node:readline";
-import { fitVisible, padVisible, palette, termWidth, visibleWidth } from "../ui/theme.ts";
+import { divider, fitVisible, padVisible, palette, termWidth, visibleWidth } from "../ui/theme.ts";
 
 export type EditorEvent = { k: "line"; v: string } | { k: "sigint" } | { k: "eof" };
 
@@ -21,6 +21,7 @@ export interface InlinePromptOptions {
   getCandidates?: (line: string) => [number, Map<string, string>];
   history?: string[];
   enableMenu?: boolean;
+  statusLine?: string;
 }
 
 const MAX_ITEMS = 8;
@@ -66,6 +67,11 @@ export function readLineInteractive(opts: InlinePromptOptions): Promise<EditorEv
       }
     };
 
+    const framed = Boolean(opts.statusLine);
+    if (framed) {
+      stdout.write(`${divider(termWidth(), p)}\r\n`);
+    }
+
     const render = () => {
       const { items } = getMatches();
       if (items.length === 0) {
@@ -80,33 +86,41 @@ export function readLineInteractive(opts: InlinePromptOptions): Promise<EditorEv
       const beforeCursor = buf.slice(0, cursor);
       const cursorCol = promptVis + visibleWidth(beforeCursor) + 1;
 
-      stdout.write(`\r\x1b[2K${opts.prompt}${buf}`);
-      // Clear anything below before rendering updated dropdown
+      stdout.write(`\r\x1b[2K${opts.prompt}${p.white(buf)}`);
       stdout.write("\x1b[J");
       renderedMenuLines = 0;
 
-      if (items.length > 0) {
-        const totalW = Math.max(50, Math.min(100, termWidth() - 2));
-        const visibleItems = items.slice(0, MAX_ITEMS);
-        const nameW = Math.min(28, Math.max(12, ...visibleItems.map(([k]) => visibleWidth(k))) + 2);
-        const descW = Math.max(16, totalW - nameW - 6);
+      const below: string[] = [];
+      const cols = Math.max(30, termWidth());
+      if (framed) below.push(divider(cols, p));
 
-        const menuLines: string[] = [];
+      if (items.length > 0) {
+        const totalW = Math.max(28, cols - 2);
+        const visibleItems = items.slice(0, MAX_ITEMS);
+        const nameW = Math.min(
+          Math.floor(totalW * 0.45),
+          Math.max(10, ...visibleItems.map(([k]) => visibleWidth(k))) + 2,
+        );
+        const descW = Math.max(8, totalW - nameW - 5);
+
         for (let i = 0; i < visibleItems.length; i++) {
           const [name, desc] = visibleItems[i]!;
           const isSel = i === selected;
           const marker = isSel ? p.accent("❯") : " ";
           const label = isSel ? p.bold(padVisible(name, nameW)) : p.accent(padVisible(name, nameW));
           const info = p.dim(fitVisible(desc, descW));
-          const row = ` ${marker} ${label} ${info}`;
-          menuLines.push(isSel ? p.selectBg(row) : row);
+          const row = fitVisible(` ${marker} ${label} ${info}`, cols);
+          below.push(isSel ? p.selectBg(row) : row);
         }
         const more = items.length > MAX_ITEMS ? ` · 共 ${items.length} 项` : "";
-        menuLines.push(p.dim(`   ↑↓ 选择 · Tab 填入 · Esc 收起 · Enter 提交${more}`));
+        below.push(p.dim(fitVisible(`   ↑↓ 选择 · Tab 填入 · Esc 收起 · Enter 提交${more}`, cols)));
+      } else if (opts.statusLine) {
+        below.push(` ${fitVisible(opts.statusLine, cols - 2)}`);
+      }
 
-        stdout.write(`\r\n${menuLines.join("\r\n")}`);
-        renderedMenuLines = menuLines.length;
-        // Move cursor back up to input line and exact column
+      if (below.length > 0) {
+        stdout.write(`\r\n${below.join("\r\n")}`);
+        renderedMenuLines = below.length;
         stdout.write(`\x1b[${renderedMenuLines}A\x1b[${cursorCol}G`);
       } else {
         stdout.write(`\x1b[${cursorCol}G`);

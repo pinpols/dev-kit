@@ -151,16 +151,39 @@ export function workbenchSuggestions(
   const trimmed = rawLine.trimStart();
   if (!trimmed.startsWith("/") || trimmed.startsWith("/ ")) return [0, new Map()];
 
-  // If the user is typing options (`--...`) or already entered a complete leaf
-  // command followed by a space, delegate to exact option/enum completion.
   const body = trimmed.slice(1);
-  if (body.includes(" -") || body.startsWith("-")) {
-    return suggestions(registry, module, rawLine);
-  }
   const tokens = body.trim().length ? body.trim().split(/\s+/) : [];
-  if (tokens.length > 0 && /\s$/.test(trimmed)) {
+  const trailingSpace = /\s$/.test(trimmed);
+  const lastToken = !trailingSpace && tokens.length > 0 ? tokens[tokens.length - 1]! : "";
+
+  // Option / option-value completion: ONLY open when the user explicitly types
+  // `-...` or is filling a value for an option that takes an argument (e.g. `--engine `).
+  if (lastToken.startsWith("-") || body.includes(" -")) {
+    const [pLen, raw] = suggestions(registry, module, rawLine);
+    // If trailing space and no pending option value (all choices start with `-`),
+    // stay quiet until the user types `-` so they can just press Enter to run!
+    if (trailingSpace && [...raw.keys()].every((k) => k.startsWith("-"))) {
+      return [0, new Map()];
+    }
+    // Put business options first, hide redundant `-h` / `-v` short aliases, put `--help` last.
+    const ordered = new Map<string, string>();
+    let helpEntry: [string, string] | null = null;
+    for (const [k, v] of raw) {
+      if (k === "-h" || k === "-v") continue;
+      if (k === "--help") {
+        helpEntry = [k, "查看此命令帮助"];
+        continue;
+      }
+      ordered.set(k, v);
+    }
+    if (helpEntry) ordered.set(helpEntry[0], helpEntry[1]);
+    return [pLen, ordered];
+  }
+
+  // Complete leaf command followed by space -> close dropdown so user can press Enter directly!
+  if (tokens.length > 0 && trailingSpace) {
     const exact = registry.find([...module, ...tokens]);
-    if (exact?.spec) return suggestions(registry, module, rawLine);
+    if (exact?.spec) return [0, new Map()];
   }
 
   // Collect all flat leaf commands under the current scope (`module` or root).

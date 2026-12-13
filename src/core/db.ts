@@ -186,6 +186,12 @@ export class Database {
 
   close(): void {
     if (this.db) {
+      if (this.journalMode === "wal") {
+        // Fold WAL cleanly on writer close so read-only startup doesn't see stale -wal files.
+        try {
+          this.db.run("PRAGMA wal_checkpoint(TRUNCATE)");
+        } catch {}
+      }
       this.db.close();
       this.db = null;
     }

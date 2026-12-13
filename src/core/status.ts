@@ -8,10 +8,12 @@ export interface Check {
   name: string;
   status: CheckStatus | string;
   detail: string;
+  /** Optional non-destructive remediation suggestion for WARN/ERROR items. */
+  hint?: string;
 }
 
-export function check(name: string, status: CheckStatus, detail: string): Check {
-  return { name, status, detail };
+export function check(name: string, status: CheckStatus, detail: string, hint?: string): Check {
+  return hint ? { name, status, detail, hint } : { name, status, detail };
 }
 
 /**

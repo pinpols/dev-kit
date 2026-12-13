@@ -2,6 +2,9 @@
  * The only way to start an external command (AGENTS.md): argument array, no
  * shell, timeout, AbortSignal, output cap and process-group termination.
  */
+import { createCombinedAbortSignal } from "./abort.ts";
+import { TailByteBuffer } from "./buffer.ts";
+
 export interface RunOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -47,6 +50,12 @@ async function drain(stream: ReadableStream<Uint8Array>, cap: number) {
   return { bytes: Buffer.concat(chunks), truncated };
 }
 
+async function drainTail(stream: ReadableStream<Uint8Array>, cap: number) {
+  const tail = new TailByteBuffer(cap);
+  for await (const chunk of stream) tail.push(chunk);
+  return { bytes: tail.toBuffer(), truncated: tail.truncated };
+}
+
 export async function run(argv: string[], options: RunOptions = {}): Promise<RunResult> {
   const cap = options.maxOutput ?? 16 * 1024 * 1024;
   let proc: ReturnType<typeof Bun.spawn>;
@@ -72,8 +81,6 @@ export async function run(argv: string[], options: RunOptions = {}): Promise<Run
       missing: true,
     };
   }
-  let timedOut = false;
-  let aborted = false;
   const killGroup = () => {
     try {
       process.kill(-proc.pid, "SIGKILL");
@@ -83,24 +90,18 @@ export async function run(argv: string[], options: RunOptions = {}): Promise<Run
       } catch {}
     }
   };
-  const timer = options.timeoutMs
-    ? setTimeout(() => {
-        timedOut = true;
-        killGroup();
-      }, options.timeoutMs)
-    : undefined;
-  const onAbort = () => {
-    aborted = true;
-    killGroup();
-  };
-  if (options.signal?.aborted) onAbort();
-  options.signal?.addEventListener("abort", onAbort, { once: true });
+  const combined = createCombinedAbortSignal(options.signal, { timeoutMs: options.timeoutMs });
+  const onAbort = () => killGroup();
+  if (combined.signal.aborted) onAbort();
+  combined.signal.addEventListener("abort", onAbort, { once: true });
   try {
     const [out, err] = await Promise.all([
       drain(proc.stdout as ReadableStream<Uint8Array>, cap),
-      drain(proc.stderr as ReadableStream<Uint8Array>, cap),
+      drainTail(proc.stderr as ReadableStream<Uint8Array>, cap),
     ]);
     const code = await proc.exited;
+    const timedOut = combined.isTimedOut();
+    const aborted = combined.signal.aborted && !timedOut;
     // A killed leader may leave grandchildren holding nothing; sweep the group.
     if (timedOut || aborted) killGroup();
     return {
@@ -116,8 +117,8 @@ export async function run(argv: string[], options: RunOptions = {}): Promise<Run
       missing: false,
     };
   } finally {
-    if (timer) clearTimeout(timer);
-    options.signal?.removeEventListener("abort", onAbort);
+    combined.signal.removeEventListener("abort", onAbort);
+    combined.cleanup();
   }
 }
 

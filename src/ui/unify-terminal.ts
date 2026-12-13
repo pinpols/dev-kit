@@ -6,7 +6,7 @@
  * plain text under `--plain`, `NO_COLOR`, `TERM=dumb`, or pipes.
  */
 import type { UnifyResult, UnifyStatus } from "../modules/skills/unify.ts";
-import { padVisible, palette, tildePath } from "./theme.ts";
+import { fitVisible, padVisible, palette, termWidth, tildePath } from "./theme.ts";
 
 const STATUS_LABELS: ReadonlyArray<[UnifyStatus, string]> = [
   ["PLAN", "待合并"],
@@ -33,7 +33,7 @@ export function formatUnifyTerminal(
       case "OK":
         return p.ok(`✓ ${label}`);
       case "PLAN":
-        return p.info(`→ ${label}`);
+        return p.accent(`→ ${label}`);
       case "CONFLICT":
       case "WARN":
         return p.warn(`▲ ${label}`);
@@ -56,20 +56,25 @@ export function formatUnifyTerminal(
     (r) => opts.verbose || res.mode === "apply" || !quiet.has(r.status),
   );
   if (shown.length > 0) {
+    const cols = Math.max(50, termWidth() - 6);
+    const pathW = Math.min(42, Math.max(24, Math.floor(cols * 0.48)));
+    const msgW = Math.max(14, cols - pathW - 16);
     lines.push("");
     for (const r of shown) {
       const displayPath = tildePath(r.path);
       const displayMsg = r.message ? r.message.replaceAll(res.master, tildePath(res.master)) : "";
-      lines.push(
-        `${padL}${fmtTag(r.status)} ${p.bold(padVisible(displayPath, 42))}${displayMsg ? `  ${p.dim(displayMsg)}` : ""}`,
-      );
+      const pathCol = p.color ? fitVisible(displayPath, pathW) : padVisible(displayPath, 42);
+      const msgCol = displayMsg
+        ? `  ${p.dim(p.color ? fitVisible(displayMsg, msgW).trimEnd() : displayMsg)}`
+        : "";
+      lines.push(`${padL}${fmtTag(r.status)} ${p.bold(pathCol)}${msgCol}`);
     }
   }
 
   const parts = STATUS_LABELS.filter(([k]) => (res.counts[k] ?? 0) > 0).map(([k, label]) => {
     const text = `${label} ${res.counts[k]}`;
     if (k === "OK" || k === "SHARED") return p.ok(text);
-    if (k === "PLAN") return p.info(text);
+    if (k === "PLAN") return p.accent(text);
     if (k === "CONFLICT" || k === "WARN") return p.warn(text);
     if (k === "ERROR") return p.err(text);
     return p.muted(text);

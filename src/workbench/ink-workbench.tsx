@@ -679,11 +679,15 @@ function WorkbenchApp({
         </Box>
       )}
 
-      {/* Subtle Claude-Code-style History X/Y indicator while stepping with ↑/↓ */}
+      {/* Subtle Claude-Code-style History X/Y bar while stepping with ↑/↓ */}
       {histPos >= 0 && historyRef.current.length > 0 && (
         <Box paddingLeft={2} paddingRight={1}>
-          <Text color="#64748B">
-            ── History {historyRef.current.length - histPos}/{historyRef.current.length} ──
+          <Text color="#475569">
+            ──{" "}
+            <Text color="#94A3B8">
+              History {historyRef.current.length - histPos}/{historyRef.current.length}
+            </Text>{" "}
+            {"─".repeat(Math.max(8, Math.min(48, cols - 22)))}
           </Text>
         </Box>
       )}
@@ -802,6 +806,8 @@ function WorkbenchApp({
                 <>
                   <Text color="#94A3B8">Tab</Text>
                   <Text color="#64748B"> 补全 · </Text>
+                  <Text color="#94A3B8">↑↓</Text>
+                  <Text color="#64748B"> 历史 · </Text>
                   <Text color="#94A3B8">help</Text>
                   <Text color="#64748B"> 帮助 · </Text>
                   <Text color="#94A3B8">tasks</Text>

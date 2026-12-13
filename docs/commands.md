@@ -19,7 +19,7 @@ devkit ❯ /exit
 
 ### 增强输入与降级
 
-TypeScript + Bun 正式版当前提供 `node:readline` 基础工作台，`DEVKIT_BASIC=1` 语义保持；W1.6 增强输入层（实时菜单、模糊候选、Ctrl+R 历史搜索）按设计 §17.6 推迟到迁移后另立 ADR。下表记录归档的 Python V1.4 可选增强层（`legacy-py/`，`uv run --locked --extra workbench devctl`）的行为口径，作为后续 TS 增强层的验收基线：
+TypeScript + Bun 正式版当前提供 `node:readline` 基础工作台，`DEVKIT_BASIC=1` 语义保持；W1.6 增强输入层（实时菜单、模糊候选、Ctrl+R 历史搜索）按设计 §17.6 推迟到迁移后另立 ADR。下表记录 Python V1.4 可选增强层（保留在 `legacy-py` 分支与 `py-v1.4-final` 标签）的行为口径，作为后续 TS 增强层的验收基线：
 
 | 输入 | 效果 |
 |---|---|

@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { join } from "node:path";
 import {
   AuditRun,
   Completeness,
@@ -11,7 +10,6 @@ import {
 } from "../src/modules/skills/models.ts";
 import { parseCisco } from "../src/modules/skills/parsers.ts";
 import { showSummary, summaryLines, TerminalProgress } from "../src/ui/skills-terminal.ts";
-import { buildCrossRun } from "./helpers/skills-report-fixture.ts";
 import { fixtureBytes } from "./skills-helpers.ts";
 
 function buildRun(inventoryOnly: boolean): AuditRun {
@@ -133,34 +131,4 @@ test("TerminalProgress: bar advances then finishes and goes quiet", () => {
   expect(p.quiet).toBe(true);
   p.call("start", { total_tasks: 3 });
   expect(out.length).toBe(4);
-});
-
-test("cross-check: plain summary matches Python show_summary", () => {
-  const code = [
-    "import sys",
-    "sys.path.insert(0, 'test/helpers')",
-    "from skills_report_ref import build",
-    "from devkit.modules.skills.terminal import show_summary",
-    "run = build(False)",
-    "show_summary(run, plain=True, verbose=True)",
-    "print('-----')",
-    "show_summary(run, plain=True, verbose=False, max_rows=2)",
-    "print('-----')",
-    "show_summary(build(True), plain=True, verbose=True)",
-  ].join("\n");
-  const proc = Bun.spawnSync(["uv", "run", "--no-sync", "python", "-c", code], {
-    cwd: join(import.meta.dir, ".."),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect(proc.stderr.toString()).toBe("");
-  expect(proc.exitCode).toBe(0);
-  const ts = [
-    showSummary(buildCrossRun(false), { plain: true, verbose: true }),
-    "-----",
-    showSummary(buildCrossRun(false), { plain: true, verbose: false, maxRows: 2 }),
-    "-----",
-    showSummary(buildCrossRun(true), { plain: true, verbose: true }),
-  ].join("\n");
-  expect(ts).toBe(proc.stdout.toString().trimEnd());
 });

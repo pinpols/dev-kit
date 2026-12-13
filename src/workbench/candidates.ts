@@ -145,6 +145,9 @@ export function suggestions(
 const PRIORITY_ORDER: readonly string[] = [
   "/skills scan",
   "/skills unify check",
+  "/agent mcp",
+  "/security ports",
+  "/git overview",
   "/open",
   "/doctor",
   "/git status",

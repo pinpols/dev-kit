@@ -1,7 +1,12 @@
 /** Local metadata only. Never fetch, run git status filters, or print remotes. */
 import { realpathSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { listBranches, listWorktrees } from "../../adapters/git.ts";
+import {
+  countDirtyFiles,
+  discoverGitRepos,
+  listBranches,
+  listWorktrees,
+} from "../../adapters/git.ts";
 import { expandUser } from "../../core/config.ts";
 import type { Args } from "../../core/policy.ts";
 import { run } from "../../core/runner.ts";
@@ -130,4 +135,56 @@ export async function branches(args: Args): Promise<Check[]> {
       ? { name: br.name, status: warn ? "WARN" : "OK", detail, hint }
       : { name: br.name, status: warn ? "WARN" : "OK", detail };
   });
+}
+
+/** 扫描根目录下全部 Git 仓库，汇总未提交改动、未推送分支与失效 worktree。 */
+export async function overview(args: Args): Promise<Check[]> {
+  const base = expandUser(args.root);
+  const repos = discoverGitRepos(base, 3);
+  if (repos.length === 0) {
+    return [{ name: "git", status: "SKIP", detail: `未在 ${base} 下发现 Git 仓库` }];
+  }
+
+  const rows: Check[] = [];
+  for (const repo of repos) {
+    const [wts, brs, dirty] = await Promise.all([
+      listWorktrees(repo),
+      listBranches(repo),
+      countDirtyFiles(repo),
+    ]);
+    const name = basename(repo);
+    if (!wts || !brs) {
+      rows.push({ name, status: "ERROR", detail: `无法读取仓库 ${repo}` });
+      continue;
+    }
+    const current = brs.find((b) => b.current)?.name ?? "detached";
+    const ahead = brs.filter((b) => b.ahead > 0).length;
+    const behind = brs.filter((b) => b.behind > 0).length;
+    const gone = brs.filter((b) => b.gone).length;
+    const prunable = wts.filter((w) => w.prunable).length;
+
+    const issues: string[] = [];
+    if (dirty && dirty > 0) issues.push(`未提交 ${dirty}`);
+    if (ahead > 0) issues.push(`未推送分支 ${ahead}`);
+    if (behind > 0) issues.push(`落后 ${behind}`);
+    if (gone > 0) issues.push(`远端已删 ${gone}`);
+    if (prunable > 0) issues.push(`失效 worktree ${prunable}`);
+
+    const status = issues.length > 0 ? "WARN" : "OK";
+    const meta = [
+      current,
+      wts.length > 1 ? `wt=${wts.length}` : "",
+      issues.length > 0 ? issues.join(" · ") : "clean",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const hint =
+      prunable > 0
+        ? `cd ${repo} && git worktree prune`
+        : ahead > 0
+          ? `cd ${repo} && git status`
+          : undefined;
+    rows.push(hint ? { name, status, detail: meta, hint } : { name, status, detail: meta });
+  }
+  return rows;
 }

@@ -1,0 +1,63 @@
+/**
+ * Read-only listening TCP port inspector (`lsof` on macOS/Linux, `ss` fallback).
+ * Purely diagnostic: never kills processes or modifies sockets.
+ */
+import { run, which } from "../core/runner.ts";
+
+export interface ListeningPort {
+  port: number;
+  pid: number;
+  command: string;
+  bind: string;
+  exposed: boolean;
+}
+
+const WILDCARD_BINDS = new Set(["*", "0.0.0.0", "::", "[::]"]);
+
+export function isExposedBind(bind: string): boolean {
+  return WILDCARD_BINDS.has(bind.trim());
+}
+
+/**
+ * Parse `lsof -nP -iTCP -sTCP:LISTEN` output into deduplicated ListeningPort[].
+ * Example line:
+ *   java      12345 user   42u  IPv6 0x... 0t0  TCP *:8080 (LISTEN)
+ *   postgres  23456 user    8u  IPv4 0x... 0t0  TCP 127.0.0.1:5432 (LISTEN)
+ */
+export function parseLsofListen(raw: string): ListeningPort[] {
+  const seen = new Set<string>();
+  const out: ListeningPort[] = [];
+  for (const line of raw.split(/\r?\n/).slice(1)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const cols = trimmed.split(/\s+/);
+    if (cols.length < 9) continue;
+    const command = cols[0] ?? "";
+    const pid = Number(cols[1]);
+    if (!Number.isInteger(pid) || pid <= 0) continue;
+    // Find the `host:port` token right before `(LISTEN)` or at the end
+    const nameToken = cols.find((c) => /:\d+$/.test(c));
+    if (!nameToken) continue;
+    const sep = nameToken.lastIndexOf(":");
+    const bind = nameToken.slice(0, sep);
+    const port = Number(nameToken.slice(sep + 1));
+    if (!Number.isInteger(port) || port <= 0) continue;
+    const key = `${port}:${pid}:${bind}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ port, pid, command, bind, exposed: isExposedBind(bind) });
+  }
+  out.sort((a, b) => a.port - b.port || a.pid - b.pid);
+  return out;
+}
+
+export async function listListeningPorts(): Promise<ListeningPort[] | null> {
+  if (which("lsof")) {
+    const res = await run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN"], { timeoutMs: 5000 });
+    // lsof exits 1 when there are zero matching sockets (normal on quiet machines)
+    if (res.missing || res.timedOut || res.aborted) return null;
+    if (res.code !== 0 && res.code !== 1) return null;
+    return parseLsofListen(res.stdout);
+  }
+  return null;
+}

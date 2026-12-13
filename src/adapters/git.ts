@@ -6,8 +6,8 @@
  * system/global config hooks, lazy fetch, and fsmonitor. Never fetches, pulls,
  * checks out, or deletes branches/worktrees.
  */
-import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { defaultSafePath, nullDevice } from "../core/platform.ts";
 import { run } from "../core/runner.ts";
 
@@ -148,4 +148,70 @@ export async function listBranches(root: string): Promise<BranchInfo[] | null> {
   ]);
   if (raw === null) return null;
   return parseBranchesForEachRef(raw);
+}
+
+/** Count dirty entries (modified/untracked) in a repo without running filters or hooks. */
+export async function countDirtyFiles(root: string): Promise<number | null> {
+  const raw = await runReadOnlyGit(root, ["status", "--porcelain=v1", "-z"]);
+  if (raw === null) return null;
+  if (!raw) return 0;
+  // In porcelain -z, entries are NUL-separated; renames consume 2 NUL tokens.
+  const tokens = raw.split("\0");
+  let count = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    if (!t) continue;
+    count++;
+    if (t.startsWith("R") || t.startsWith("C")) i++;
+  }
+  return count;
+}
+
+const SKIP_DIRS = new Set([
+  ".git",
+  "node_modules",
+  "dist",
+  "build",
+  "target",
+  ".venv",
+  "__pycache__",
+  ".next",
+]);
+
+/** Discover Git repository roots up to `maxDepth` below `baseDir` (skips symlinks). */
+export function discoverGitRepos(baseDir: string, maxDepth = 3): string[] {
+  const found: string[] = [];
+  let root: string;
+  try {
+    root = realpathSync(baseDir);
+  } catch {
+    return found;
+  }
+
+  const visit = (dir: string, depth: number) => {
+    if (existsSync(join(dir, ".git"))) {
+      found.push(dir);
+      return;
+    }
+    if (depth >= maxDepth) return;
+    let names: string[];
+    try {
+      names = readdirSync(dir).sort();
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (SKIP_DIRS.has(name) || name.startsWith(".")) continue;
+      const full = join(dir, name);
+      try {
+        const st = lstatSync(full);
+        if (st.isSymbolicLink() || !st.isDirectory()) continue;
+      } catch {
+        continue;
+      }
+      visit(full, depth + 1);
+    }
+  };
+  visit(root, 0);
+  return found;
 }

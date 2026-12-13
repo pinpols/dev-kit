@@ -1,6 +1,7 @@
 import { lstatSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { listListeningPorts } from "../../adapters/ports.ts";
 import type { Check } from "../../core/status.ts";
 
 /** 仅检查 DevKit 配置和状态目录的权限位，不读取文件内容。 */
@@ -31,4 +32,33 @@ export function permissions(): Check[] {
     });
   }
   return rows;
+}
+
+/** 只读列出本机监听中的 TCP 端口与进程，标出绑定在所有网卡的暴露风险。 */
+export async function ports(): Promise<Check[]> {
+  const items = await listListeningPorts();
+  if (items === null) {
+    return [
+      {
+        name: "ports",
+        status: "SKIP",
+        detail: "未检测到 lsof，无法列出监听端口",
+      },
+    ];
+  }
+  if (items.length === 0) {
+    return [{ name: "ports", status: "OK", detail: "当前无本机监听 TCP 端口" }];
+  }
+  return items.map((p) => {
+    const detail = `${p.command} (PID ${p.pid}) · ${p.bind}:${p.port}`;
+    if (p.exposed) {
+      return {
+        name: `:${p.port}`,
+        status: "WARN",
+        detail: `${detail} [全网卡暴露]`,
+        hint: "如仅本地开发使用，建议绑定到 127.0.0.1",
+      };
+    }
+    return { name: `:${p.port}`, status: "OK", detail };
+  });
 }

@@ -732,7 +732,7 @@ function WorkbenchApp({
           })}
           <Box paddingLeft={2}>
             <Text color="#64748B" wrap="truncate-end">
-              ↑↓ 选择 · Tab 填入 · Esc 收起 · Enter 提交
+              ↑↓ 选择 · Tab/Enter 选中 · Esc 收起
               {items.length > PAGE_SIZE
                 ? ` · ${selected + 1}/${items.length}${aboveCount ? ` ↑${aboveCount}` : ""}${belowCount ? ` ↓${belowCount}` : ""}`
                 : ""}

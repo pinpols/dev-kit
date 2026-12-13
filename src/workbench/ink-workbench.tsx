@@ -102,7 +102,7 @@ function WorkbenchApp({
 
   const prevSelectedKeyRef = useRef<string | null>(null);
   const historyRef = useRef<string[]>([]);
-  const histIdxRef = useRef(-1);
+  const [histPos, setHistPos] = useState(-1);
   const savedBufRef = useRef("");
 
   // Subscribe to background TaskManager updates and print completed outputs cleanly into scrollback.
@@ -290,7 +290,7 @@ function WorkbenchApp({
     prevSelectedKeyRef.current = null;
     setNavigated(false);
     setDismissed(false);
-    histIdxRef.current = -1;
+    setHistPos(-1);
     if (!trimmed) return;
 
     if (trimmed === "/exit" || trimmed === "exit") {
@@ -540,13 +540,14 @@ function WorkbenchApp({
           return;
         }
         const hist = historyRef.current;
-        if (histIdxRef.current > 0) {
-          histIdxRef.current -= 1;
-          const next = hist[histIdxRef.current] ?? "";
+        if (histPos > 0) {
+          const nextIdx = histPos - 1;
+          setHistPos(nextIdx);
+          const next = hist[nextIdx] ?? "";
           setBuf(next);
           setCursor(next.length);
-        } else if (histIdxRef.current === 0) {
-          histIdxRef.current = -1;
+        } else if (histPos === 0) {
+          setHistPos(-1);
           setBuf(savedBufRef.current);
           setCursor(savedBufRef.current.length);
         }
@@ -560,10 +561,11 @@ function WorkbenchApp({
           return;
         }
         const hist = historyRef.current;
-        if (hist.length > 0 && histIdxRef.current + 1 < hist.length) {
-          if (histIdxRef.current === -1) savedBufRef.current = buf;
-          histIdxRef.current += 1;
-          const next = hist[histIdxRef.current] ?? "";
+        if (hist.length > 0 && histPos + 1 < hist.length) {
+          if (histPos === -1) savedBufRef.current = buf;
+          const nextIdx = histPos + 1;
+          setHistPos(nextIdx);
+          const next = hist[nextIdx] ?? "";
           setBuf(next);
           setCursor(next.length);
         }
@@ -620,6 +622,7 @@ function WorkbenchApp({
 
       if (input && !key.ctrl && !key.meta) {
         setNotice(null);
+        setHistPos(-1);
         setBuf((b) => b.slice(0, cursor) + input + b.slice(cursor));
         setCursor((c) => c + input.length);
         setDismissed(false);
@@ -671,6 +674,15 @@ function WorkbenchApp({
               </Text>
             );
           })}
+        </Box>
+      )}
+
+      {/* Subtle Claude-Code-style History X/Y indicator while stepping with ↑/↓ */}
+      {histPos >= 0 && historyRef.current.length > 0 && (
+        <Box paddingLeft={2} paddingRight={1}>
+          <Text color="#64748B">
+            ── History {historyRef.current.length - histPos}/{historyRef.current.length} ──
+          </Text>
         </Box>
       )}
 

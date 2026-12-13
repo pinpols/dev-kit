@@ -875,7 +875,7 @@ W1 必测（在 v1.3 基础上追加）：
 
 ## 17. TypeScript + Bun 迁移专项设计（v2.0）
 
-状态：**已批准（2026-12-13），T0 已执行，待用户确认 T0 结果后进入 T1**。T0 只安装 Bun 到 `~/.local/bin/bun` 并产出语料与探针，不创建 `package.json`、不改本机 `devctl` 入口。Python V1.4 仍是唯一正式实现。
+状态：**已完成（2026-12-13）**。T0–T6 迁移、本机入口切换、`main` 分支移除 Python 与 `skills unify` 落地均已完成，实测结果见 §17.12、§17.13 与 [验收记录](cli-acceptance.md)。
 
 ### 17.1 目标、非目标与前提
 
@@ -895,6 +895,7 @@ DevKit 只借鉴“分层与契约”，不照搬产品形态。
 |---|---|---|
 | OpenCode（Bun/TS，`packages/core`、`cli`、`schema`） | 以 Bun 原生能力为底座（`bun:sqlite`、`Bun.spawn`、`Bun.file`、`bun build --compile`）；按领域分目录，每个领域导出“schema + 纯函数 + 执行器”；SQL 迁移文件随二进制嵌入；权限请求用 allow/ask/deny 三态；变更前快照 | Hono 服务端与客户端/服务端拆分、事件总线、Drizzle ORM、LSP/MCP/Provider/AI SDK、插件系统、OpenTUI/SolidJS 界面 |
 | Gemini CLI（`packages/cli` + `packages/core`） | 展示层与核心层分离，核心层不碰终端；声明式策略引擎（规则表 + 审批模式）；命令来源并行收集、冻结、冲突显式处理（已用于 CLI-03）；Shell 执行服务集中处理超时、中断信号与输出上限；Zod 风格的“解析即校验” | Ink 全屏界面、扩展/Hooks/遥测/IDE 伴侣、npm workspaces 多包发布、esbuild 打包链、a2a 服务 |
+| Claude Code（`pinpols/claude-code-source-code` v2.1.88，`3da94d5`） | `cli.tsx` 的 `--version` 零加载快路径与动态按需导入；`Tool.ts`（`buildTool`）的 Fail-Closed 声明式能力契约（落地为 `CommandSpec.mutates` ↔ `requiresYes` + `--yes` 守卫）；禁止模块顶层 `process.env` / `homedir()` 副作用 | React/Ink 全屏 TUI、Zod、AI SDK、MCP、插件动态加载、后台 Daemon、Bridge/Remote、编译期 `bun:bundle` 多特性裁剪 |
 
 由此得到四条设计规则：
 

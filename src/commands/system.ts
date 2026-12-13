@@ -132,6 +132,7 @@ export function registerSystem(reg: Registry, modules: () => string[]): void {
     add({
       path: ["storage", name],
       summary,
+      mutates: name === "restore",
       requiresYes: name === "restore",
       options: [
         str(["--db-path"], "dbPath", "数据库路径，恢复时指定不存在的新文件"),

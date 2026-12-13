@@ -2,12 +2,13 @@ import { expandUser, loadConfig } from "../core/config.ts";
 import { DatabaseError } from "../core/db.ts";
 import { type Args, authorize, type Confirm } from "../core/policy.ts";
 import { failure, printable, type Result, toJson, UsageError } from "../core/result.ts";
+import { VERSION } from "../version.ts";
 import { writeErr, writeOut } from "./output.ts";
 import { parse } from "./parse.ts";
 import type { Registry } from "./registry.ts";
 import type { Ctx } from "./spec.ts";
 
-export const VERSION = "0.1.0";
+export { VERSION };
 
 export function configure(args: Args): void {
   args.plain = args.plain || !process.stdout.isTTY || process.env.TERM === "dumb";

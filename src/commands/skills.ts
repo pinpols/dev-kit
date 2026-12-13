@@ -15,8 +15,8 @@ import { loadRoots } from "../modules/skills/inventory.ts";
 import {
   applyPlan,
   createPlan,
-  DEFAULT_PLANS,
-  DEFAULT_QUARANTINE,
+  defaultPlansDir,
+  defaultQuarantineDir,
   IsolationError,
   listRecords,
   restore,
@@ -174,7 +174,9 @@ async function isolateSkills(args: Args): Promise<Result> {
           reason: args.reason,
           operator: operatorName(args.operator),
           roots: loadRoots({ extra: args.extra }).map((r) => r.path),
-          quarantine_root: args.quarantineDir ? expandUser(args.quarantineDir) : DEFAULT_QUARANTINE,
+          quarantine_root: args.quarantineDir
+            ? expandUser(args.quarantineDir)
+            : defaultQuarantineDir(),
         });
         const { reason: _reason, ...data } = plan.toDict();
         return result(
@@ -188,7 +190,7 @@ async function isolateSkills(args: Args): Promise<Result> {
         if (!isFile(candidate)) {
           const name = String(args.plan);
           candidate = join(
-            DEFAULT_PLANS,
+            defaultPlansDir(),
             `${name.endsWith(".json") ? name.slice(0, -5) : name}.json`,
           );
         }
@@ -326,6 +328,7 @@ export function registerSkills(reg: Registry): void {
   add({
     path: ["skills", "isolate", "apply"],
     summary: "执行隔离计划",
+    mutates: true,
     requiresYes: true,
     options: [
       str(["--plan"], "plan", "计划 ID 或 plan JSON 路径", { required: true }),
@@ -338,6 +341,7 @@ export function registerSkills(reg: Registry): void {
   add({
     path: ["skills", "isolate", "restore"],
     summary: "从隔离区恢复",
+    mutates: true,
     requiresYes: true,
     options: [
       str(["--id"], "isolationId", undefined, { required: true }),
@@ -377,6 +381,7 @@ export function registerSkills(reg: Registry): void {
   add({
     path: ["skills", "unify", "apply"],
     summary: "将与主仓库完全一致的重复 Skill 备份后转为软链",
+    mutates: true,
     requiresYes: true,
     options: [
       str(["--master"], "master", "主仓库目录（默认 ~/.cc-switch/skills）"),

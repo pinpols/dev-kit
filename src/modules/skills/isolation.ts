@@ -25,8 +25,10 @@ import { fingerprintTree } from "./inventory.ts";
 import { pyStr } from "./models.ts";
 import { pyJsonLoads } from "./pyjson.ts";
 
-export const DEFAULT_QUARANTINE = join(homedir(), ".local", "share", "devkit", "quarantine");
-export const DEFAULT_PLANS = join(homedir(), ".local", "share", "devkit", "isolation-plans");
+export const defaultQuarantineDir = (): string =>
+  join(process.env.HOME || homedir(), ".local", "share", "devkit", "quarantine");
+export const defaultPlansDir = (): string =>
+  join(process.env.HOME || homedir(), ".local", "share", "devkit", "isolation-plans");
 
 export class IsolationError extends Error {}
 
@@ -257,7 +259,7 @@ export interface CreatePlanOptions {
 export function createPlan(db: Database | null, options: CreatePlanOptions): IsolationPlan {
   if (db === null) throw new IsolationError("database is required to create an isolation plan");
   const { asset_id: assetId, reason, operator, roots } = options;
-  const plansDir = options.plans_dir ?? DEFAULT_PLANS;
+  const plansDir = options.plans_dir ?? defaultPlansDir();
   const asset = loadAsset(db, assetId);
   const real = pyPath(asset.canonical_path);
   if (!exists(real) || !isDir(real)) {
@@ -275,7 +277,7 @@ export function createPlan(db: Database | null, options: CreatePlanOptions): Iso
   if (current !== expected) {
     throw new IsolationError("content changed since the scan; re-scan and review before isolating");
   }
-  const quarantineRoot = resolved(options.quarantine_root ?? DEFAULT_QUARANTINE);
+  const quarantineRoot = resolved(options.quarantine_root ?? defaultQuarantineDir());
   if (quarantineRoot === real || quarantineRoot.startsWith(`${real}/`)) {
     throw new IsolationError("quarantine must be outside the target");
   }

@@ -60,7 +60,9 @@ src/main.ts
 
 ### 倡导的模式
 
-- **声明式单一真源（CommandSpec）**：命令路径、选项、互斥组、枚举、帮助、补全和参数校验统一源自 `CommandSpec`，禁止维护第二份参数表。
+- **声明式单一真源与 Fail-Closed 授权（CommandSpec）**：命令路径、选项、互斥组、枚举、帮助、补全和参数校验统一源自 `CommandSpec`，禁止维护第二份参数表。所有变更用户资产的命令必须同时显式声明 `mutates: true`、`requiresYes: true` 与 `--yes` 选项（由 `test/boundary.test.ts` 强制，防漏配）。
+- **零加载快路径与按需导入**：`src/main.ts` 对 `--version` 走零业务模块加载快路径（仅依赖 `src/version.ts` 与 `src/cli/output.ts`），交互工作台与重型子模块通过动态 `import()` 按需加载。
+- **禁止模块顶层环境读取**：`src/core/`、`src/modules/`、`src/adapters/` 禁止在模块顶层读取 `process.env` 或调用 `homedir()`（由 `test/boundary.test.ts` 强制），统一在函数调用期延迟读取以保证测试隔离。
 - **结构化结果模型（Result Value Object）**：命令处理函数统一返回 `Result`（`data`、`display`、`exitCode`），由输出层决定渲染为文本或单个 JSON 文档，业务层不关心输出介质。
 - **函数式显式依赖注入（参数注入）**：业务函数通过 `options` 接收 `home`、`db`、`signal`、`progress` 等依赖，天然可测（临时目录 + 替身命令），无需引入 DI 容器。
 - **手写类型守卫与契约解析**：外部工具 JSON（Cisco / NVIDIA）与用户 TOML 配置使用显式类型守卫解析，未知契约降级为 `SCHEMA_MISMATCH`，不猜测、不引入运行时校验框架。

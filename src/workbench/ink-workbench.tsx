@@ -36,21 +36,10 @@ function CommandGlyph({ name }: { name: string }) {
   return <Text color={TONE_HEX[tone] ?? "#38BDF8"}>{glyph} </Text>;
 }
 
-function WorkbenchApp({
-  registry,
-  session,
-  initialStatus,
-  cwd,
-}: {
-  registry: Registry;
-  session: Session;
-  initialStatus: string;
-  cwd: string;
-}) {
+function WorkbenchApp({ registry, session }: { registry: Registry; session: Session }) {
   const { exit, suspendTerminal } = useApp();
   const { columns } = useWindowSize();
   const cols = Math.max(40, columns || 80);
-  const [ranAny, setRanAny] = useState(false);
 
   const [modulePath, setModulePath] = useState<string[]>([...session.module]);
   const [buf, setBuf] = useState("");
@@ -168,7 +157,6 @@ function WorkbenchApp({
         process.stdout.write("\n");
       });
     } finally {
-      setRanAny(true);
       setModulePath([...session.module]);
       setBusy(false);
     }
@@ -325,49 +313,7 @@ function WorkbenchApp({
 
   return (
     <Box flexDirection="column" width="100%">
-      {!ranAny && (
-        <Box flexDirection="column" marginTop={1} marginBottom={1}>
-          <Box flexDirection="row" gap={2}>
-            <Box flexDirection="column">
-              <Text color="#38BDF8" bold>
-                {" ▐▙███▟▌ "}
-              </Text>
-              <Text color="#38BDF8" bold>
-                {" ▐█▀█▀█▌ "}
-              </Text>
-              <Text color="#818CF8" bold>
-                {" ▝▀▘ ▝▀▘ "}
-              </Text>
-            </Box>
-            <Box flexDirection="column">
-              <Text wrap="truncate-end">
-                <Text color="#F8FAFC" bold>
-                  DevKit
-                </Text>{" "}
-                <Text color="#94A3B8">v{VERSION}</Text>
-              </Text>
-              <Text color="#94A3B8" wrap="truncate-end">
-                本地工作台 · 默认离线 · 只读优先
-              </Text>
-              <Text color="#64748B" wrap="truncate-end">
-                {cwd}
-              </Text>
-            </Box>
-          </Box>
-          <Box flexDirection="column" marginTop={1} paddingLeft={1}>
-            <Text color="#E2E8F0" wrap="truncate-end">
-              {initialStatus}
-            </Text>
-            <Text color="#94A3B8" wrap="truncate-end">
-              输入 <Text color="#38BDF8">/</Text> 浏览全部命令与实时候选 ·{" "}
-              <Text color="#38BDF8">/doctor</Text> 环境体检 · <Text color="#38BDF8">/help</Text>{" "}
-              帮助
-            </Text>
-          </Box>
-        </Box>
-      )}
-
-      {/* Framed Claude-Code-style full-width input bar */}
+      {/* Framed full-width input bar (only 4 rows tall so resize never overflows scrollback) */}
       <Box
         width="100%"
         borderStyle="single"
@@ -441,6 +387,29 @@ function WorkbenchApp({
   );
 }
 
+function printWelcomeHeader(statusText: string, cwd: string): void {
+  const amber = (s: string) => `\x1b[1;38;2;245;158;11m${s}\x1b[0m`;
+  const cream = (s: string) => `\x1b[38;2;254;243;199m${s}\x1b[0m`;
+  const pink = (s: string) => `\x1b[38;2;251;113;133m${s}\x1b[0m`;
+  const white = (s: string) => `\x1b[1;38;2;248;250;252m${s}\x1b[0m`;
+  const slate = (s: string) => `\x1b[38;2;148;163;184m${s}\x1b[0m`;
+  const muted = (s: string) => `\x1b[38;2;100;116;139m${s}\x1b[0m`;
+  const sky = (s: string) => `\x1b[38;2;56;189;248m${s}\x1b[0m`;
+
+  // Printed once before Ink starts so resizing or short windows never duplicate the header.
+  const lines = [
+    "",
+    `  ${amber("/\\___/\\")}    ${white("DevKit")} ${slate(`v${VERSION}`)}`,
+    ` ${amber("(")} ${cream("◕")} ${pink("ᴥ")} ${cream("◕")} ${amber(")")}   ${slate("本地工作台 · 默认离线 · 只读优先")}`,
+    `  ${amber("╰─")}${sky("═══")}${amber("─╯")}    ${muted(cwd)}`,
+    "",
+    `  ${cream(statusText)}`,
+    `  ${slate("输入")} ${sky("/")} ${slate("浏览全部命令与实时候选 ·")} ${sky("/doctor")} ${slate("环境体检 ·")} ${sky("/help")} ${slate("帮助")}`,
+    "",
+  ];
+  process.stdout.write(`${lines.join("\n")}\n`);
+}
+
 export async function runInkWorkbench(registry: Registry, session: Session): Promise<number> {
   let data: Record<string, unknown>;
   try {
@@ -448,15 +417,11 @@ export async function runInkWorkbench(registry: Registry, session: Session): Pro
   } catch {
     data = { state: "unavailable" };
   }
-  const instance = render(
-    <WorkbenchApp
-      registry={registry}
-      session={session}
-      initialStatus={describe(data)}
-      cwd={process.cwd()}
-    />,
-    { exitOnCtrlC: false, interactive: true },
-  );
+  printWelcomeHeader(describe(data), process.cwd());
+  const instance = render(<WorkbenchApp registry={registry} session={session} />, {
+    exitOnCtrlC: false,
+    interactive: true,
+  });
   await instance.waitUntilExit();
   return 0;
 }

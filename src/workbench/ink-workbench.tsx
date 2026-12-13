@@ -130,11 +130,15 @@ function WorkbenchApp({
   );
 
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showNotice = (tone: "ok" | "warn" | "err", text: string) => {
-    setNotice({ tone, text });
-    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = setTimeout(() => setNotice(null), 4500);
-  };
+  const showNotice = useCallback(
+    (tone: "ok" | "warn" | "err", text: string) => {
+      setNotice({ tone, text });
+      flashMood(tone === "ok" ? "happy" : tone === "warn" ? "warn" : "error");
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = setTimeout(() => setNotice(null), 4500);
+    },
+    [flashMood],
+  );
   useEffect(
     () => () => {
       if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
@@ -450,7 +454,14 @@ function WorkbenchApp({
         if (parsed.spec.requiresYes) isMutating = true;
       }
     } catch {
-      showNotice("err", `无效命令或参数: ${trimmed}（输入 / 查看候选）`);
+      const [, near] = workbenchSuggestions(registry, session.module, trimmed, usageScores);
+      const best = [...near.keys()][0];
+      showNotice(
+        "err",
+        best
+          ? `未识别 "${trimmed}"，试试 ${best}（或输入 / 浏览）`
+          : `未识别命令 "${trimmed}" · 按 ←→ 选快捷命令或输入 / 浏览`,
+      );
       return;
     }
 

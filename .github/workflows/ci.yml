@@ -1,0 +1,36 @@
+name: CLI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ['3.11', '3.14']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      - run: bash -n scripts/install.sh && uv run --no-sync ruff check src tests
+      - run: uv run --no-sync pytest -q
+      - name: Test enhanced workbench
+        run: |
+          uv sync --locked --extra workbench
+          uv run --no-sync python -c 'import prompt_toolkit'
+          uv run --no-sync pytest -q
+      - run: uv build --wheel
+      - name: Verify isolated installation and rollback
+        run: |
+          uv venv "$RUNNER_TEMP/check"
+          uv pip install --python "$RUNNER_TEMP/check/bin/python" dist/*.whl
+          cd "$RUNNER_TEMP"
+          check/bin/devctl --help
+          check/bin/devctl doctor --json
+          uv pip uninstall --python check/bin/python devkit-local
+          test ! -e check/bin/devctl

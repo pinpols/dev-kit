@@ -1,0 +1,55 @@
+# DevKit CLI 本机验收与回滚
+
+2026-12-13 · macOS Apple Silicon · 变更基于 1fad6b3，范围为本地工作区。这里只记录已验证的路径，不代表发布或各阶段全部功能验收。
+
+## 阶段证据
+
+| 阶段 | 本次验证 | 限制与回滚 |
+|---|---|---|
+| W0 | Python 3.12.13、3.14.5 各运行 pytest 105 项。Ruff、actionlint、安装脚本语法、uv 锁文件检查通过。临时虚拟环境安装 wheel、执行 doctor 与盘点、卸载后入口消失。事务、跨进程锁竞争、进程退出、迁移失败、校验和、快照及新文件恢复见 test_storage.py | 未运行远端 Actions。回退本次代码或卸载独立环境中的 devkit-local。数据库禁止原地降级，保留原库与快照，按下方步骤核对 |
+| W1 | 本机旧脚本副本与新版对同一临时 HOME 的 3 个目录均识别出 2 份唯一内容。真实双引擎结果见下表。对独立样本执行 CLI plan、apply、restore，恢复后文件字节哈希一致。测试包括备份失败与篡改目标拒绝 | 旧版 check/apply/doctor 仍由原 skillsctl 提供。没有替换用户入口，没有全量扫描、真实资产隔离、真实报告视觉或容量验收。回退前先恢复已隔离资产 |
+| W1.5 | 29 个叶子命令帮助，命令分发、工作台和非交互测试。3.14 环境启动 --help 20 次中位数约 60 ms | 伪终端覆盖常见模式，未遍历真实终端、输入法与窄屏组合。回退后使用直接命令，无参数回到旧版退出码 2 |
+| W2 | PATH 测试含软链接别名、shim 和重复可执行目标 | 只报来源线索，未验证包管理器完整清单或执行升级 |
+| W3 | 临时 Git 仓库与本项目本地引用，临时目录权限检查，未输出文件内容 | 不拉取远端，不判断未提交变更，不代表完整安全审计 |
+| W4 | 合成 JAR 目录、磁盘信息、代理变量值不回显 | 未执行 JAR 或发起网络请求 |
+| W5 | PostgreSQL 客户端路径、DevKit SQLite 快照校验、构建清单与报告输出 | 未连接 PostgreSQL 或演练其恢复。W2 至 W5 只读入口可通过回退对应注册和 inspect.py 撤销，已生成报告按原路径保留 |
+
+## W1 双引擎小样本
+
+临时 HOME 下建立三个纯文本 Skill，其中两个完全相同。使用 Cisco 2.3.3 行为分析和 NVIDIA 2.13.9 无 LLM 模式。每种配置一次，两个内容单元共四个引擎任务。所有运行都是 2 项完整，2 项 LOW，退出码 1。仅验证汇总一致和缓存复用，不代表用户资产风险或实际吞吐上限。
+
+| 参数 | 墙钟秒 | CPU 秒（用户态加内核态） | 系统返回的 ru_maxrss 字节 | 缓存命中 |
+|---|---:|---:|---:|---:|
+| --jobs 1 --no-cache | 12.59 | 11.80 | 171016192 | 0 |
+| --jobs 4 --no-cache | 5.32 | 12.44 | 172064768 | 0 |
+| --jobs 8 --no-cache | 5.52 | 13.08 | 162168832 | 0 |
+| --refresh | 6.45 | 14.10 | 174473216 | 0 |
+| --incremental | 0.47 | 0.46 | 59375616 | 4 |
+
+使用 perf_counter 和 macOS wait4，ru_maxrss 不代表并发进程的合计峰值。没有独立测量 SQLite 写入成本。修复前刷新后 0/4 命中，旧证据文件与新哈希不匹配。现在原子替换缓存证据，测试还覆盖移动原报告后仍能复用独立缓存。
+
+## 复测入口
+
+- CLI-01～06、09～12 见 [test_workbench.py](../tests/test_workbench.py) 与 [test_modules.py](../tests/test_modules.py)。覆盖伪终端、CI、管道、重定向、TERM=dumb、静态候选、解析失败后继续、空行、历史允许列表、任务组取消和退出码。历史通过替身验证，未声称所有终端的实际 Tab 和方向键行为一致。
+- CLI-07～08 另见 [test_skills_cli.py](../tests/test_skills_cli.py)、[test_skills_isolation.py](../tests/test_skills_isolation.py) 和 [test_storage.py](../tests/test_storage.py)。隔离执行与恢复须本次显式 --yes。W1.6 工作台增加独立确认，直接调用保持原契约。未覆盖断电时跨文件系统与数据库的原子性。
+- 运行 `uv sync --locked`、`uv run pytest -q`、`uv run ruff check src tests`。CI 另配 Linux 和 macOS 的 3.11、3.14 矩阵，见 [ci.yml](../.github/workflows/ci.yml)。
+
+## 恢复步骤
+
+1. 有隔离资产时先用 `devctl skills isolate list` 核对状态、清单及目标。确认原路径空闲，再用 `devctl skills isolate restore --id ID --yes`。自定义数据库须沿用相同 --db-path。中断或不一致时保留 payload、backup 和 manifest，核对后再处理。
+2. 回滚数据库时先停止写入。用 `devctl backup verify SNAPSHOT` 检查备份，再用 `devctl storage restore --from SNAPSHOT --db-path NEW --yes` 写到新路径。用 `devctl storage check --db-path NEW` 检查，确认版本兼容后才切换 db_path。禁止覆盖已有文件或只复制 WAL 主库。
+3. 使用独立环境的旧代码和相应数据库。保留现有 ~/bin、用户配置、旧报告和快照。不要用全仓库强制重置覆盖其他工作。
+
+## W1.6 可选编辑器复验
+
+2026-12-13 在同一台 macOS 主机分别建立基础与增强虚拟环境。对应 CLI-01～12，测试见 [test_workbench_enhanced.py](../tests/test_workbench_enhanced.py) 和 [test_workbench.py](../tests/test_workbench.py)。前文的 105 项为 W1.5 阶段记录。
+
+| 环境 | 结果 |
+|---|---|
+| Python 3.14.5 基础安装 | 109 通过，9 项仅适用增强输入的测试跳过，无 prompt_toolkit |
+| Python 3.14.5 和 3.12.13 增强安装 | 各 118 通过。锁文件使用 prompt-toolkit 3.0.53、wcwidth 0.9.6 |
+| 分发与回退 | 独立 wheel 基础安装无编辑器，安装 workbench extra 后可导入，再同步至基础依赖后编辑器移除 |
+| 入口与性能 | 直接命令未加载编辑器。分开测量 --help 各 20 次，基础和增强环境中位数约 79 ms 和 55 ms。结果仅说明本机均低于 200 ms，不推断增强版提速 |
+| 终端 | 60、120 列增强伪终端输入 /skls、Tab 选择、两次回车进入 Skills、退出。80 列强制基础模式可进入与退出。管道输入验证搜索、换行、自动历史拦截、取消和确认 |
+
+未在所有终端、输入法和平台验证颜色与按键差异。未运行远端 CI，未引入后台队列。用 `DEVKIT_BASIC=1 uv run --no-sync devctl` 临时回退输入。项目专用虚拟环境可先用 `uv sync --locked --dry-run` 核对，再用 `uv sync --locked` 恢复基础依赖。同步会清理环境中未声明的包，不操作用户资产。代码回退须一并还原本阶段的依赖声明、锁文件、命令与工作台代码，复跑 W1.5 测试。

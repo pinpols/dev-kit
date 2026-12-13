@@ -61,12 +61,14 @@ class CoverageEntry:
 
 
 def _repo_config_path() -> Path:
-    # src/devkit/modules/skills/inventory.py -> repository root
-    return Path(__file__).resolve().parents[4] / "config" / "agents.toml"
+    from devkit.core.config import resource
+
+    return resource("agents.toml")
 
 
 def load_roots(
     *,
+    full: bool = False,
     config_path: Path | None = None,
     user_config: Path | None = None,
     extra: list[str] | None = None,
@@ -78,21 +80,32 @@ def load_roots(
     stay in coverage as MISSING, they are never created.
     """
     merged: dict[str, list[str]] = {}
+    additional: dict[str,list[str]] = {}
     for path in [config_path or _repo_config_path(), user_config or HOME / ".config" / "devkit" / "agents.toml"]:
         if path is None or not path.is_file():
             continue
         try:
             with path.open("rb") as handle:
                 data = tomllib.load(handle)
-        except (OSError, tomllib.TOMLDecodeError):
-            continue
-        skills = data.get("skills")
-        if isinstance(skills, dict):
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            raise ValueError("invalid agents.toml") from exc
+        if full:
+            if not isinstance(data.get("full",{}),dict):
+                raise ValueError("invalid full roots")
+            for name, values in data.get("full", {}).items():
+                if not isinstance(values,list) or not all(isinstance(item,str) and item.strip() not in ("",".","~","/") for item in values):
+                    raise ValueError("invalid full roots")
+                additional[name]=values
+        skills = data.get("skills",{})
+        if not isinstance(skills,dict):
+            raise ValueError("invalid skill roots")
+        if skills:
             for agent, paths in skills.items():
                 if isinstance(paths, str):
                     paths = [paths]
-                if isinstance(paths, list):
-                    merged[str(agent)] = [str(item) for item in paths]
+                if not isinstance(paths,list) or not all(isinstance(x,str) and x.strip() not in ("",".","~","/") for x in paths):
+                    raise ValueError("invalid skill path")
+                merged[str(agent)] = paths
     if not merged:
         merged = {
             "CC Switch": [".cc-switch/skills"],
@@ -112,6 +125,8 @@ def load_roots(
             "Qoder": [".qoder/skills"],
             "Trae": [".trae/skills"],
         }
+    for name, values in additional.items():
+        merged.setdefault(name,[]).extend(values)
     roots: list[AgentRoot] = []
     for agent, paths in merged.items():
         for raw in paths:
@@ -146,9 +161,12 @@ def fingerprint_tree(path: Path) -> tuple[str | None, str, str]:
     Returns (hash, status, error).  Any symlink or special file disables
     deduplication and long-lived caching for this asset.
     """
+    def fail(exc: OSError) -> None:
+        raise exc
+
     digest = hashlib.sha256()
     try:
-        for current, dirs, files in os.walk(path, followlinks=False):
+        for current, dirs, files in os.walk(path, followlinks=False, onerror=fail):
             current_path = Path(current)
             dirs.sort()
             files.sort()
@@ -187,8 +205,10 @@ def _asset_id(content_hash: str | None, canonical: str) -> str:
 def discover_assets(
     roots: list[AgentRoot],
     *,
+    full: bool = False,
     exclude_paths: list[Path] | None = None,
 ) -> tuple[list[Asset], list[CoverageEntry]]:
+    prune = PRUNE_NAMES - {"cache","caches","history"} if full else PRUNE_NAMES
     exclude = [path.resolve() for path in (exclude_paths or [])]
     coverage: list[CoverageEntry] = []
     by_canonical: dict[str, Asset] = {}
@@ -244,7 +264,7 @@ def discover_assets(
                         entry.warnings.append(f"未跟随符号链接目录 {child}")
                         continue
                     if child.is_dir():
-                        if child.name.lower() not in PRUNE_NAMES:
+                        if child.name.lower() not in prune:
                             stack.append(child)
                         continue
                     if child.name.lower() == "skill.md":

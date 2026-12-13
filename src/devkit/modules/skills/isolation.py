@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -165,6 +166,9 @@ def create_plan(
         raise IsolationError(
             "content changed since the scan; re-scan and review before isolating"
         )
+    quarantine_root = quarantine_root.resolve()
+    if quarantine_root == real or real in quarantine_root.parents:
+        raise IsolationError("quarantine must be outside the target")
     now = _utcnow()
     isolation_id = "iso-" + now.strftime("%Y%m%d-%H%M%S") + "-" + _suffix()
     plan = IsolationPlan(
@@ -210,7 +214,7 @@ def create_plan(
                 asset_id,
                 plan.original_path,
                 plan.real_path,
-                "",
+                str(quarantine_root / isolation_id),
                 expected,
                 "PLANNED",
                 plan.reason,
@@ -228,7 +232,10 @@ def _read_plan(plan_path: Path) -> IsolationPlan:
         data = json.loads(plan_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise IsolationError(f"cannot read plan: {exc}") from exc
-    return IsolationPlan.from_dict(data)
+    try:
+        return IsolationPlan.from_dict(data)
+    except (KeyError,TypeError,AttributeError,ValueError) as exc:
+        raise IsolationError("malformed isolation plan") from exc
 
 
 def apply_plan(db: Database | None, plan_path: Path) -> dict[str, Any]:
@@ -242,22 +249,28 @@ def apply_plan(db: Database | None, plan_path: Path) -> dict[str, Any]:
     ).fetchone()
     if record is None:
         raise IsolationError("plan is not recorded in the database; refusing to apply")
-    if Path(record["manifest_path"]).resolve() != plan_path.resolve():
+    if plan_path.is_symlink() or Path(record["manifest_path"]).absolute() != plan_path.absolute():
         raise IsolationError("plan file is not the one recorded for this plan id")
     if record["status"] != "PLANNED":
         raise IsolationError(f"recorded plan status is {record['status']}, expected PLANNED")
     if (
-        str(record["asset_id"]) != plan.asset_id
+        record["isolation_id"] != plan.isolation_id
+        or record["quarantine_path"] != str(Path(plan.quarantine_root) / plan.isolation_id)
+        or record["reason"] != plan.reason
+        or record["operator"] != plan.operator
+        or str(record["asset_id"]) != plan.asset_id
         or str(record["real_path"]) != plan.real_path
         or str(record["content_hash"]) != str(plan.expected_hash)
     ):
         raise IsolationError("plan contents do not match the recorded plan; refusing to apply")
     real = Path(plan.real_path)
-    if not real.exists():
+    if real.resolve() != real or not real.exists():
         raise IsolationError("target no longer exists")
     if _current_hash(real) != plan.expected_hash:
         raise IsolationError("target content changed after planning; refusing to move")
     root = Path(plan.quarantine_root)
+    if root.resolve() != root:
+        raise IsolationError("quarantine path changed after planning")
     root_created = not root.exists()
     root.mkdir(parents=True, exist_ok=True)
     if root_created:
@@ -268,11 +281,18 @@ def apply_plan(db: Database | None, plan_path: Path) -> dict[str, Any]:
     if os.stat(real).st_dev != os.stat(root).st_dev:
         raise IsolationError("quarantine is on a different filesystem; refusing non-atomic move")
     quarantine = root / plan.isolation_id
-    if quarantine.exists():
+    if quarantine.exists() or quarantine.is_symlink():
         raise IsolationError("quarantine destination already exists")
     payload = quarantine / "payload"
     manifest_path = quarantine / "manifest.json"
     quarantine.mkdir(mode=0o700)
+    backup = quarantine / "backup"
+    try:
+        shutil.copytree(real, backup, symlinks=True)
+        if _current_hash(backup) != plan.expected_hash or _current_hash(real) != plan.expected_hash:
+            raise IsolationError("backup verification failed; no move attempted")
+    except OSError as exc:
+        raise IsolationError("backup failed; no move attempted") from exc
     try:
         os.rename(real, payload)
     except OSError as exc:
@@ -282,9 +302,12 @@ def apply_plan(db: Database | None, plan_path: Path) -> dict[str, Any]:
             pass
         raise IsolationError(f"move failed: {exc}") from exc
     try:
+        if _current_hash(payload) != plan.expected_hash:
+            raise IsolationError("content changed during move")
         stat = payload.stat()
         manifest = {
             "schema_version": 1,
+            "backup_path": str(backup),
             "isolation_id": plan.isolation_id,
             "plan_id": plan.plan_id,
             "asset_id": plan.asset_id,
@@ -312,15 +335,16 @@ def apply_plan(db: Database | None, plan_path: Path) -> dict[str, Any]:
                 " updated_at=? WHERE isolation_id=?",
                 (str(quarantine), "APPLIED", str(manifest_path), _utcnow().isoformat(), plan.isolation_id),
             )
-    except Exception as exc:
+    except (Exception,KeyboardInterrupt) as exc:
         # Best-effort rollback: put the payload back only if the original path
         # is still free.  If rollback fails, leave the manifest for manual work.
         try:
-            if not real.exists():
+            if real.resolve() == real and not real.exists() and not real.is_symlink():
                 os.rename(payload, real)
-                quarantine.rmdir()
         except OSError:
             pass
+        if isinstance(exc,KeyboardInterrupt):
+            raise
         raise IsolationError(f"apply failed and was rolled back when possible: {exc}") from exc
     return {
         "isolation_id": plan.isolation_id,
@@ -348,18 +372,20 @@ def restore(db: Database | None, isolation_id: str, *, operator: str) -> dict[st
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise IsolationError(f"cannot read manifest: {exc}") from exc
-    if str(manifest.get("isolation_id") or "") != isolation_id:
+    if not isinstance(manifest,dict) or str(manifest.get("isolation_id") or "") != isolation_id:
         raise IsolationError("manifest does not belong to this isolation record")
+    if not isinstance(manifest.get("original_path"),str):
+        raise IsolationError("invalid original path")
     original = Path(manifest["original_path"])
-    if original.resolve() != Path(row["real_path"]).resolve():
+    if str(original) != row["real_path"] or original.resolve() != original:
         raise IsolationError("manifest original path does not match the recorded path")
-    if original.exists():
+    if original.exists() or original.is_symlink():
         raise IsolationError(
             "original path already exists; refusing to overwrite. Resolve manually."
         )
-    if not payload.exists():
+    if payload.resolve() != payload or not payload.exists():
         raise IsolationError("quarantined payload is missing")
-    if _current_hash(payload) != manifest.get("content_hash"):
+    if row["content_hash"] != manifest.get("content_hash") or _current_hash(payload) != row["content_hash"]:
         raise IsolationError("quarantined payload hash does not match manifest")
     if not original.parent.exists():
         raise IsolationError("original parent directory is missing")
@@ -367,32 +393,32 @@ def restore(db: Database | None, isolation_id: str, *, operator: str) -> dict[st
         os.rename(payload, original)
     except OSError as exc:
         raise IsolationError(f"restore move failed: {exc}") from exc
-    restored_hash = _current_hash(original)
-    if restored_hash != manifest.get("content_hash"):
-        # Put it back instead of leaving an unverified tree at the live path.
-        try:
-            os.rename(original, payload)
-        except OSError as exc:
-            raise IsolationError(
-                "restored content hash mismatch and it could not be moved back: "
-                f"{exc}"
-            ) from exc
-        raise IsolationError("restored content hash mismatch; moved back to quarantine")
-    with db.transaction() as conn:
-        conn.execute(
-            "UPDATE isolation_records SET status=?, updated_at=? WHERE isolation_id=?",
-            ("RESTORED", _utcnow().isoformat(), isolation_id),
-        )
-        conn.execute(
-            "INSERT INTO review_events(review_id, action, payload_json, created_at)"
-            " VALUES(?,?,?,?)",
-            (
-                isolation_id,
-                "restore",
-                json.dumps({"operator": operator, "path": str(original)}, ensure_ascii=False),
-                _utcnow().isoformat(),
-            ),
-        )
+    try:
+        restored_hash = _current_hash(original)
+        if restored_hash != manifest.get("content_hash"):
+            raise IsolationError("restored content hash mismatch")
+        with db.transaction() as conn:
+            conn.execute(
+                "UPDATE isolation_records SET status=?, updated_at=? WHERE isolation_id=?",
+                ("RESTORED", _utcnow().isoformat(), isolation_id),
+            )
+            conn.execute(
+                "INSERT INTO review_events(review_id, action, payload_json, created_at)"
+                " VALUES(?,?,?,?)",
+                (
+                    isolation_id,
+                    "restore",
+                    json.dumps({"operator": operator, "path": str(original)}, ensure_ascii=False),
+                    _utcnow().isoformat(),
+                ),
+            )
+    except (Exception,KeyboardInterrupt) as exc:
+        if payload.exists() or payload.is_symlink():
+            raise IsolationError("restore failed; manual reconciliation required") from exc
+        os.rename(original, payload)
+        if isinstance(exc,KeyboardInterrupt):
+            raise
+        raise IsolationError("restore failed; moved back to quarantine") from exc
     return {
         "isolation_id": isolation_id,
         "restored_path": str(original),

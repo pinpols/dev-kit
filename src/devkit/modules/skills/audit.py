@@ -59,6 +59,8 @@ class ScanOptions:
     limit: int | None = None
     roots: list | None = None
     no_open: bool = False
+    busy_timeout_ms: int = 5000
+    full: bool = False
 
     def __post_init__(self) -> None:
         self.output_dir = Path(self.output_dir).expanduser()
@@ -326,7 +328,7 @@ def _worker(
                 "exit_code": None,
                 "timed_out": True,
                 "elapsed_ms": proc.elapsed_ms,
-                "stderr": proc.stderr_text[:4000],
+                "stderr_bytes": len(proc.stderr),
             },
         )
         return result
@@ -353,7 +355,7 @@ def _worker(
                 "exit_code": None,
                 "error": proc.error,
                 "elapsed_ms": proc.elapsed_ms,
-                "stderr": proc.stderr_text[:4000],
+                "stderr_bytes": len(proc.stderr),
             },
         )
         return result
@@ -380,7 +382,7 @@ def _worker(
                 "argv": argv,
                 "exit_code": proc.exit_code,
                 "elapsed_ms": proc.elapsed_ms,
-                "stderr": proc.stderr_text[:4000],
+                "stderr_bytes": len(proc.stderr),
             },
         )
         return result
@@ -402,7 +404,7 @@ def _worker(
         command=argv,
         scan_depth=adapter.describe_depth(),
         content_hash=asset.content_hash,
-        stderr=proc.stderr_text,
+        stderr="[omitted]" if proc.stderr else "",
     )
     result.elapsed_ms = proc.elapsed_ms
     result.exit_code = proc.exit_code
@@ -421,8 +423,8 @@ def _worker(
             "evidence_sha256": evidence_sha,
             "engine_version": probe.version,
             "rules_fingerprint": probe.rules_fingerprint,
-            "stderr": proc.stderr_text[:4000],
-            "stdout": proc.stdout.decode("utf-8", "replace")[:2000],
+            "stderr_bytes": len(proc.stderr),
+            "stdout_bytes": len(proc.stdout),
             "status": result.status.value,
             "completeness": result.completeness.value,
         },
@@ -437,11 +439,19 @@ def run_audit(
     run_fn: RunFn | None = None,
     adapters: dict[str, EngineAdapter] | None = None,
 ) -> AuditRun:
-    run_fn = run_fn or runner_mod.run_process
+    db = open_database(options.db_path, busy_timeout_ms=options.busy_timeout_ms) if options.db_path else None
+    try:
+        return _execute(options, db, progress, run_fn or runner_mod.run_process, adapters)
+    finally:
+        if db is not None:
+            db.close()
+
+
+def _execute(options: ScanOptions, db: Database | None, progress: ProgressFn | None,
+             run_fn: RunFn, adapters: dict[str, EngineAdapter] | None) -> AuditRun:
     started = _utcnow()
     run_id = _run_id()
     run_dir = report_mod.create_run_dir(options.output_dir)
-    db = open_database(options.db_path) if options.db_path else None
     cache = (
         cache_mod.NullCache()
         if options.no_cache or db is None
@@ -451,7 +461,7 @@ def run_audit(
             evidence_dir=options.cache_evidence_dir,
         )
     )
-    if options.cache_evidence_dir:
+    if options.cache_evidence_dir and not options.inventory_only and cache.enabled:
         try:
             existed = options.cache_evidence_dir.exists()
             options.cache_evidence_dir.mkdir(parents=True, exist_ok=True)
@@ -461,7 +471,7 @@ def run_audit(
             pass
 
     roots = options.roots or load_roots(extra=options.extra)
-    assets, coverage = discover_assets(roots, exclude_paths=[run_dir])
+    assets, coverage = discover_assets(roots, full=options.full, exclude_paths=[run_dir])
     if options.limit is not None:
         assets = assets[: max(0, int(options.limit))]
     source_assessments = {asset.asset_id: assess_source(asset, roots) for asset in assets}
@@ -481,7 +491,7 @@ def run_audit(
     selected = [name for name in options.engines if name in (adapters or default_adapters(options.engines))]
     adapter_map = adapters or default_adapters(selected)
     adapter_map = {name: adapter_map[name] for name in selected if name in adapter_map}
-    probes = {name: adapter.probe() for name, adapter in adapter_map.items()}
+    probes = {} if options.inventory_only else {name: adapter.probe() for name, adapter in adapter_map.items()}
     engine_versions = {name: probe.version for name, probe in probes.items()}
     rules_fingerprints = {name: probe.rules_fingerprint for name, probe in probes.items()}
 
@@ -526,6 +536,7 @@ def run_audit(
             options={
                 "jobs": options.jobs,
                 "timeout": options.timeout,
+                "full": options.full,
                 "inventory_only": True,
                 "devkit_version": __version__,
             },
@@ -564,7 +575,7 @@ def run_audit(
                 results[(asset.asset_id, engine)] = _missing_engine_result(adapter, probe.error)
                 continue
             key = ""
-            if asset.content_hash:
+            if asset.content_hash and cache.enabled and probe.version!="UNKNOWN" and probe.rules_fingerprint!="UNKNOWN":
                 inputs = cache_mod.CacheKeyInputs(
                     engine=engine,
                     engine_version=probe.version,
@@ -579,13 +590,15 @@ def run_audit(
                 )
                 key = inputs.key()
                 cache_inputs[(asset.asset_id, engine)] = (
-                    engine,
+                    key,
                     context_hash,
                 )
             cached = None if options.refresh or options.no_cache or not key else cache.get(key)
             if cached is not None:
                 try:
                     digest = _copy_evidence(Path(cached.evidence_path), artifact)
+                    if digest != cached.evidence_sha256:
+                        raise OSError("cache evidence changed during copy")
                     cached.evidence_path = str(artifact)
                     cached.evidence_sha256 = digest
                     cached.cache_hit = True
@@ -611,6 +624,8 @@ def run_audit(
                         )
                     continue
                 except OSError:
+                    cache.hits -= 1
+                    results.pop((asset.asset_id,engine),None)
                     cache.delete(key)
             pending.append((asset, engine, key, artifact, meta_path))
 
@@ -654,11 +669,11 @@ def run_audit(
                     progress("engine_done", {"skill": asset.name, "engine": engine, "result": result})
         except KeyboardInterrupt:
             interrupted = True
-            runner_mod.terminate_active()
             for future in futures:
                 future.cancel()
+            runner_mod.terminate_active()
         finally:
-            pool.shutdown(wait=not interrupted, cancel_futures=interrupted)
+            pool.shutdown(wait=True, cancel_futures=interrupted)
 
     # Any task that never produced a result (interrupt/cancel) is explicitly
     # incomplete, never silently treated as clean.
@@ -682,26 +697,17 @@ def run_audit(
         if not result.cache_hit and result.status is TaskStatus.OK and result.completeness is Completeness.COMPLETE:
             key_ctx = cache_inputs.get((asset_id, engine))
             if key_ctx and cache.enabled and not options.no_cache:
-                engine_name, context_hash = key_ctx
-                key = cache_mod.CacheKeyInputs(
-                    engine=engine_name,
-                    engine_version=result.engine_version,
-                    executable_sha256=cache_mod.executable_sha256(probes[engine].executable),
-                    rules_fingerprint=result.rules_fingerprint,
-                    argv=adapter_map[engine].cache_argv(),
-                    scan_depth=adapter_map[engine].describe_depth(),
-                    content_hash=asset.content_hash or "",
-                    canonical_path=asset.canonical_path,
-                    source_context_hash=context_hash,
-                    timeout_seconds=options.timeout,
-                ).key()
+                key, context_hash = key_ctx
                 evidence = Path(result.evidence_path)
                 if evidence.is_file():
                     cached_evidence = options.cache_evidence_dir / f"{key}.json"
                     try:
-                        if not cached_evidence.is_file():
-                            cached_evidence.write_bytes(evidence.read_bytes())
-                            cached_evidence.chmod(0o600)
+                        # A refresh may change timestamps and evidence even for the same key.
+                        temporary = cached_evidence.with_suffix(f".{secrets.token_hex(8)}.tmp")
+                        with temporary.open("xb") as stream:
+                            os.fchmod(stream.fileno(), 0o600)
+                            stream.write(evidence.read_bytes())
+                        os.replace(temporary, cached_evidence)
                         cache.put(
                             key,
                             result,
@@ -786,6 +792,7 @@ def run_audit(
         options={
             "jobs": options.jobs,
             "timeout": options.timeout,
+            "full": options.full,
             "inventory_only": False,
             "devkit_version": __version__,
         },

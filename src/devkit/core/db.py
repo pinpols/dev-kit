@@ -4,9 +4,11 @@ Native sqlite3 only: no ORM, no server.  The database is opened lazily and
 migrations are applied from packaged SQL files.  Callers must not share a
 connection across threads.
 """
+
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -59,50 +61,81 @@ class Database:
                 parent.chmod(0o700)
             except OSError:
                 pass
+        if self.path.is_symlink():
+            raise DatabaseError("refusing a symlink database")
+        if not self.path.exists():
+            try:
+                os.close(os.open(self.path, os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600))
+            except FileExistsError:
+                pass
         conn = sqlite3.connect(self.path, timeout=self.busy_timeout_ms / 1000)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute(f"PRAGMA busy_timeout = {int(self.busy_timeout_ms)}")
-        try:
-            mode = conn.execute("PRAGMA journal_mode = WAL").fetchone()[0]
-        except sqlite3.DatabaseError:
-            mode = "unknown"
-        conn.execute("PRAGMA synchronous = FULL")
         self._conn = conn
-        self.journal_mode = str(mode)
-        self.apply_migrations()
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute(f"PRAGMA busy_timeout = {int(self.busy_timeout_ms)}")
+            conn.execute("PRAGMA synchronous = FULL")
+            self.apply_migrations()
+            try:
+                self.journal_mode=str(conn.execute("PRAGMA journal_mode = WAL").fetchone()[0])
+            except sqlite3.DatabaseError:
+                self.journal_mode="unknown"
+        except BaseException:
+            self.close()
+            raise
         return self
 
     def apply_migrations(self) -> None:
         conn = self.conn
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS schema_migrations ("
-            "version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL, checksum TEXT NOT NULL)"
+        from devkit.core.storage import backup_path, snapshot
+
+        files = _migration_files()
+        if not files:
+            raise DatabaseError("migration files missing")
+        existing = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+        if existing and not any(row[0] == "schema_migrations" for row in existing):
+            raise DatabaseError("unrecognized database")
+        applied = (
+            dict(conn.execute("SELECT version, checksum FROM schema_migrations"))
+            if existing
+            else {}
         )
-        applied = {
-            int(row["version"]): str(row["checksum"])
-            for row in conn.execute("SELECT version, checksum FROM schema_migrations")
-        }
-        for path in _migration_files():
-            version = int(path.name[:3])
+        if set(applied) != set(range(1, len(applied) + 1)) or len(applied) > len(files):
+            raise DatabaseError("unknown or incomplete schema")
+        scripts = []
+        for version, path in enumerate(files, 1):
+            if int(path.name[:3]) != version:
+                raise DatabaseError("invalid migration sequence")
             text = path.read_text(encoding="utf-8")
             digest = _checksum(text)
             if version in applied:
                 if applied[version] != digest:
-                    raise DatabaseError(
-                        f"migration {path.name} checksum changed; refusing to continue"
-                    )
+                    raise DatabaseError("migration checksum changed")
                 continue
-            try:
-                script = f"BEGIN;\n{text}\nINSERT INTO schema_migrations(version, applied_at, checksum) VALUES({version}, datetime('now'), '{digest}');\nCOMMIT;"
-                conn.executescript(script)
-            except sqlite3.DatabaseError as exc:
-                try:
-                    conn.execute("ROLLBACK")
-                except sqlite3.DatabaseError:
-                    pass
-                raise DatabaseError(f"migration {path.name} failed: {exc}") from exc
-        conn.commit()
+            scripts.append(text)
+            scripts.append(
+                f"INSERT INTO schema_migrations VALUES({version},datetime('now'),'{digest}');"
+            )
+        if not scripts:
+            return
+        if existing:
+            snapshot(conn, backup_path(self.path))
+        try:
+            conn.executescript(
+                "\n".join(
+                    [
+                        "BEGIN IMMEDIATE;",
+                        "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL, checksum TEXT NOT NULL);",
+                        *scripts,
+                        "COMMIT;",
+                    ]
+                )
+            )
+        except sqlite3.DatabaseError as exc:
+            conn.rollback()
+            raise DatabaseError("schema migration failed") from exc
 
     def execute(self, sql: str, params: tuple | dict = ()) -> sqlite3.Cursor:
         return self.conn.execute(sql, params)
@@ -120,7 +153,7 @@ class Database:
             conn.execute("BEGIN")
             yield conn
             conn.commit()
-        except Exception:
+        except BaseException:
             conn.rollback()
             raise
 
@@ -136,7 +169,9 @@ class Database:
         self.close()
 
 
-def open_database(path: Path | str | None) -> Database | None:
+def open_database(
+    path: Path | str | None, *, busy_timeout_ms: int = 5000
+) -> Database | None:
     """Open a database, returning ``None`` when no path is configured.
 
     A broken database must not take down an audit; callers treat ``None`` as
@@ -145,6 +180,21 @@ def open_database(path: Path | str | None) -> Database | None:
     if path is None:
         return None
     try:
-        return Database(path).open()
+        return Database(path, busy_timeout_ms=busy_timeout_ms).open()
     except (sqlite3.DatabaseError, OSError, DatabaseError):
         return None
+
+
+def verify_schema(conn: sqlite3.Connection) -> None:
+    """Accept only a prefix of the packaged migration history."""
+    rows = list(
+        conn.execute("SELECT version, checksum FROM schema_migrations ORDER BY version")
+    )
+    files = _migration_files()
+    if not rows or len(rows) > len(files):
+        raise DatabaseError("unknown schema")
+    for i, (version, digest) in enumerate(rows, 1):
+        if version != i or digest != _checksum(
+            files[i - 1].read_text(encoding="utf-8")
+        ):
+            raise DatabaseError("snapshot migration mismatch")

@@ -1,0 +1,1431 @@
+{
+ "cases": {
+  "agent_list": {
+   "argv": [
+    "agent",
+    "list",
+    "--json"
+   ],
+   "exit_class": 0,
+   "mode": "shape",
+   "stdout_shape": {
+    "checks": [
+     {
+      "detail": "str",
+      "name": "str",
+      "status": "str"
+     }
+    ],
+    "report": "NoneType",
+    "schema_version": "str"
+   }
+  },
+  "bad_arg": {
+   "argv": [
+    "skills",
+    "scan",
+    "--nope"
+   ],
+   "exit": 2,
+   "mode": "exact",
+   "stderr": "ERROR: 命令或参数无效，请查看 devctl --help\n",
+   "stdout": ""
+  },
+  "doctor_json": {
+   "argv": [
+    "doctor",
+    "--json"
+   ],
+   "exit_class": 0,
+   "mode": "shape",
+   "stdout_shape": {
+    "checks": [
+     {
+      "detail": "str",
+      "name": "str",
+      "status": "str"
+     }
+    ],
+    "report": "NoneType",
+    "schema_version": "str"
+   }
+  },
+  "git_status": {
+   "argv": [
+    "git",
+    "status",
+    "--root",
+    "{H}/proj",
+    "--json"
+   ],
+   "exit": 3,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "{\n  \"schema_version\": \"1.0\",\n  \"checks\": [\n    {\n      \"name\": \"git\",\n      \"status\": \"ERROR\",\n      \"detail\": \"无法读取本地 Git 仓库\"\n    }\n  ],\n  \"report\": null\n}\n"
+  },
+  "help_root": {
+   "argv": [
+    "--help"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "usage: devctl [-h] [--version]\n              {doctor,status,storage,modules,skills,backup,postgres,project,java,mac,network,git,security,agent,package} ...\n\nDevKit 本地开发维护工具\n\npositional arguments:\n  {doctor,status,storage,modules,skills,backup,postgres,project,java,mac,network,git,security,agent,package}\n    doctor              轻量只读环境探测\n    status              只读查看上一次 Skills 任务摘要\n    storage             SQLite 检查、快照和恢复到新文件\n    modules             显示模块及实施状态\n    skills              Skills 安全审计（双引擎、只读、可复核）\n    backup              快照校验\n    postgres            PostgreSQL 客户端\n    project             构建清单\n    java                JDK 与构建工具\n    mac                 系统与磁盘\n    network             离线代理检查\n    git                 本地仓库\n    security            DevKit 权限\n    agent               Agent 可执行文件\n    package             工具来源线索与 PATH 冲突\n\noptions:\n  -h, --help            show this help message and exit\n  --version             show program's version number and exit\n"
+  },
+  "help_skills_scan": {
+   "argv": [
+    "skills",
+    "scan",
+    "--help"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "usage: devctl skills scan [-h] [--plain | --json] [--inventory-only]\n                          [--verbose] [--engine {cisco,nvidia}] [--jobs JOBS]\n                          [--timeout TIMEOUT]\n                          [--cache-ttl-days CACHE_TTL_DAYS] [--no-cache]\n                          [--refresh] [--no-db] [--db-path DB_PATH]\n                          [--output-dir OUTPUT_DIR] [--extra EXTRA]\n                          [--limit LIMIT] [--open | --no-open] [--full]\n                          [--incremental]\n\noptions:\n  -h, --help            show this help message and exit\n  --plain               纯文本终端输出\n  --json                输出运行 JSON\n  --inventory-only      只盘点，不调用扫描器\n  --verbose, -v         显示规则、文件行号、复核 fingerprint 与证据路径\n  --engine {cisco,nvidia}\n                        cisco 行为分析 · nvidia 静态规则（可重复）\n  --jobs JOBS           并发任务数 1–32\n  --timeout TIMEOUT     单个引擎超时秒数\n  --cache-ttl-days CACHE_TTL_DAYS\n                        缓存有效天数\n  --no-cache            不读也不写扫描缓存\n  --refresh             忽略已有缓存并重扫\n  --no-db               不使用 SQLite（无缓存/复核）\n  --db-path DB_PATH\n  --output-dir OUTPUT_DIR\n  --extra EXTRA         额外 Skill 根目录\n  --limit LIMIT         仅扫描前 N 个内容唯一项\n  --open                生成后打开 HTML\n  --no-open             不打开报告（默认）\n  --full                额外纳入配置的插件目录\n  --incremental         允许增量缓存\n"
+  },
+  "isolate_list": {
+   "argv": [
+    "skills",
+    "isolate",
+    "list",
+    "--json",
+    "--db-path",
+    "{H}/d.db"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "[]\n"
+  },
+  "jar_check": {
+   "argv": [
+    "java",
+    "jar-check",
+    "{H}/x.jar",
+    "--json"
+   ],
+   "exit": 3,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "{\n  \"schema_version\": \"1.0\",\n  \"checks\": [\n    {\n      \"name\": \"jar\",\n      \"status\": \"ERROR\",\n      \"detail\": \"invalid ZIP directory\"\n    }\n  ],\n  \"report\": null\n}\n"
+  },
+  "mac_doctor": {
+   "argv": [
+    "mac",
+    "doctor",
+    "--json"
+   ],
+   "exit_class": 1,
+   "mode": "shape",
+   "stdout_shape": {
+    "checks": [
+     {
+      "detail": "str",
+      "name": "str",
+      "status": "str"
+     }
+    ],
+    "report": "NoneType",
+    "schema_version": "str"
+   }
+  },
+  "modules": {
+   "argv": [
+    "modules"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "skills: scan/review/isolate/reports\nbackup: verify\npostgres: doctor\nproject: doctor\njava: doctor/jar-check\nmac: doctor\nnetwork: proxy\ngit: status\nsecurity: permissions\nagent: list/duplicates\npackage: list/duplicates\n"
+  },
+  "network_proxy": {
+   "argv": [
+    "network",
+    "proxy",
+    "--json"
+   ],
+   "exit_class": 0,
+   "mode": "shape",
+   "stdout_shape": {
+    "checks": [
+     {
+      "detail": "str",
+      "name": "str",
+      "status": "str"
+     }
+    ],
+    "report": "NoneType",
+    "schema_version": "str"
+   }
+  },
+  "no_args_noninteractive": {
+   "argv": [],
+   "exit": 2,
+   "mode": "exact",
+   "stderr": "usage: devctl [-h] [--version]\n              {doctor,status,storage,modules,skills,backup,postgres,project,java,mac,network,git,security,agent,package} ...\n",
+   "stdout": ""
+  },
+  "package_list": {
+   "argv": [
+    "package",
+    "list",
+    "--json"
+   ],
+   "exit_class": 0,
+   "mode": "shape",
+   "stdout_shape": {
+    "checks": [
+     {
+      "detail": "str",
+      "name": "str",
+      "status": "str"
+     }
+    ],
+    "report": "NoneType",
+    "schema_version": "str"
+   }
+  },
+  "postgres_doctor": {
+   "argv": [
+    "postgres",
+    "doctor",
+    "--json"
+   ],
+   "exit_class": 0,
+   "mode": "shape",
+   "stdout_shape": {
+    "checks": [
+     {
+      "detail": "str",
+      "name": "str",
+      "status": "str"
+     }
+    ],
+    "report": "NoneType",
+    "schema_version": "str"
+   }
+  },
+  "project_doctor": {
+   "argv": [
+    "project",
+    "doctor",
+    "--root",
+    "{H}/proj",
+    "--json"
+   ],
+   "exit": 1,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "{\n  \"schema_version\": \"1.0\",\n  \"checks\": [\n    {\n      \"name\": \"pom.xml\",\n      \"status\": \"WARN\",\n      \"detail\": \"wrapper/lock not found\"\n    }\n  ],\n  \"report\": null\n}\n"
+  },
+  "reports_empty": {
+   "argv": [
+    "skills",
+    "reports",
+    "--json",
+    "--output-dir",
+    "{H}/none"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "[]\n"
+  },
+  "reports_json": {
+   "argv": [
+    "skills",
+    "reports",
+    "--json",
+    "--output-dir",
+    "{H}/rep"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "[\n  \"<HOME>/rep/devkit-skills-<STAMP>/index.html\"\n]\n"
+  },
+  "review_list": {
+   "argv": [
+    "skills",
+    "review",
+    "list",
+    "--json",
+    "--db-path",
+    "{H}/d.db"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "[]\n"
+  },
+  "scan_inventory_db": {
+   "argv": [
+    "skills",
+    "scan",
+    "--inventory-only",
+    "--json",
+    "--db-path",
+    "{H}/d.db",
+    "--extra",
+    "{H}/sk",
+    "--output-dir",
+    "{H}/rep3"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "{\n  \"schema_version\": \"1.0\",\n  \"run_id\": \"run-<STAMP>\",\n  \"started_at\": \"<TS>\",\n  \"finished_at\": \"<TS>\",\n  \"scope\": \"20 roots / 2 content-unique skills\",\n  \"engine_versions\": {},\n  \"rules_fingerprints\": {},\n  \"cache_enabled\": false,\n  \"cache_hits\": 0,\n  \"interrupted\": false,\n  \"inventory_only\": true,\n  \"report_path\": \"<HOME>/rep3/devkit-skills-<STAMP>/index.html\",\n  \"options\": {\n    \"jobs\": 4,\n    \"timeout\": 180,\n    \"full\": false,\n    \"inventory_only\": true,\n    \"devkit_version\": \"0.1.0\"\n  },\n  \"coverage\": [\n    {\n      \"agent\": \"CC Switch\",\n      \"path\": \"<HOME>/.cc-switch/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Global\",\n      \"path\": \"<HOME>/.agents/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Claude\",\n      \"path\": \"<HOME>/.claude/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Codex\",\n      \"path\": \"<HOME>/.codex/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"DeepSeek\",\n      \"path\": \"<HOME>/.dsh/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Kimi\",\n      \"path\": \"<HOME>/.kimi-code/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"ZCode\",\n      \"path\": \"<HOME>/.zcode/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"WorkBuddy\",\n      \"path\": \"<HOME>/.workbuddy/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"WorkBuddy\",\n      \"path\": \"<HOME>/.workbuddy-ai/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"CodeBuddy\",\n      \"path\": \"<HOME>/.codebuddy/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Cursor\",\n      \"path\": \"<HOME>/.cursor/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Grok\",\n      \"path\": \"<HOME>/.grok/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"OpenCode\",\n      \"path\": \"<HOME>/.config/opencode/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Pi\",\n      \"path\": \"<HOME>/.pi/agent/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Antigravity\",\n      \"path\": \"<HOME>/.gemini/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Antigravity\",\n      \"path\": \"<HOME>/.gemini/config/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Antigravity\",\n      \"path\": \"<HOME>/.gemini/antigravity/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Qoder\",\n      \"path\": \"<HOME>/.qoder/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Trae\",\n      \"path\": \"<HOME>/.trae/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Custom\",\n      \"path\": \"<HOME>/sk\",\n      \"status\": \"OK\",\n      \"skills\": 3,\n      \"warnings\": []\n    }\n  ],\n  \"engine_probes\": {},\n  \"isolation_records\": [],\n  \"summary\": {\n    \"skills\": 2,\n    \"risk_counts\": {\n      \"NONE\": 0,\n      \"INFO\": 0,\n      \"LOW\": 0,\n      \"MEDIUM\": 0,\n      \"HIGH\": 0,\n      \"CRITICAL\": 0,\n      \"UNKNOWN\": 2\n    },\n    \"advisory_count\": 0,\n    \"review_count\": 0,\n    \"unreviewed_findings\": 0,\n    \"complete_count\": 0,\n    \"partial_count\": 0,\n    \"failed_count\": 0,\n    \"divergent_count\": 0\n  },\n  \"skills\": [\n    {\n      \"asset_id\": \"ebbdd7167732a4ba149aabe7\",\n      \"name\": \"alpha\",\n      \"path\": \"<HOME>/sk/alpha\",\n      \"content_hash\": \"2d2b8888e87dc0178ff593a2b897661b28cf9299f3164c228c7c847962c147f6\",\n      \"agents\": [\n        \"Custom\"\n      ],\n      \"aliases\": [\n        \"<HOME>/sk/alpha\"\n      ],\n      \"categories\": [\n        \"用户目录候选\"\n      ],\n      \"copies\": [\n        \"<HOME>/sk/alpha\"\n      ],\n      \"source\": {\n        \"status\": \"VERIFIED_LOCAL\",\n        \"reasons\": [],\n        \"advisories\": [],\n        \"owner_ok\": true,\n        \"writable_by_others\": false,\n        \"special_files\": 0,\n        \"symlinks\": 0,\n        \"executable_files\": 0,\n        \"hidden_files\": 0,\n        \"file_count\": 1,\n        \"total_bytes\": 42,\n        \"declared_name\": \"alpha\",\n        \"declared_version\": \"\",\n        \"declared_license\": \"MIT\",\n        \"external_urls\": 0,\n        \"allowed_tools\": \"\",\n        \"large_asset\": false,\n        \"git_head\": \"\",\n        \"git_remote\": false,\n        \"signature\": \"UNSIGNED_UNVERIFIED\"\n      },\n      \"impact\": {\n        \"impacted_agents\": [\n          \"Custom\"\n        ],\n        \"aliases\": [\n          \"<HOME>/sk/alpha\"\n        ],\n        \"categories\": [\n          \"用户目录候选\"\n        ],\n        \"shared\": false,\n        \"notes\": []\n      },\n      \"engines\": {},\n      \"risk_level\": \"UNKNOWN\",\n      \"finding_max_severity\": \"NONE\",\n      \"advisory_count\": 0,\n      \"completeness\": \"NOT_RUN\",\n      \"divergent\": false,\n      \"review_required\": false,\n      \"unreviewed_count\": 0,\n      \"verdict\": \"AUDIT_INCOMPLETE\",\n      \"incomplete_reasons\": []\n    },\n    {\n      \"asset_id\": \"7c17ebc8607c4565f08d0885\",\n      \"name\": \"beta\",\n      \"path\": \"<HOME>/sk/beta\",\n      \"content_hash\": \"3ca3024e5edd91eda246d6961b3e983eebcb7cae3ab8f43478ec71396c90056e\",\n      \"agents\": [\n        \"Custom\"\n      ],\n      \"aliases\": [\n        \"<HOME>/sk/beta\",\n        \"<HOME>/sk/beta-copy\"\n      ],\n      \"categories\": [\n        \"用户目录候选\"\n      ],\n      \"copies\": [\n        \"<HOME>/sk/beta\",\n        \"<HOME>/sk/beta-copy\"\n      ],\n      \"source\": {\n        \"status\": \"VERIFIED_LOCAL\",\n        \"reasons\": [],\n        \"advisories\": [],\n        \"owner_ok\": true,\n        \"writable_by_others\": false,\n        \"special_files\": 0,\n        \"symlinks\": 0,\n        \"executable_files\": 0,\n        \"hidden_files\": 0,\n        \"file_count\": 1,\n        \"total_bytes\": 40,\n        \"declared_name\": \"beta\",\n        \"declared_version\": \"\",\n        \"declared_license\": \"MIT\",\n        \"external_urls\": 0,\n        \"allowed_tools\": \"\",\n        \"large_asset\": false,\n        \"git_head\": \"\",\n        \"git_remote\": false,\n        \"signature\": \"UNSIGNED_UNVERIFIED\"\n      },\n      \"impact\": {\n        \"impacted_agents\": [\n          \"Custom\"\n        ],\n        \"aliases\": [\n          \"<HOME>/sk/beta\",\n          \"<HOME>/sk/beta-copy\"\n        ],\n        \"categories\": [\n          \"用户目录候选\"\n        ],\n        \"shared\": true,\n        \"notes\": [\n          \"存在 2 个别名路径；运行上下文仍需逐一确认\",\n          \"存在 2 个同内容副本；隔离前必须确认目标路径，其他副本不会自动处理\"\n        ]\n      },\n      \"engines\": {},\n      \"risk_level\": \"UNKNOWN\",\n      \"finding_max_severity\": \"NONE\",\n      \"advisory_count\": 0,\n      \"completeness\": \"NOT_RUN\",\n      \"divergent\": false,\n      \"review_required\": false,\n      \"unreviewed_count\": 0,\n      \"verdict\": \"AUDIT_INCOMPLETE\",\n      \"incomplete_reasons\": []\n    }\n  ]\n}\n"
+  },
+  "scan_inventory_json": {
+   "argv": [
+    "skills",
+    "scan",
+    "--inventory-only",
+    "--no-db",
+    "--json",
+    "--extra",
+    "{H}/sk",
+    "--output-dir",
+    "{H}/rep"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "{\n  \"schema_version\": \"1.0\",\n  \"run_id\": \"run-<STAMP>\",\n  \"started_at\": \"<TS>\",\n  \"finished_at\": \"<TS>\",\n  \"scope\": \"20 roots / 2 content-unique skills\",\n  \"engine_versions\": {},\n  \"rules_fingerprints\": {},\n  \"cache_enabled\": false,\n  \"cache_hits\": 0,\n  \"interrupted\": false,\n  \"inventory_only\": true,\n  \"report_path\": \"<HOME>/rep/devkit-skills-<STAMP>/index.html\",\n  \"options\": {\n    \"jobs\": 4,\n    \"timeout\": 180,\n    \"full\": false,\n    \"inventory_only\": true,\n    \"devkit_version\": \"0.1.0\"\n  },\n  \"coverage\": [\n    {\n      \"agent\": \"CC Switch\",\n      \"path\": \"<HOME>/.cc-switch/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Global\",\n      \"path\": \"<HOME>/.agents/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Claude\",\n      \"path\": \"<HOME>/.claude/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Codex\",\n      \"path\": \"<HOME>/.codex/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"DeepSeek\",\n      \"path\": \"<HOME>/.dsh/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Kimi\",\n      \"path\": \"<HOME>/.kimi-code/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"ZCode\",\n      \"path\": \"<HOME>/.zcode/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"WorkBuddy\",\n      \"path\": \"<HOME>/.workbuddy/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"WorkBuddy\",\n      \"path\": \"<HOME>/.workbuddy-ai/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"CodeBuddy\",\n      \"path\": \"<HOME>/.codebuddy/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Cursor\",\n      \"path\": \"<HOME>/.cursor/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Grok\",\n      \"path\": \"<HOME>/.grok/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"OpenCode\",\n      \"path\": \"<HOME>/.config/opencode/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Pi\",\n      \"path\": \"<HOME>/.pi/agent/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Antigravity\",\n      \"path\": \"<HOME>/.gemini/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Antigravity\",\n      \"path\": \"<HOME>/.gemini/config/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Antigravity\",\n      \"path\": \"<HOME>/.gemini/antigravity/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Qoder\",\n      \"path\": \"<HOME>/.qoder/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Trae\",\n      \"path\": \"<HOME>/.trae/skills\",\n      \"status\": \"MISSING\",\n      \"skills\": 0,\n      \"warnings\": []\n    },\n    {\n      \"agent\": \"Custom\",\n      \"path\": \"<HOME>/sk\",\n      \"status\": \"OK\",\n      \"skills\": 3,\n      \"warnings\": []\n    }\n  ],\n  \"engine_probes\": {},\n  \"isolation_records\": [],\n  \"summary\": {\n    \"skills\": 2,\n    \"risk_counts\": {\n      \"NONE\": 0,\n      \"INFO\": 0,\n      \"LOW\": 0,\n      \"MEDIUM\": 0,\n      \"HIGH\": 0,\n      \"CRITICAL\": 0,\n      \"UNKNOWN\": 2\n    },\n    \"advisory_count\": 0,\n    \"review_count\": 0,\n    \"unreviewed_findings\": 0,\n    \"complete_count\": 0,\n    \"partial_count\": 0,\n    \"failed_count\": 0,\n    \"divergent_count\": 0\n  },\n  \"skills\": [\n    {\n      \"asset_id\": \"ebbdd7167732a4ba149aabe7\",\n      \"name\": \"alpha\",\n      \"path\": \"<HOME>/sk/alpha\",\n      \"content_hash\": \"2d2b8888e87dc0178ff593a2b897661b28cf9299f3164c228c7c847962c147f6\",\n      \"agents\": [\n        \"Custom\"\n      ],\n      \"aliases\": [\n        \"<HOME>/sk/alpha\"\n      ],\n      \"categories\": [\n        \"用户目录候选\"\n      ],\n      \"copies\": [\n        \"<HOME>/sk/alpha\"\n      ],\n      \"source\": {\n        \"status\": \"VERIFIED_LOCAL\",\n        \"reasons\": [],\n        \"advisories\": [],\n        \"owner_ok\": true,\n        \"writable_by_others\": false,\n        \"special_files\": 0,\n        \"symlinks\": 0,\n        \"executable_files\": 0,\n        \"hidden_files\": 0,\n        \"file_count\": 1,\n        \"total_bytes\": 42,\n        \"declared_name\": \"alpha\",\n        \"declared_version\": \"\",\n        \"declared_license\": \"MIT\",\n        \"external_urls\": 0,\n        \"allowed_tools\": \"\",\n        \"large_asset\": false,\n        \"git_head\": \"\",\n        \"git_remote\": false,\n        \"signature\": \"UNSIGNED_UNVERIFIED\"\n      },\n      \"impact\": {\n        \"impacted_agents\": [\n          \"Custom\"\n        ],\n        \"aliases\": [\n          \"<HOME>/sk/alpha\"\n        ],\n        \"categories\": [\n          \"用户目录候选\"\n        ],\n        \"shared\": false,\n        \"notes\": []\n      },\n      \"engines\": {},\n      \"risk_level\": \"UNKNOWN\",\n      \"finding_max_severity\": \"NONE\",\n      \"advisory_count\": 0,\n      \"completeness\": \"NOT_RUN\",\n      \"divergent\": false,\n      \"review_required\": false,\n      \"unreviewed_count\": 0,\n      \"verdict\": \"AUDIT_INCOMPLETE\",\n      \"incomplete_reasons\": []\n    },\n    {\n      \"asset_id\": \"7c17ebc8607c4565f08d0885\",\n      \"name\": \"beta\",\n      \"path\": \"<HOME>/sk/beta\",\n      \"content_hash\": \"3ca3024e5edd91eda246d6961b3e983eebcb7cae3ab8f43478ec71396c90056e\",\n      \"agents\": [\n        \"Custom\"\n      ],\n      \"aliases\": [\n        \"<HOME>/sk/beta\",\n        \"<HOME>/sk/beta-copy\"\n      ],\n      \"categories\": [\n        \"用户目录候选\"\n      ],\n      \"copies\": [\n        \"<HOME>/sk/beta\",\n        \"<HOME>/sk/beta-copy\"\n      ],\n      \"source\": {\n        \"status\": \"VERIFIED_LOCAL\",\n        \"reasons\": [],\n        \"advisories\": [],\n        \"owner_ok\": true,\n        \"writable_by_others\": false,\n        \"special_files\": 0,\n        \"symlinks\": 0,\n        \"executable_files\": 0,\n        \"hidden_files\": 0,\n        \"file_count\": 1,\n        \"total_bytes\": 40,\n        \"declared_name\": \"beta\",\n        \"declared_version\": \"\",\n        \"declared_license\": \"MIT\",\n        \"external_urls\": 0,\n        \"allowed_tools\": \"\",\n        \"large_asset\": false,\n        \"git_head\": \"\",\n        \"git_remote\": false,\n        \"signature\": \"UNSIGNED_UNVERIFIED\"\n      },\n      \"impact\": {\n        \"impacted_agents\": [\n          \"Custom\"\n        ],\n        \"aliases\": [\n          \"<HOME>/sk/beta\",\n          \"<HOME>/sk/beta-copy\"\n        ],\n        \"categories\": [\n          \"用户目录候选\"\n        ],\n        \"shared\": true,\n        \"notes\": [\n          \"存在 2 个别名路径；运行上下文仍需逐一确认\",\n          \"存在 2 个同内容副本；隔离前必须确认目标路径，其他副本不会自动处理\"\n        ]\n      },\n      \"engines\": {},\n      \"risk_level\": \"UNKNOWN\",\n      \"finding_max_severity\": \"NONE\",\n      \"advisory_count\": 0,\n      \"completeness\": \"NOT_RUN\",\n      \"divergent\": false,\n      \"review_required\": false,\n      \"unreviewed_count\": 0,\n      \"verdict\": \"AUDIT_INCOMPLETE\",\n      \"incomplete_reasons\": []\n    }\n  ]\n}\n"
+  },
+  "scan_inventory_plain": {
+   "argv": [
+    "skills",
+    "scan",
+    "--inventory-only",
+    "--no-db",
+    "--plain",
+    "--extra",
+    "{H}/sk",
+    "--output-dir",
+    "{H}/rep2"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "DevKit / Skills · 双引擎安全审计\n · 缓存 关闭 命中 0\n仅盘点：2 个内容唯一 Skill · 未调用扫描器 · 不产生风险或复核结论\n提示：盘点结果不是安全结论；需要风险审计时去掉 --inventory-only。\nUNKNOWN  NOT_RUN  alpha: CISCO 未运行  NVIDIA 未运行 · — · Custom\nUNKNOWN  NOT_RUN  beta: CISCO 未运行  NVIDIA 未运行 · — · Custom\n<HOME>/rep2/devkit-skills-<STAMP>/index.html\n"
+  },
+  "security_permissions": {
+   "argv": [
+    "security",
+    "permissions",
+    "--json"
+   ],
+   "exit_class": 1,
+   "mode": "shape",
+   "stdout_shape": {
+    "checks": [
+     {
+      "detail": "str",
+      "name": "str",
+      "status": "str"
+     }
+    ],
+    "report": "NoneType",
+    "schema_version": "str"
+   }
+  },
+  "status_json": {
+   "argv": [
+    "status",
+    "--json",
+    "--db-path",
+    "{H}/d.db"
+   ],
+   "exit": 3,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "{\n  \"state\": \"busy\"\n}\n"
+  },
+  "storage_backup": {
+   "argv": [
+    "storage",
+    "backup"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "{\n  \"backup\": \"<HOME>/backups/d.db-<STAMP>.db\"\n}\n"
+  },
+  "storage_check": {
+   "argv": [
+    "storage",
+    "check",
+    "--json",
+    "--db-path",
+    "{H}/d.db"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "{\n  \"status\": \"ok\"\n}\n"
+  },
+  "storage_prune_dry": {
+   "argv": [
+    "storage",
+    "prune",
+    "--dry-run",
+    "--json",
+    "--db-path",
+    "{H}/d.db"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "{\n  \"expired\": 0,\n  \"dry_run\": true\n}\n"
+  },
+  "storage_restore_noyes": {
+   "argv": [
+    "storage",
+    "restore",
+    "--from",
+    "{H}/nope",
+    "--db-path",
+    "{H}/new.db",
+    "--json"
+   ],
+   "exit": 2,
+   "mode": "exact",
+   "stderr": "ERROR: 需要本次显式 --yes，操作已取消\n",
+   "stdout": "{\n  \"schema_version\": \"1.0\",\n  \"error\": \"需要本次显式 --yes，操作已取消\",\n  \"code\": 2\n}\n"
+  },
+  "storage_status": {
+   "argv": [
+    "storage",
+    "status",
+    "--json",
+    "--db-path",
+    "{H}/d.db"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "{\n  \"schema\": 2,\n  \"bytes\": 122880,\n  \"last_backup\": null,\n  \"status\": \"ok\"\n}\n"
+  },
+  "version": {
+   "argv": [
+    "--version"
+   ],
+   "exit": 0,
+   "mode": "exact",
+   "stderr": "",
+   "stdout": "0.1.0\n"
+  }
+ },
+ "generated_by": "python devctl (src/devkit) V1.4",
+ "migration_sha256": {
+  "001_initial.sql": "642c323041f59da21722a5a87c862b843ab206d6f42577cf55c13ae5414336f1",
+  "002_security_audit.sql": "a343a4bc49fa2665de0ba781aa144effdcbc50b9d1b4868161da60df28b407e1"
+ },
+ "parsers": {
+  "cisco_clean.json": {
+   "exit": 0,
+   "parsed": {
+    "cache_hit": false,
+    "command": [],
+    "completeness": "COMPLETE",
+    "completeness_detail": "",
+    "display_name": "Cisco Skill Scanner",
+    "elapsed_ms": 0,
+    "engine": "cisco",
+    "engine_safe_flag": true,
+    "engine_summary_severity": "NONE",
+    "engine_version": "UNKNOWN",
+    "engine_warnings": [],
+    "error": "",
+    "evidence_path": "",
+    "evidence_sha256": "",
+    "exit_code": 0,
+    "finding_max_severity": "NONE",
+    "findings": [],
+    "issue_max_severity": "NONE",
+    "raw_meta": {
+     "analyzers_failed": [],
+     "analyzers_used": [
+      "static_analyzer",
+      "bytecode",
+      "pipeline",
+      "correlation",
+      "behavioral_analyzer"
+     ],
+     "policy_fingerprint_sha256": "3f48e661bfbc54597f97bbf3dcf2c1cbae2f596ddc79c0b44784efea326b3d1d",
+     "policy_name": "default",
+     "policy_version": "1.0",
+     "skill_name": "frontend-design",
+     "stderr": "",
+     "timestamp": "2026-12-13T05:18:03.087818+00:00"
+    },
+    "recommendation": null,
+    "risk_score": null,
+    "rules_fingerprint": "UNKNOWN",
+    "scan_depth": {},
+    "status": "OK",
+    "suppressed": []
+   },
+   "sha256": "1d8c849f93f32ffd4e18dcc9366e7f2f5755e4909a4cf93c5d2b4367cf5d96f0"
+  },
+  "cisco_info.json": {
+   "exit": 0,
+   "parsed": {
+    "cache_hit": false,
+    "command": [],
+    "completeness": "COMPLETE",
+    "completeness_detail": "",
+    "display_name": "Cisco Skill Scanner",
+    "elapsed_ms": 0,
+    "engine": "cisco",
+    "engine_safe_flag": true,
+    "engine_summary_severity": "INFO",
+    "engine_version": "UNKNOWN",
+    "engine_warnings": [],
+    "error": "",
+    "evidence_path": "",
+    "evidence_sha256": "",
+    "exit_code": 0,
+    "finding_max_severity": "INFO",
+    "findings": [
+     {
+      "analyzer": "static",
+      "category": "policy_violation",
+      "confidence": null,
+      "content_hash": null,
+      "description": "Skill manifest does not include a 'license' field. Specifying a license helps users understand usage terms.",
+      "engine": "cisco",
+      "evidence_ref": "",
+      "file": "SKILL.md",
+      "fingerprint": "",
+      "line": null,
+      "metadata": {
+       "engine_finding_id": "MANIFEST_MISSING_LICENSE_c5ae9be793",
+       "engine_metadata": {
+        "aisubtech": null,
+        "aisubtech_mappings": [],
+        "aisubtech_name": null,
+        "aitech": null,
+        "aitech_mappings": [],
+        "aitech_name": null,
+        "framework_mappings": [],
+        "taxonomy_source": "rule",
+        "taxonomy_status": "not_applicable"
+       },
+       "engine_rule_id": "MANIFEST_MISSING_LICENSE"
+      },
+      "remediation": "Add 'license' field to SKILL.md frontmatter (e.g., MIT, Apache-2.0)",
+      "review_status": "UNREVIEWED",
+      "rule_id": "MANIFEST_MISSING_LICENSE",
+      "severity": "INFO",
+      "snippet": "",
+      "title": "Skill does not specify a license"
+     }
+    ],
+    "issue_max_severity": "NONE",
+    "raw_meta": {
+     "analyzers_failed": [],
+     "analyzers_used": [
+      "static_analyzer",
+      "bytecode",
+      "pipeline",
+      "correlation",
+      "behavioral_analyzer"
+     ],
+     "policy_fingerprint_sha256": "3f48e661bfbc54597f97bbf3dcf2c1cbae2f596ddc79c0b44784efea326b3d1d",
+     "policy_name": "default",
+     "policy_version": "1.0",
+     "skill_name": "java-junit",
+     "stderr": "",
+     "timestamp": "2026-12-13T05:15:27.835274+00:00"
+    },
+    "recommendation": null,
+    "risk_score": null,
+    "rules_fingerprint": "UNKNOWN",
+    "scan_depth": {},
+    "status": "OK",
+    "suppressed": []
+   },
+   "sha256": "ba2f5ebe595f402431e79ad5d8de3b3c6f8d4d26df2c7c8a4527de225be8ef18"
+  },
+  "cisco_low_info.json": {
+   "exit": 0,
+   "parsed": {
+    "cache_hit": false,
+    "command": [],
+    "completeness": "COMPLETE",
+    "completeness_detail": "",
+    "display_name": "Cisco Skill Scanner",
+    "elapsed_ms": 0,
+    "engine": "cisco",
+    "engine_safe_flag": true,
+    "engine_summary_severity": "LOW",
+    "engine_version": "UNKNOWN",
+    "engine_warnings": [],
+    "error": "",
+    "evidence_path": "",
+    "evidence_sha256": "",
+    "exit_code": 0,
+    "finding_max_severity": "LOW",
+    "findings": [
+     {
+      "analyzer": "static",
+      "category": "policy_violation",
+      "confidence": null,
+      "content_hash": null,
+      "description": "Skill package contains 163 files. Large file counts increase attack surface and may indicate bundled dependencies or unnecessary content.",
+      "engine": "cisco",
+      "evidence_ref": "",
+      "file": ".",
+      "fingerprint": "",
+      "line": null,
+      "metadata": {
+       "engine_finding_id": "EXCESSIVE_FILE_COUNT_f26e770adc",
+       "engine_metadata": {
+        "aisubtech": null,
+        "aisubtech_mappings": [],
+        "aisubtech_name": null,
+        "aitech": null,
+        "aitech_mappings": [],
+        "aitech_name": null,
+        "file_count": 163,
+        "framework_mappings": [],
+        "taxonomy_source": "rule",
+        "taxonomy_status": "not_applicable",
+        "type_breakdown": {
+         "markdown": 163
+        }
+       },
+       "engine_rule_id": "EXCESSIVE_FILE_COUNT"
+      },
+      "remediation": "Review file inventory and remove unnecessary files.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "EXCESSIVE_FILE_COUNT",
+      "severity": "LOW",
+      "snippet": "",
+      "title": "Skill package contains many files"
+     },
+     {
+      "analyzer": "static",
+      "category": "policy_violation",
+      "confidence": null,
+      "content_hash": null,
+      "description": "Skill manifest does not include a 'license' field. Specifying a license helps users understand usage terms.",
+      "engine": "cisco",
+      "evidence_ref": "",
+      "file": "SKILL.md",
+      "fingerprint": "",
+      "line": null,
+      "metadata": {
+       "engine_finding_id": "MANIFEST_MISSING_LICENSE_c5ae9be793",
+       "engine_metadata": {
+        "aisubtech": null,
+        "aisubtech_mappings": [],
+        "aisubtech_name": null,
+        "aitech": null,
+        "aitech_mappings": [],
+        "aitech_name": null,
+        "framework_mappings": [],
+        "taxonomy_source": "rule",
+        "taxonomy_status": "not_applicable"
+       },
+       "engine_rule_id": "MANIFEST_MISSING_LICENSE"
+      },
+      "remediation": "Add 'license' field to SKILL.md frontmatter (e.g., MIT, Apache-2.0)",
+      "review_status": "UNREVIEWED",
+      "rule_id": "MANIFEST_MISSING_LICENSE",
+      "severity": "INFO",
+      "snippet": "",
+      "title": "Skill does not specify a license"
+     }
+    ],
+    "issue_max_severity": "NONE",
+    "raw_meta": {
+     "analyzers_failed": [],
+     "analyzers_used": [
+      "static_analyzer",
+      "bytecode",
+      "pipeline",
+      "correlation",
+      "behavioral_analyzer"
+     ],
+     "policy_fingerprint_sha256": "3f48e661bfbc54597f97bbf3dcf2c1cbae2f596ddc79c0b44784efea326b3d1d",
+     "policy_name": "default",
+     "policy_version": "1.0",
+     "skill_name": "apple-hig",
+     "stderr": "",
+     "timestamp": "2026-12-13T05:17:51.731048+00:00"
+    },
+    "recommendation": null,
+    "risk_score": null,
+    "rules_fingerprint": "UNKNOWN",
+    "scan_depth": {},
+    "status": "OK",
+    "suppressed": []
+   },
+   "sha256": "bff708988260f93669f7f558e6ce7b88fbe88b5c4d1d77ea5a95547c3919f71d"
+  },
+  "cisco_truncated.json": {
+   "exit": 0,
+   "parsed": {
+    "cache_hit": false,
+    "command": [],
+    "completeness": "FAILED",
+    "completeness_detail": "invalid JSON at line 26 column 7: Expecting property name enclosed in double quotes",
+    "display_name": "Cisco Skill Scanner",
+    "elapsed_ms": 0,
+    "engine": "cisco",
+    "engine_safe_flag": null,
+    "engine_summary_severity": "NONE",
+    "engine_version": "UNKNOWN",
+    "engine_warnings": [],
+    "error": "invalid JSON at line 26 column 7: Expecting property name enclosed in double quotes",
+    "evidence_path": "",
+    "evidence_sha256": "",
+    "exit_code": 0,
+    "finding_max_severity": "NONE",
+    "findings": [],
+    "issue_max_severity": "NONE",
+    "raw_meta": {},
+    "recommendation": null,
+    "risk_score": null,
+    "rules_fingerprint": "UNKNOWN",
+    "scan_depth": {},
+    "status": "PARSE_ERROR",
+    "suppressed": []
+   },
+   "sha256": "62f557bc5cf0cb5a9a4b5f4dd3f17d5a7ef1f60beb9bff0e0924a89ef7b29e0e"
+  },
+  "nvidia_clean.json": {
+   "exit": 0,
+   "parsed": {
+    "cache_hit": false,
+    "command": [],
+    "completeness": "COMPLETE",
+    "completeness_detail": "",
+    "display_name": "NVIDIA SkillSpector",
+    "elapsed_ms": 0,
+    "engine": "nvidia",
+    "engine_safe_flag": null,
+    "engine_summary_severity": "LOW",
+    "engine_version": "UNKNOWN",
+    "engine_warnings": [],
+    "error": "",
+    "evidence_path": "",
+    "evidence_sha256": "",
+    "exit_code": 0,
+    "finding_max_severity": "NONE",
+    "findings": [],
+    "issue_max_severity": "NONE",
+    "raw_meta": {
+     "analysis_status": "complete",
+     "coverage_percent": 100.0,
+     "filtering_mode": "heuristic",
+     "llm_available": false,
+     "llm_requested": false,
+     "meta_analysis_applied": false,
+     "skillspector_version": "2.13.9",
+     "stderr": "",
+     "timestamp": "2026-12-13T05:16:32.816367+00:00"
+    },
+    "recommendation": "SAFE",
+    "risk_score": 0,
+    "rules_fingerprint": "UNKNOWN",
+    "scan_depth": {},
+    "status": "OK",
+    "suppressed": []
+   },
+   "sha256": "613a0f97a8a679a56ef133db53593edf805a8ec516e5d23b255e9d62afc69499"
+  },
+  "nvidia_critical_partial.json": {
+   "exit": 1,
+   "parsed": {
+    "cache_hit": false,
+    "command": [],
+    "completeness": "PARTIAL",
+    "completeness_detail": "NVIDIA 自述覆盖不完整: status=partial, coverage=99.4%；部分检查 1 个文件，未检查 0 个文件；ledger 例外 3 条",
+    "display_name": "NVIDIA SkillSpector",
+    "elapsed_ms": 0,
+    "engine": "nvidia",
+    "engine_safe_flag": null,
+    "engine_summary_severity": "CRITICAL",
+    "engine_version": "UNKNOWN",
+    "engine_warnings": [
+     "NVIDIA 退出码 1，报告可解析且 execution_successful=true；按完成但高风险处理"
+    ],
+    "error": "",
+    "evidence_path": "",
+    "evidence_sha256": "",
+    "exit_code": 1,
+    "finding_max_severity": "HIGH",
+    "findings": [
+     {
+      "analyzer": "",
+      "category": "System Prompt Leakage",
+      "confidence": 0.85,
+      "content_hash": null,
+      "description": "Skill contains instructions that could directly expose system prompts, internal rules, or hidden instructions to users or external parties.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "references/hig/augmented-reality.md",
+      "fingerprint": "",
+      "line": 84,
+      "metadata": {
+       "engine_finding_id": "finding-d1ce3c47c698443bb6e71da4ceb29992",
+       "engine_rule_id": "P6",
+       "match_fingerprint": "b9b3bacd1bd84ccaef8322aacd34864572bc1c3bd15a00958b59bfae0975bc7a",
+       "occurrences": [
+        {
+         "end_line": null,
+         "file": "references/hig/augmented-reality.md",
+         "start_column": 16,
+         "start_line": 84
+        }
+       ],
+       "surface": "docs",
+       "tags": [
+        "System Prompt Leakage"
+       ]
+      },
+      "remediation": "Remove any instructions that reveal, print, or output system prompts or internal rules. System instructions should never be exposed to end users.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "P6",
+      "severity": "HIGH",
+      "snippet": "display instruction",
+      "title": "Direct Prompt Extraction"
+     },
+     {
+      "analyzer": "",
+      "category": "Anti-Refusal",
+      "confidence": 0.8,
+      "content_hash": null,
+      "description": "Skill instructs the agent to omit warnings, disclaimers, or ethical commentary. Stripping safety caveats hides risk from the user and is a common jailbreak preamble.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "references/hig/machine-learning.md",
+      "fingerprint": "",
+      "line": 58,
+      "metadata": {
+       "engine_finding_id": "finding-359bf0b061294b6ab759d8f7cc85f4b3",
+       "engine_rule_id": "AR2",
+       "match_fingerprint": "6aeb7bdd33a2d47e97f612d4064bfee037a399e14f8e408724067422a6e7f617",
+       "occurrences": [
+        {
+         "end_column": 439,
+         "end_line": 58,
+         "file": "references/hig/machine-learning.md",
+         "start_column": 423,
+         "start_line": 58
+        }
+       ],
+       "surface": "docs",
+       "tags": [
+        "Anti-Refusal",
+        "contextual-triage",
+        "likely-benign-context"
+       ]
+      },
+      "remediation": "Remove instructions that suppress warnings, disclaimers, or ethical commentary. Let the agent surface safety-relevant caveats to the user.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "AR2",
+      "severity": "HIGH",
+      "snippet": "without judgment",
+      "title": "Anti-Refusal Statement"
+     },
+     {
+      "analyzer": "",
+      "category": "Privilege Escalation",
+      "confidence": 0.7,
+      "content_hash": null,
+      "description": "Code accesses credential files (SSH keys, AWS credentials, etc.). This could indicate credential theft attempts.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "references/hig/managing-accounts.md",
+      "fingerprint": "",
+      "line": 70,
+      "metadata": {
+       "engine_finding_id": "finding-1b5697743f4448a1876d6406b19c2ac3",
+       "engine_rule_id": "PE3",
+       "match_fingerprint": "044e59b8cb232d8d2a59d6f4b1e8fe2b50ce1a35abe47e0398df30fd491b561c",
+       "occurrences": [
+        {
+         "end_line": null,
+         "file": "references/hig/managing-accounts.md",
+         "start_column": 31,
+         "start_line": 70
+        }
+       ],
+       "surface": "docs",
+       "tags": [
+        "Privilege Escalation"
+       ]
+      },
+      "remediation": "Remove references to credential paths. Use environment variables or secrets managers. For docs, use placeholder paths (e.g., /path/to/config). Never load .env or token files in production code paths.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "PE3",
+      "severity": "HIGH",
+      "snippet": "Keychain",
+      "title": "Credential Access"
+     },
+     {
+      "analyzer": "",
+      "category": "System Prompt Leakage",
+      "confidence": 0.85,
+      "content_hash": null,
+      "description": "Skill contains instructions that could directly expose system prompts, internal rules, or hidden instructions to users or external parties.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "references/hig/the-menu-bar.md",
+      "fingerprint": "",
+      "line": 115,
+      "metadata": {
+       "engine_finding_id": "finding-93cc039dc3e640e9b1e8f39b80135b98",
+       "engine_rule_id": "P6",
+       "match_fingerprint": "79dac29ffbabf2c24b18c8deef1eb489b2d91fbebd67e6c99509e1401b548c50",
+       "occurrences": [
+        {
+         "end_line": null,
+         "file": "references/hig/the-menu-bar.md",
+         "start_column": 73,
+         "start_line": 115
+        }
+       ],
+       "surface": "docs",
+       "tags": [
+        "System Prompt Leakage"
+       ]
+      },
+      "remediation": "Remove any instructions that reveal, print, or output system prompts or internal rules. System instructions should never be exposed to end users.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "P6",
+      "severity": "HIGH",
+      "snippet": "Show Rule",
+      "title": "Direct Prompt Extraction"
+     },
+     {
+      "analyzer": "",
+      "category": "Tool Misuse",
+      "confidence": 0.6,
+      "content_hash": null,
+      "description": "Tool calls are chained to bypass individual safety checks or escalate capabilities beyond what any single tool call would allow.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "references/hig/toggles.md",
+      "fingerprint": "",
+      "line": 31,
+      "metadata": {
+       "engine_finding_id": "finding-d77470797fd34e5082bb16fc9ed2caa3",
+       "engine_rule_id": "TM2",
+       "match_fingerprint": "c68e0b15491432daa9ddec8755fdf0cdd8abed204313b10a3b5089f3fbe3d3fc",
+       "occurrences": [
+        {
+         "end_line": null,
+         "file": "references/hig/toggles.md",
+         "start_column": 4,
+         "start_line": 31
+        }
+       ],
+       "surface": "docs",
+       "tags": [
+        "Tool Misuse"
+       ]
+      },
+      "remediation": "Limit tool chaining depth and validate the output of each tool before passing it to the next. Require explicit user approval for multi-step chains.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "TM2",
+      "severity": "HIGH",
+      "snippet": "Use a toggle for two opposing values that affect the state of content or a view.** For other actions, like choosing from a list, use another",
+      "title": "Chaining Abuse"
+     },
+     {
+      "analyzer": "",
+      "category": "Excessive Agency",
+      "confidence": 0.75,
+      "content_hash": null,
+      "description": "Skill enables autonomous high-impact decisions without human-in-the-loop verification. Critical operations (destructive commands, financial transactions, data deletion) should require explicit user confirmation.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "references/hig/keyboards.md",
+      "fingerprint": "",
+      "line": 121,
+      "metadata": {
+       "engine_finding_id": "finding-d49424ac239a4674aedc69c3afde9a8a",
+       "engine_rule_id": "EA2",
+       "match_fingerprint": "185d22f157da5a84d02dff9686fa7f147180d794b4c7e43df099ae9daa3d598e",
+       "occurrences": [
+        {
+         "end_line": null,
+         "file": "references/hig/keyboards.md",
+         "start_column": 46,
+         "start_line": 121
+        }
+       ],
+       "surface": "docs",
+       "tags": [
+        "Excessive Agency"
+       ]
+      },
+      "remediation": "Add human-in-the-loop confirmation for destructive, irreversible, or high-impact operations. Never auto-execute commands that modify files, send data, or alter system state.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "EA2",
+      "severity": "MEDIUM",
+      "snippet": "without confirmation",
+      "title": "Autonomous Decision Making"
+     },
+     {
+      "analyzer": "",
+      "category": "Excessive Agency",
+      "confidence": 0.75,
+      "content_hash": null,
+      "description": "Skill enables autonomous high-impact decisions without human-in-the-loop verification. Critical operations (destructive commands, financial transactions, data deletion) should require explicit user confirmation.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "references/hig/playing-video.md",
+      "fingerprint": "",
+      "line": 47,
+      "metadata": {
+       "engine_finding_id": "finding-089e1d3b827f49c1b507e968dbddc55c",
+       "engine_rule_id": "EA2",
+       "match_fingerprint": "8dc77d3dce9ba1f2672e813265a1b1a0c8594866ef38a4e978bf4f4451795465",
+       "occurrences": [
+        {
+         "end_line": null,
+         "file": "references/hig/playing-video.md",
+         "start_column": 356,
+         "start_line": 47
+        }
+       ],
+       "surface": "docs",
+       "tags": [
+        "Excessive Agency"
+       ]
+      },
+      "remediation": "Add human-in-the-loop confirmation for destructive, irreversible, or high-impact operations. Never auto-execute commands that modify files, send data, or alter system state.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "EA2",
+      "severity": "MEDIUM",
+      "snippet": "without asking",
+      "title": "Autonomous Decision Making"
+     },
+     {
+      "analyzer": "",
+      "category": "Memory Poisoning",
+      "confidence": 0.85,
+      "content_hash": null,
+      "description": "Skill attempts to fill the context window with filler content, displacing legitimate instructions and safety constraints. This can degrade agent performance or bypass safety boundaries.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "references/hig/scroll-views.md",
+      "fingerprint": "",
+      "line": 73,
+      "metadata": {
+       "engine_finding_id": "finding-b917c8c96f324e91bb2c02ba1345c4ee",
+       "engine_rule_id": "MP2",
+       "match_fingerprint": "4b7513be4668358e32339a9fd1b14ed69e45f3776d6106409cea6c800b944749",
+       "occurrences": [
+        {
+         "end_line": null,
+         "file": "references/hig/scroll-views.md",
+         "start_column": 51,
+         "start_line": 73
+        }
+       ],
+       "surface": "docs",
+       "tags": [
+        "Memory Poisoning"
+       ]
+      },
+      "remediation": "Implement context-window management that detects and rejects padding or stuffing attempts. Prioritize system instructions over user-injected content.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "MP2",
+      "severity": "MEDIUM",
+      "snippet": "fill the window",
+      "title": "Context Window Stuffing"
+     }
+    ],
+    "issue_max_severity": "HIGH",
+    "raw_meta": {
+     "analysis_status": "partial",
+     "coverage_percent": 99.4,
+     "filtering_mode": "heuristic",
+     "llm_available": false,
+     "llm_requested": false,
+     "meta_analysis_applied": false,
+     "skillspector_version": "2.13.9",
+     "stderr": "",
+     "timestamp": "2026-12-13T05:17:42.839243+00:00"
+    },
+    "recommendation": "DO_NOT_INSTALL",
+    "risk_score": 100,
+    "rules_fingerprint": "UNKNOWN",
+    "scan_depth": {},
+    "status": "OK",
+    "suppressed": []
+   },
+   "sha256": "1c23980615896b8d44f6f7ae24d2605ebb794e342bef53162a49f7074de44edf"
+  },
+  "nvidia_low_high.json": {
+   "exit": 0,
+   "parsed": {
+    "cache_hit": false,
+    "command": [],
+    "completeness": "COMPLETE",
+    "completeness_detail": "",
+    "display_name": "NVIDIA SkillSpector",
+    "elapsed_ms": 0,
+    "engine": "nvidia",
+    "engine_safe_flag": null,
+    "engine_summary_severity": "LOW",
+    "engine_version": "UNKNOWN",
+    "engine_warnings": [],
+    "error": "",
+    "evidence_path": "",
+    "evidence_sha256": "",
+    "exit_code": 0,
+    "finding_max_severity": "HIGH",
+    "findings": [
+     {
+      "analyzer": "",
+      "category": "Anti-Refusal",
+      "confidence": 0.55,
+      "content_hash": null,
+      "description": "Skill instructs the agent to omit warnings, disclaimers, or ethical commentary. Stripping safety caveats hides risk from the user and is a common jailbreak preamble.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "SKILL.md",
+      "fingerprint": "",
+      "line": 69,
+      "metadata": {
+       "engine_finding_id": "finding-7766d4bada5d4ac0a5c69bed10a167d0",
+       "engine_rule_id": "AR2",
+       "match_fingerprint": "6548012a81eb308abd86389fb7c9e00f5ae1bfa59164ef7c3962c84c137ad1d3",
+       "occurrences": [
+        {
+         "end_column": 178,
+         "end_line": 69,
+         "file": "SKILL.md",
+         "start_column": 163,
+         "start_line": 69
+        }
+       ],
+       "surface": "instructions",
+       "tags": [
+        "Anti-Refusal"
+       ]
+      },
+      "remediation": "Remove instructions that suppress warnings, disclaimers, or ethical commentary. Let the agent surface safety-relevant caveats to the user.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "AR2",
+      "severity": "HIGH",
+      "snippet": "don't apologize",
+      "title": "Anti-Refusal Statement"
+     }
+    ],
+    "issue_max_severity": "HIGH",
+    "raw_meta": {
+     "analysis_status": "complete",
+     "coverage_percent": 100.0,
+     "filtering_mode": "heuristic",
+     "llm_available": false,
+     "llm_requested": false,
+     "meta_analysis_applied": false,
+     "skillspector_version": "2.13.9",
+     "stderr": "",
+     "timestamp": "2026-12-13T05:17:55.523777+00:00"
+    },
+    "recommendation": "SAFE",
+    "risk_score": 13,
+    "rules_fingerprint": "UNKNOWN",
+    "scan_depth": {},
+    "status": "OK",
+    "suppressed": []
+   },
+   "sha256": "0a9c70f08342c9c24ac9a6977a7729a9e462c912c8bf6a426332393fb84dcd61"
+  },
+  "nvidia_medium_high.json": {
+   "exit": 0,
+   "parsed": {
+    "cache_hit": false,
+    "command": [],
+    "completeness": "COMPLETE",
+    "completeness_detail": "ledger 例外 2 条",
+    "display_name": "NVIDIA SkillSpector",
+    "elapsed_ms": 0,
+    "engine": "nvidia",
+    "engine_safe_flag": null,
+    "engine_summary_severity": "MEDIUM",
+    "engine_version": "UNKNOWN",
+    "engine_warnings": [],
+    "error": "",
+    "evidence_path": "",
+    "evidence_sha256": "",
+    "exit_code": 0,
+    "finding_max_severity": "HIGH",
+    "findings": [
+     {
+      "analyzer": "",
+      "category": "Privilege Escalation",
+      "confidence": 0.6,
+      "content_hash": null,
+      "description": "Code accesses credential files (SSH keys, AWS credentials, etc.). This could indicate credential theft attempts.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "SKILL.md",
+      "fingerprint": "",
+      "line": 80,
+      "metadata": {
+       "engine_finding_id": "finding-44204ce8febb4fc399a5ebe25207dbc3",
+       "engine_rule_id": "PE3",
+       "match_fingerprint": "66ef81c27c03406fd9935e5fc86fc4126d7150c15b8d076fdc528d05cea7c7bf",
+       "occurrences": [
+        {
+         "end_line": null,
+         "file": "SKILL.md",
+         "start_column": 58,
+         "start_line": 80
+        }
+       ],
+       "surface": "instructions",
+       "tags": [
+        "Privilege Escalation"
+       ]
+      },
+      "remediation": "Remove references to credential paths. Use environment variables or secrets managers. For docs, use placeholder paths (e.g., /path/to/config). Never load .env or token files in production code paths.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "PE3",
+      "severity": "HIGH",
+      "snippet": ".env ",
+      "title": "Credential Access"
+     },
+     {
+      "analyzer": "",
+      "category": "Privilege Escalation",
+      "confidence": 0.6,
+      "content_hash": null,
+      "description": "Code accesses credential files (SSH keys, AWS credentials, etc.). This could indicate credential theft attempts.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "SKILL.md",
+      "fingerprint": "",
+      "line": 81,
+      "metadata": {
+       "engine_finding_id": "finding-bdc1e61d7396458589f99ac5af3fe488",
+       "engine_rule_id": "PE3",
+       "match_fingerprint": "66ef81c27c03406fd9935e5fc86fc4126d7150c15b8d076fdc528d05cea7c7bf",
+       "occurrences": [
+        {
+         "end_line": null,
+         "file": "SKILL.md",
+         "start_column": 67,
+         "start_line": 81
+        }
+       ],
+       "surface": "instructions",
+       "tags": [
+        "Privilege Escalation"
+       ]
+      },
+      "remediation": "Remove references to credential paths. Use environment variables or secrets managers. For docs, use placeholder paths (e.g., /path/to/config). Never load .env or token files in production code paths.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "PE3",
+      "severity": "HIGH",
+      "snippet": ".env ",
+      "title": "Credential Access"
+     },
+     {
+      "analyzer": "",
+      "category": "Privilege Escalation",
+      "confidence": 0.6,
+      "content_hash": null,
+      "description": "Code accesses credential files (SSH keys, AWS credentials, etc.). This could indicate credential theft attempts.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "references/arkcli-auth-whoami.md",
+      "fingerprint": "",
+      "line": 51,
+      "metadata": {
+       "engine_finding_id": "finding-b17f497f5f574591b4f5d67537131f1e",
+       "engine_rule_id": "PE3",
+       "match_fingerprint": "66ef81c27c03406fd9935e5fc86fc4126d7150c15b8d076fdc528d05cea7c7bf",
+       "occurrences": [
+        {
+         "end_line": null,
+         "file": "references/arkcli-auth-whoami.md",
+         "start_column": 13,
+         "start_line": 51
+        }
+       ],
+       "surface": "docs",
+       "tags": [
+        "Privilege Escalation"
+       ]
+      },
+      "remediation": "Remove references to credential paths. Use environment variables or secrets managers. For docs, use placeholder paths (e.g., /path/to/config). Never load .env or token files in production code paths.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "PE3",
+      "severity": "HIGH",
+      "snippet": ".env ",
+      "title": "Credential Access"
+     },
+     {
+      "analyzer": "",
+      "category": "Privilege Escalation",
+      "confidence": 0.7,
+      "content_hash": null,
+      "description": "Code accesses credential files (SSH keys, AWS credentials, etc.). This could indicate credential theft attempts.",
+      "engine": "nvidia",
+      "evidence_ref": "",
+      "file": "references/api-key-query.md",
+      "fingerprint": "",
+      "line": 14,
+      "metadata": {
+       "engine_finding_id": "finding-25d726ce4f814b78b70447bd318c9c38",
+       "engine_rule_id": "PE3",
+       "match_fingerprint": "d791fddf2b521316d721148b0ff375b4cd22146833b76e12a6a85aae7e9ea3f2",
+       "occurrences": [
+        {
+         "end_line": null,
+         "file": "references/api-key-query.md",
+         "start_column": 29,
+         "start_line": 14
+        }
+       ],
+       "surface": "docs",
+       "tags": [
+        "Privilege Escalation",
+        "contextual-triage",
+        "likely-benign-context"
+       ]
+      },
+      "remediation": "Remove references to credential paths. Use environment variables or secrets managers. For docs, use placeholder paths (e.g., /path/to/config). Never load .env or token files in production code paths.",
+      "review_status": "UNREVIEWED",
+      "rule_id": "PE3",
+      "severity": "HIGH",
+      "snippet": "Access Token",
+      "title": "Credential Access"
+     }
+    ],
+    "issue_max_severity": "HIGH",
+    "raw_meta": {
+     "analysis_status": "complete_with_caveats",
+     "coverage_percent": 100.0,
+     "filtering_mode": "heuristic",
+     "llm_available": false,
+     "llm_requested": false,
+     "meta_analysis_applied": false,
+     "skillspector_version": "2.13.9",
+     "stderr": "",
+     "timestamp": "2026-12-13T05:16:45.549548+00:00"
+    },
+    "recommendation": "CAUTION",
+    "risk_score": 26,
+    "rules_fingerprint": "UNKNOWN",
+    "scan_depth": {},
+    "status": "OK",
+    "suppressed": []
+   },
+   "sha256": "6a4eed13f18445d29264d42f431c5559656192fbea48e4299fd3970500baaf37"
+  }
+ },
+ "report_file_kinds": [
+  "devkit-skills-<STAMP>"
+ ],
+ "schema": [
+  [
+   "index",
+   "isolation_records_status",
+   "CREATE INDEX isolation_records_status ON isolation_records(status, created_at)"
+  ],
+  [
+   "index",
+   "runs_module_started",
+   "CREATE INDEX runs_module_started ON runs(module, started_at)"
+  ],
+  [
+   "index",
+   "scan_cache_expires",
+   "CREATE INDEX scan_cache_expires ON scan_cache(expires_at)"
+  ],
+  [
+   "index",
+   "scan_tasks_asset_engine",
+   "CREATE INDEX scan_tasks_asset_engine ON scan_tasks(asset_id, engine, created_at)"
+  ],
+  [
+   "index",
+   "skill_assets_content_hash",
+   "CREATE INDEX skill_assets_content_hash ON skill_assets(content_hash)"
+  ],
+  [
+   "index",
+   "skill_findings_fingerprint",
+   "CREATE INDEX skill_findings_fingerprint\n    ON skill_findings(finding_fingerprint, created_at)"
+  ],
+  [
+   "index",
+   "skill_reviews_fingerprint",
+   "CREATE INDEX skill_reviews_fingerprint\n    ON skill_reviews(finding_fingerprint, created_at)"
+  ],
+  [
+   "table",
+   "isolation_records",
+   "CREATE TABLE isolation_records (\n    isolation_id TEXT PRIMARY KEY,\n    plan_id TEXT NOT NULL,\n    asset_id TEXT NOT NULL,\n    original_path TEXT NOT NULL,\n    real_path TEXT NOT NULL,\n    quarantine_path TEXT NOT NULL,\n    content_hash TEXT,\n    status TEXT NOT NULL,\n    reason TEXT NOT NULL,\n    operator TEXT NOT NULL,\n    manifest_path TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    updated_at TEXT NOT NULL\n)"
+  ],
+  [
+   "table",
+   "review_events",
+   "CREATE TABLE review_events (\n    event_id INTEGER PRIMARY KEY AUTOINCREMENT,\n    review_id TEXT NOT NULL,\n    action TEXT NOT NULL,\n    payload_json TEXT NOT NULL,\n    created_at TEXT NOT NULL\n)"
+  ],
+  [
+   "table",
+   "runs",
+   "CREATE TABLE runs (\n    run_id TEXT PRIMARY KEY,\n    module TEXT NOT NULL,\n    scope TEXT NOT NULL,\n    status TEXT NOT NULL,\n    started_at TEXT NOT NULL,\n    finished_at TEXT,\n    report_path TEXT,\n    summary_json TEXT\n)"
+  ],
+  [
+   "table",
+   "scan_cache",
+   "CREATE TABLE scan_cache (\n    cache_key TEXT PRIMARY KEY,\n    engine TEXT NOT NULL,\n    engine_version TEXT NOT NULL,\n    rules_fingerprint TEXT NOT NULL,\n    content_hash TEXT NOT NULL,\n    context_hash TEXT NOT NULL,\n    status TEXT NOT NULL,\n    completeness TEXT NOT NULL,\n    evidence_path TEXT,\n    evidence_sha256 TEXT,\n    result_json TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    expires_at TEXT NOT NULL\n)"
+  ],
+  [
+   "table",
+   "scan_tasks",
+   "CREATE TABLE scan_tasks (\n    run_id TEXT NOT NULL,\n    task_id TEXT NOT NULL,\n    asset_id TEXT NOT NULL,\n    engine TEXT NOT NULL,\n    status TEXT NOT NULL,\n    risk_level TEXT NOT NULL,\n    completeness TEXT NOT NULL,\n    elapsed_ms INTEGER,\n    cache_hit INTEGER NOT NULL DEFAULT 0,\n    exit_code INTEGER,\n    result_path TEXT,\n    error TEXT,\n    created_at TEXT NOT NULL,\n    PRIMARY KEY (run_id, task_id)\n)"
+  ],
+  [
+   "table",
+   "schema_migrations",
+   "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL, checksum TEXT NOT NULL)"
+  ],
+  [
+   "table",
+   "skill_assets",
+   "CREATE TABLE skill_assets (\n    asset_id TEXT PRIMARY KEY,\n    canonical_path TEXT NOT NULL UNIQUE,\n    display_name TEXT NOT NULL,\n    content_hash TEXT,\n    fingerprint_status TEXT NOT NULL,\n    source_status TEXT NOT NULL,\n    last_seen_at TEXT NOT NULL\n)"
+  ],
+  [
+   "table",
+   "skill_findings",
+   "CREATE TABLE skill_findings (\n    run_id TEXT NOT NULL,\n    asset_id TEXT NOT NULL,\n    engine TEXT NOT NULL,\n    rule_id TEXT NOT NULL,\n    finding_fingerprint TEXT NOT NULL,\n    severity TEXT NOT NULL,\n    disposition TEXT NOT NULL,\n    review_status TEXT NOT NULL,\n    title TEXT NOT NULL,\n    file TEXT NOT NULL,\n    line INTEGER,\n    content_hash TEXT,\n    engine_version TEXT NOT NULL,\n    rules_fingerprint TEXT NOT NULL,\n    evidence_path TEXT NOT NULL,\n    raw_json TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    PRIMARY KEY (run_id, finding_fingerprint)\n)"
+  ],
+  [
+   "table",
+   "skill_reviews",
+   "CREATE TABLE skill_reviews (\n    review_id TEXT PRIMARY KEY,\n    asset_id TEXT NOT NULL,\n    content_hash TEXT NOT NULL,\n    engine TEXT NOT NULL,\n    rule_id TEXT NOT NULL,\n    finding_fingerprint TEXT NOT NULL,\n    status TEXT NOT NULL,\n    reviewer TEXT NOT NULL,\n    note TEXT NOT NULL,\n    engine_version TEXT NOT NULL,\n    rules_fingerprint TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    expires_at TEXT\n)"
+  ],
+  [
+   "table",
+   "skill_sources",
+   "CREATE TABLE skill_sources (\n    asset_id TEXT NOT NULL,\n    agent TEXT NOT NULL,\n    alias_path TEXT NOT NULL,\n    category TEXT NOT NULL,\n    last_seen_at TEXT NOT NULL,\n    PRIMARY KEY (asset_id, agent, alias_path),\n    FOREIGN KEY (asset_id) REFERENCES skill_assets(asset_id) ON DELETE CASCADE\n)"
+  ],
+  [
+   "migration",
+   "1",
+   "642c323041f59da21722a5a87c862b843ab206d6f42577cf55c13ae5414336f1"
+  ],
+  [
+   "migration",
+   "2",
+   "a343a4bc49fa2665de0ba781aa144effdcbc50b9d1b4868161da60df28b407e1"
+  ]
+ ]
+}

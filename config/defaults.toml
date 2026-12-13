@@ -1,6 +1,6 @@
 [report]
 output_dir = "~/Downloads"
-auto_open = true
+auto_open = false
 [scan]
 jobs = 4
 timeout_seconds = 180

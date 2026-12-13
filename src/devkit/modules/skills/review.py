@@ -239,16 +239,13 @@ def find_finding(db: Database | None, fingerprint: str) -> dict[str, Any] | None
 def latest_reviews(db: Database | None) -> list[dict[str, Any]]:
     if db is None:
         return []
-    try:
-        rows = db.execute(
-            "SELECT r.*, f.title AS finding_title, f.severity AS finding_severity,"
-            " f.file AS finding_file, f.line AS finding_line"
-            " FROM skill_reviews r"
-            " LEFT JOIN skill_findings f ON f.finding_fingerprint = r.finding_fingerprint"
-            " ORDER BY r.created_at DESC"
-        ).fetchall()
-    except Exception:
-        return []
+    rows = db.execute(
+        "SELECT r.*, f.title AS finding_title, f.severity AS finding_severity,"
+        " f.file AS finding_file, f.line AS finding_line"
+        " FROM skill_reviews r"
+        " LEFT JOIN skill_findings f ON f.finding_fingerprint = r.finding_fingerprint"
+        " ORDER BY r.created_at DESC"
+    ).fetchall()
     return [dict(row) for row in rows]
 
 

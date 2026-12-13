@@ -73,7 +73,9 @@ export function showChecks(rows: Check[], plain: boolean): string {
           sharedHints.push(r.hint);
         }
       } else {
-        lines.push(`  ${p.border("↳")} ${p.muted(`建议: ${r.hint}`)}`);
+        lines.push(
+          `  ${p.border("↳")} ${p.muted(fitVisible(`建议: ${r.hint}`, cols - 6).trimEnd())}`,
+        );
       }
     }
   }

@@ -176,13 +176,13 @@ test("disk helpers, java version parsers, docker ps parser and secret scanner wo
       "minio-dev\tminio/minio:latest\tUp 1 hour (unhealthy)\t0.0.0.0:9000->9000/tcp",
     ].join("\n"),
   );
-  expect(dockerChecks[0]).toMatchObject({ name: "pg-main", status: "OK" });
-  expect(dockerChecks[0]?.detail).toContain("[PostgreSQL]");
-  expect(dockerChecks[1]?.detail).toContain("[Valkey/Redis]");
-  expect(dockerChecks[2]).toMatchObject({ name: "kafka-local", status: "WARN" });
-  expect(dockerChecks[2]?.detail).toContain("[Kafka]");
-  expect(dockerChecks[3]).toMatchObject({ name: "minio-dev", status: "ERROR" });
-  expect(dockerChecks[3]?.detail).toContain("[MinIO]");
+  expect(dockerChecks.find((c) => c.name === "pg-main")?.status).toBe("OK");
+  expect(dockerChecks.find((c) => c.name === "pg-main")?.detail).toContain("[PostgreSQL]");
+  expect(dockerChecks.find((c) => c.name === "valkey-dev")?.detail).toContain("[Valkey/Redis]");
+  expect(dockerChecks.find((c) => c.name === "kafka-local")?.status).toBe("WARN");
+  expect(dockerChecks.find((c) => c.name === "kafka-local")?.detail).toContain("[Kafka]");
+  expect(dockerChecks[0]).toMatchObject({ name: "minio-dev", status: "ERROR" });
+  expect(dockerChecks[0]?.detail).toContain("[MinIO]");
 
   const dir = tmp();
   writeFileSync(

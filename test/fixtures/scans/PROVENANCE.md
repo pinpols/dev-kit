@@ -25,4 +25,4 @@ skillspector scan ~/.cc-switch/skills/apple-hig \
 - NVIDIA 对不存在的路径返回 2。
 - NVIDIA 对 `arkcli-auth`/`frontend-design` 返回 0，尽管逐条发现含 HIGH。
 
-脱敏只替换 `/Users/dengchao` → `/Users/localuser`，不修改结构、严重度、分数或发现。`cisco_truncated.json` 是派生样本，不是真实完整输出。完整命令、SHA-256 与真实退出码见 `fixture_manifest.json`。
+脱敏只将本机用户主目录替换为 `/Users/localuser`，不修改结构、严重度、分数或发现。`cisco_truncated.json` 是派生样本，不是真实完整输出。完整命令、SHA-256 与真实退出码见 `fixture_manifest.json`。

@@ -7,7 +7,7 @@
     "nvidia": {"command": "skillspector", "version": "SkillSpector v2.13.9"}
   },
   "sanitization": [
-    "仅将本机用户主目录 /Users/dengchao 替换为 /Users/localuser",
+    "仅将本机用户主目录替换为 /Users/localuser",
     "不修改 JSON 键、严重度、分数、发现内容、退出码或引擎版本"
   ],
   "fixtures": [

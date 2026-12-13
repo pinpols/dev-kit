@@ -19,6 +19,7 @@ import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
 import { describe, latest } from "../core/summary.ts";
 import { loadUsageScores, recordCommandUsage } from "../core/usage.ts";
+import { fitVisible } from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
 import { workbenchSuggestions } from "./candidates.ts";
 import type { Session } from "./session.ts";
@@ -69,9 +70,9 @@ function WorkbenchApp({
   const { exit, suspendTerminal } = useApp();
   const { write: writeScrollback } = useStdout();
   const { columns } = useWindowSize();
-  // Keep 2-column safety margin so borders never trigger macOS Terminal auto-wrap
-  // (same SAFETY_MARGIN invariant as Claude Code's MarkdownTable.tsx).
-  const cols = Math.max(40, (columns || 80) - 2);
+  // Keep 4-column safety margin (same SAFETY_MARGIN as Claude Code) so CJK/box
+  // width differences never cause a single row to wrap in macOS Terminal.app.
+  const cols = Math.max(40, (columns || 80) - 4);
 
   const taskManagerRef = useRef<TaskManager>(new TaskManager());
   const [usageScores, setUsageScores] = useState<Map<string, number>>(() => new Map(initialUsage));
@@ -120,10 +121,10 @@ function WorkbenchApp({
     };
   }, [writeScrollback]);
 
-  // Animate spinner & elapsed clock only while at least one background task is running.
+  // Update spinner & elapsed clock at a calm 500ms cadence while tasks run.
   useEffect(() => {
     if (runningTasks.length === 0) return;
-    const id = setInterval(() => setTick((t) => t + 1), 180);
+    const id = setInterval(() => setTick((t) => t + 1), 500);
     return () => clearInterval(id);
   }, [runningTasks.length]);
 
@@ -591,25 +592,30 @@ function WorkbenchApp({
   const spin = SPINNER[tick % SPINNER.length]!;
 
   return (
-    <Box flexDirection="column">
-      {/* Live non-blocking background task bar */}
+    <Box flexDirection="column" width={cols}>
+      {/* Live non-blocking background task bar (strictly clamped < cols so it never wraps) */}
       {runningTasks.length > 0 && (
-        <Box flexDirection="column" paddingX={1}>
-          {runningTasks.map((t) => (
-            <Text key={t.id} wrap="truncate-end">
-              <Text color="#38BDF8">{spin} </Text>
-              <Text color="#F8FAFC" bold>
-                [{t.id}] {t.command}
-              </Text>{" "}
-              <Text color="#94A3B8">{t.progress.replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/, "")}</Text>{" "}
-              <Text color="#64748B">({formatElapsed(t.startedAt)})</Text>
-            </Text>
-          ))}
+        <Box flexDirection="column" width={cols} paddingX={1}>
+          {runningTasks.map((t) => {
+            const cleanProg = t.progress.replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/, "");
+            const headLen = t.id.length + t.command.length + 16;
+            const progText = fitVisible(cleanProg, Math.max(12, cols - headLen)).trimEnd();
+            return (
+              <Text key={t.id} wrap="truncate-end">
+                <Text color="#38BDF8">{spin} </Text>
+                <Text color="#F8FAFC" bold>
+                  [{t.id}] {t.command}
+                </Text>{" "}
+                <Text color="#94A3B8">{progText}</Text>{" "}
+                <Text color="#64748B">({formatElapsed(t.startedAt)})</Text>
+              </Text>
+            );
+          })}
         </Box>
       )}
 
-      {/* Clean borderless prompt (no full-width hairlines that reflow into ghost rows on window shrink) */}
-      <Box paddingX={1}>
+      {/* Clean borderless prompt */}
+      <Box width={cols} paddingX={1}>
         <Text wrap="truncate-start">
           {modulePath.length > 0 && (
             <Text color="#F8FAFC" bold>

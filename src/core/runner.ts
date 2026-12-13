@@ -1,0 +1,127 @@
+/**
+ * The only way to start an external command (AGENTS.md): argument array, no
+ * shell, timeout, AbortSignal, output cap and process-group termination.
+ */
+export interface RunOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  /** Per-stream cap in bytes; excess is dropped and `truncated` is set. */
+  maxOutput?: number;
+  env?: Record<string, string>;
+  cwd?: string;
+  stdin?: string;
+}
+
+export interface RunResult {
+  code: number | null;
+  signal: string | null;
+  stdout: string;
+  stderr: string;
+  stdoutBytes: Uint8Array;
+  timedOut: boolean;
+  aborted: boolean;
+  truncated: boolean;
+  /** true when the executable could not be started. */
+  missing: boolean;
+}
+
+async function drain(stream: ReadableStream<Uint8Array>, cap: number) {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let truncated = false;
+  for await (const chunk of stream) {
+    if (size >= cap) {
+      truncated = true;
+      continue;
+    }
+    const room = cap - size;
+    if (chunk.length > room) {
+      chunks.push(chunk.subarray(0, room));
+      size += room;
+      truncated = true;
+    } else {
+      chunks.push(chunk);
+      size += chunk.length;
+    }
+  }
+  return { bytes: Buffer.concat(chunks), truncated };
+}
+
+export async function run(argv: string[], options: RunOptions = {}): Promise<RunResult> {
+  const cap = options.maxOutput ?? 16 * 1024 * 1024;
+  let proc: ReturnType<typeof Bun.spawn>;
+  try {
+    proc = Bun.spawn(argv, {
+      detached: true,
+      cwd: options.cwd,
+      env: options.env,
+      stdin: options.stdin === undefined ? "ignore" : new TextEncoder().encode(options.stdin),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+  } catch {
+    return {
+      code: null,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      stdoutBytes: new Uint8Array(),
+      timedOut: false,
+      aborted: false,
+      truncated: false,
+      missing: true,
+    };
+  }
+  let timedOut = false;
+  let aborted = false;
+  const killGroup = () => {
+    try {
+      process.kill(-proc.pid, "SIGKILL");
+    } catch {
+      try {
+        proc.kill("SIGKILL");
+      } catch {}
+    }
+  };
+  const timer = options.timeoutMs
+    ? setTimeout(() => {
+        timedOut = true;
+        killGroup();
+      }, options.timeoutMs)
+    : undefined;
+  const onAbort = () => {
+    aborted = true;
+    killGroup();
+  };
+  if (options.signal?.aborted) onAbort();
+  options.signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    const [out, err] = await Promise.all([
+      drain(proc.stdout as ReadableStream<Uint8Array>, cap),
+      drain(proc.stderr as ReadableStream<Uint8Array>, cap),
+    ]);
+    const code = await proc.exited;
+    // A killed leader may leave grandchildren holding nothing; sweep the group.
+    if (timedOut || aborted) killGroup();
+    return {
+      code: timedOut || aborted ? null : code,
+      signal:
+        proc.signalCode === null || proc.signalCode === undefined ? null : String(proc.signalCode),
+      stdout: out.bytes.toString("utf8"),
+      stderr: err.bytes.toString("utf8"),
+      stdoutBytes: out.bytes,
+      timedOut,
+      aborted,
+      truncated: out.truncated || err.truncated,
+      missing: false,
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+    options.signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+/** Resolve an executable on PATH without running it. */
+export function which(name: string): string | null {
+  return Bun.which(name);
+}

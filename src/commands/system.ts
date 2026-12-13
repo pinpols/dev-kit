@@ -1,0 +1,161 @@
+import { Database as BunDatabase } from "bun:sqlite";
+import { readdirSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import type { Registry } from "../cli/registry.ts";
+import { type CommandSpec, flag, modeOptions, str } from "../cli/spec.ts";
+import { expandUser } from "../core/config.ts";
+import type { Args } from "../core/policy.ts";
+import { writeReport } from "../core/report.ts";
+import { type Result, result } from "../core/result.ts";
+import { which } from "../core/runner.ts";
+import type { Check } from "../core/status.ts";
+import * as storage from "../core/storage.ts";
+import { describe, latest } from "../core/summary.ts";
+import { showChecks } from "../ui/console.ts";
+
+export function present(args: Args, rows: Check[], doctor = false): Result {
+  const code = doctor
+    ? 0
+    : rows.some((c) => c.status === "ERROR")
+      ? 3
+      : rows.some((c) => c.status === "WARN")
+        ? 1
+        : 0;
+  const path = args.report
+    ? writeReport(rows, expandUser(args.outputDir), { module: args.command })
+    : null;
+  const display = () => {
+    const text = showChecks(rows, args.plain);
+    return path ? `${text}\n${join(path, "index.html")}` : text;
+  };
+  return result(
+    { schema_version: "1.0", checks: rows.map((r) => ({ ...r })), report: path },
+    display,
+    code,
+  );
+}
+
+const TOOLS = ["bun", "uv", "git", "java", "mvn", "node", "psql", "skill-scanner", "skillspector"];
+
+function diagnose(args: Args): Result {
+  const rows: Check[] = TOOLS.map((name) => {
+    const ok = which(name) !== null;
+    return { name, status: ok ? "OK" : "WARN", detail: ok ? "available" : "not found" };
+  });
+  return present(args, rows, true);
+}
+
+function store(args: Args): Result {
+  const path = expandUser(args.dbPath);
+  if (args.action === "check") {
+    const state = storage.check(path);
+    return result({ status: state }, state, state === "ok" ? 0 : 3);
+  }
+  if (args.action === "restore") {
+    const restored = storage.restore(expandUser(args.source), path, { confirmed: args.yes });
+    return result({ restored }, restored);
+  }
+  let isFile = false;
+  try {
+    isFile = statSync(path).isFile();
+  } catch {}
+  if (!isFile) return result({ status: "not initialized" }, "not initialized", 3);
+  const conn = new BunDatabase(resolve(path), { readonly: true });
+  try {
+    conn.run(`PRAGMA busy_timeout = ${Math.trunc(args.busyTimeoutMs)}`);
+    const version = (conn.query("SELECT max(version) AS v FROM schema_migrations").get() as any).v;
+    if (args.action === "backup") {
+      const target = storage.snapshot(conn, storage.backupPath(path));
+      return result({ backup: target }, target);
+    }
+    if (args.action === "prune") {
+      const count = (
+        conn
+          .query(
+            "SELECT count(*) AS c FROM scan_cache WHERE julianday(expires_at)<=julianday('now')",
+          )
+          .get() as any
+      ).c;
+      return result({ expired: count, dry_run: true }, `过期缓存 ${count} 条，未删除`);
+    }
+    const folder = join(dirname(path), "backups");
+    const base = path.split("/").pop()!;
+    let names: string[] = [];
+    try {
+      names = readdirSync(folder).filter((f) => f.endsWith(".db") && f.startsWith(`${base}-`));
+    } catch {}
+    const data = {
+      schema: version,
+      bytes: statSync(path).size,
+      last_backup: names.length ? names.sort().at(-1)! : null,
+      status: storage.check(path),
+    };
+    return result(
+      data,
+      Object.entries(data)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join("\n"),
+      data.status === "ok" ? 0 : 3,
+    );
+  } finally {
+    conn.close();
+  }
+}
+
+function history(args: Args): Result {
+  const data = latest(expandUser(args.dbPath));
+  return result(data, describe(data), data.state === "busy" || data.state === "incomplete" ? 3 : 0);
+}
+
+export function registerSystem(reg: Registry, modules: () => string[]): void {
+  const add = (s: CommandSpec) => reg.add(s, "system");
+  add({
+    path: ["doctor"],
+    summary: "轻量只读环境探测",
+    options: [...modeOptions(), flag(["--report"], "report"), str(["--output-dir"], "outputDir")],
+    handler: diagnose,
+  });
+  add({
+    path: ["status"],
+    summary: "只读查看上一次 Skills 任务摘要",
+    options: [str(["--db-path"], "dbPath"), flag(["--json"], "json")],
+    handler: history,
+  });
+  const actions: Record<string, string> = {
+    check: "SQLite 完整性快检",
+    status: "库版本与最近备份",
+    backup: "创建一致性快照",
+    restore: "恢复快照到新文件",
+    prune: "预览过期缓存数量",
+  };
+  for (const [name, summary] of Object.entries(actions)) {
+    add({
+      path: ["storage", name],
+      summary,
+      requiresYes: name === "restore",
+      options: [
+        str(["--db-path"], "dbPath", "数据库路径，恢复时指定不存在的新文件"),
+        flag(["--json"], "json"),
+        ...(name === "restore"
+          ? [str(["--from"], "source", undefined, { required: true }), flag(["--yes"], "yes")]
+          : []),
+        ...(name === "prune" ? [flag(["--dry-run"], "dryRun", undefined, { required: true })] : []),
+      ],
+      handler: store,
+    });
+  }
+  add({
+    path: ["modules"],
+    summary: "显示模块及实施状态",
+    options: [flag(["--json"], "json")],
+    handler: (_a, ctx) => {
+      const details = ctx.registry.moduleSummary(modules());
+      return result(
+        details,
+        Object.entries(details)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join("\n"),
+      );
+    },
+  });
+}

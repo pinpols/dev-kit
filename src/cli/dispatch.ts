@@ -65,7 +65,7 @@ export interface CapturedExecution {
 export async function executeCaptured(
   registry: Registry,
   argv: string[],
-  opts: { signal: AbortSignal; progress?: (t: string) => void } = {
+  opts: { signal: AbortSignal; progress?: (t: string) => void; confirm?: Confirm } = {
     signal: new AbortController().signal,
   },
 ): Promise<CapturedExecution> {
@@ -85,7 +85,7 @@ export async function executeCaptured(
     if (parsed.kind === "help") return { code: 0, stdout: `${parsed.text}\n`, stderr: "" };
     if (parsed.kind === "version") return { code: 0, stdout: `${VERSION}\n`, stderr: "" };
     const { spec, args } = parsed;
-    if (spec.requiresYes) {
+    if (spec.requiresYes && !opts.confirm) {
       return { code: 2, stdout: "", stderr: "", requiresYes: true };
     }
     machine = Boolean(args.json);
@@ -96,8 +96,9 @@ export async function executeCaptured(
       throw new UsageError("无法读取配置，请检查 ~/.config/devkit/config.toml");
     }
     if (args.dbPath) args.dbPath = expandUser(args.dbPath);
-    await authorize(args, undefined, spec);
+    await authorize(args, opts.confirm, spec);
     const ctx: Ctx = {
+      confirm: opts.confirm,
       signal: opts.signal,
       progress: opts.progress ?? (() => {}),
       registry,

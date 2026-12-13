@@ -442,4 +442,41 @@ describe("pseudo-terminal", () => {
     await p.type("\x15/exit\r");
     expect(await p.exit()).toBe(0);
   });
+
+  test("enhanced Ink workbench renders inline ConfirmCard for requiresYes and cancels on Esc", async () => {
+    const p = open([], { NO_COLOR: "", TERM: "xterm-256color", DEVKIT_BASIC: "" });
+    await p.waitFor("直接输入命令");
+    const target = join(p.home, "restored.db");
+    const cmd = `/storage restore --from ${join(p.home, "missing.db")} --db-path ${target} --yes`;
+
+    let m = p.mark;
+    await p.type(cmd);
+    await p.waitFor("--yes", m);
+    await p.type("\r");
+    await p.waitFor("高风险写入", m);
+    await p.waitFor("输入 yes 确认 [默认取消]", m);
+    expect(p.output.slice(m)).toContain("目标");
+    expect(p.output.slice(m)).toContain("回滚");
+
+    // Esc cancels cleanly without creating target file
+    m = p.mark;
+    await p.type("\x1b");
+    await p.waitFor("操作已取消", m);
+    expect(existsSync(target)).toBe(false);
+
+    // Confirming with exact `yes` proceeds (then fails cleanly on missing snapshot)
+    m = p.mark;
+    await p.type(cmd);
+    await p.waitFor("--yes", m);
+    await p.type("\r");
+    await p.waitFor("高风险写入", m);
+    await p.type("yes");
+    await p.waitFor("yes", m);
+    await p.type("\r");
+    await p.waitFor("失败", m);
+    expect(existsSync(target)).toBe(false);
+
+    await p.type("/exit\r");
+    expect(await p.exit()).toBe(0);
+  });
 });

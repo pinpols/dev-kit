@@ -31,8 +31,9 @@ import {
   sortedUnique,
 } from "../modules/skills/pyutil.ts";
 import { findFinding, latestReviews, ReviewStore } from "../modules/skills/review.ts";
-import { formatUnifyText, runUnify } from "../modules/skills/unify.ts";
+import { runUnify } from "../modules/skills/unify.ts";
 import { showSummary, TerminalProgress } from "../ui/skills-terminal.ts";
+import { formatUnifyTerminal } from "../ui/unify-terminal.ts";
 
 const positive = { positive: true };
 
@@ -243,7 +244,11 @@ async function unifySkills(args: Args): Promise<Result> {
     backupBase: args.backupDir,
   });
   const { exitCode, ...data } = res;
-  return result(data, formatUnifyText(res, { verbose: Boolean(args.verbose) }), exitCode);
+  return result(
+    data,
+    formatUnifyTerminal(res, { verbose: Boolean(args.verbose), plain: Boolean(args.plain) }),
+    exitCode,
+  );
 }
 
 const db = (): OptionSpec => str(["--db-path"], "dbPath");

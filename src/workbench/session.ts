@@ -10,6 +10,8 @@ import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
 import type { Confirm } from "../core/policy.ts";
 import { describe, latest } from "../core/summary.ts";
+import { card, padVisible, palette } from "../ui/theme.ts";
+import { VERSION } from "../version.ts";
 import { suggestions } from "./candidates.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
 
@@ -20,14 +22,27 @@ export class Session {
   constructor(readonly registry: Registry) {}
 
   get prompt(): string {
-    return `${["devkit", ...this.module].join(" / ")} ❯ `;
+    const p = palette();
+    if (!p.color) return `${["devkit", ...this.module].join(" / ")} ❯ `;
+    const crumbs = [p.brand("devkit"), ...this.module.map((m) => p.bold(m))].join(p.dim(" / "));
+    return `${crumbs} ${p.accent("❯")} `;
   }
 
   async menu(): Promise<void> {
+    const p = palette();
     const node = this.module.length ? this.registry.root.children.get(this.module[0]!) : undefined;
-    const names = [...(node ?? this.registry.root).children.keys()];
-    await writeOut(`${names.map((n) => `/${n}`).join("  ")}\n`);
-    await writeOut("/help 帮助   /back 返回   /exit 退出\n");
+    const entries = [...(node ?? this.registry.root).children.entries()];
+    if (!p.color) {
+      await writeOut(`${entries.map(([n]) => `/${n}`).join("  ")}\n`);
+      await writeOut("/help 帮助   /back 返回   /exit 退出\n");
+      return;
+    }
+    const items = entries.map(([n, child]) => {
+      const badge = child.spec?.mutates ? ` ${p.warn("[需 --yes]")}` : "";
+      return `  ${p.accent(padVisible(`/${n}`, 12))} ${p.dim(child.summary)}${badge}`;
+    });
+    await writeOut(`${items.join("\n")}\n`);
+    await writeOut(`${p.dim("  /help 帮助   /back 返回   /exit 退出   Tab 补全")}\n`);
   }
 
   complete(line: string): string[] {
@@ -148,14 +163,27 @@ class Reader {
 
 export async function runWorkbench(registry: Registry): Promise<number> {
   const session = new Session(registry);
-  await writeOut("DevKit · 本地工作台   |   默认离线 · 未执行检查\n");
+  const p = palette();
   let data: Record<string, unknown>;
   try {
     data = latest(expandUser(loadConfig().storage!.db_path));
   } catch {
     data = { state: "unavailable" };
   }
-  await writeOut(`${describe(data)}\n`);
+  if (p.color) {
+    const banner = card(
+      `DevKit v${VERSION}`,
+      [
+        `DevKit · 本地工作台   ${p.dim("|")}   ${p.dim("默认离线 · 未执行检查")}`,
+        p.dim(describe(data)),
+      ],
+      { minWidth: 52 },
+    );
+    await writeOut(`${banner}\n`);
+  } else {
+    await writeOut("DevKit · 本地工作台   |   默认离线 · 未执行检查\n");
+    await writeOut(`${describe(data)}\n`);
+  }
   await session.menu();
 
   const dumb = ["dumb", "unknown"].includes(process.env.TERM ?? "");
@@ -187,7 +215,8 @@ export async function runWorkbench(registry: Registry): Promise<number> {
     reader.completing = false;
     reader.busy = false;
     if (reader.closed) return false;
-    rl.setPrompt(`${operation} · 输入 yes 确认 [默认取消] `);
+    const warnPrefix = p.color ? `${p.warn("▲")} ` : "";
+    rl.setPrompt(`${warnPrefix}${operation} · 输入 yes 确认 [默认取消] `);
     rl.prompt();
     const e = await reader.next();
     reader.completing = true;

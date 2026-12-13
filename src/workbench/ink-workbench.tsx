@@ -269,6 +269,26 @@ function WorkbenchApp({
       return;
     }
 
+    if (words[0] === "open") {
+      const arg = words[1];
+      const openArgv = ["skills", "reports", "--open"];
+      if (arg && ["html", "md", "csv", "dir"].includes(arg)) {
+        openArgv.push("--format", arg);
+      } else if (arg) {
+        openArgv.push("--path", arg);
+      }
+      const res = await executeCaptured(registry, openArgv);
+      const msg = res.stdout.trimEnd() || res.stderr.trimEnd();
+      if (msg) {
+        writeScrollback(
+          res.code === 0
+            ? `\x1b[38;2;52;211;153m${msg}\x1b[0m\n\n`
+            : `\x1b[38;2;251;113;133m${msg}\x1b[0m\n\n`,
+        );
+      }
+      return;
+    }
+
     if (trimmed === "/back") {
       session.module = [];
       setModulePath([]);

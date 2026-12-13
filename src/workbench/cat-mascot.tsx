@@ -1,113 +1,100 @@
 /**
- * Animated bottom-right companion cat mascot (Claude Code Buddy aesthetic).
- * Pure presentational Ink component driven by `mood` and a 500ms `tick`.
+ * Compact 2-line animated companion cat mascot (bottom-right stage).
+ *
+ * States:
+ *   - idle:    resting, blinking, wiggling ears, and occasionally batting a yarn ball
+ *   - working: sprinting back and forth across a 16-cell mini track with dust trails
+ *   - happy:   celebrating with sparkles on clean task completion
+ *   - warn:    alert wide eyes on WARN / RISK / PARTIAL
+ *   - error:   dizzy eyes on task failure
  */
 import { Box, Text } from "ink";
-import type React from "react";
 
 export type CatMood = "idle" | "working" | "happy" | "warn" | "error";
 
-const IDLE_SEQ = [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0] as const;
+const STAGE_WIDTH = 16;
+
+function padStage(text: string, left: number): string {
+  const pre = " ".repeat(Math.max(0, left));
+  const raw = `${pre}${text}`;
+  const diff = STAGE_WIDTH - Bun.stringWidth(raw);
+  return diff >= 0 ? raw + " ".repeat(diff) : raw.slice(0, STAGE_WIDTH);
+}
 
 export function CatMascot({ mood, tick }: { mood: CatMood; tick: number }) {
-  let ears = " /\\___/\\ ";
-  let face: React.ReactNode = (
-    <Text>
-      <Text color="#F59E0B">(</Text> <Text color="#FEF3C7">◕</Text> <Text color="#FB7185">ᴥ</Text>{" "}
-      <Text color="#FEF3C7">◕</Text> <Text color="#F59E0B">)</Text>
-    </Text>
-  );
-  let paws: React.ReactNode = (
-    <Text>
-      <Text color="#F59E0B"> ╰─</Text>
-      <Text color="#38BDF8">═══</Text>
-      <Text color="#F59E0B">─╯ </Text>
-    </Text>
-  );
-  let earColor = "#F59E0B";
+  let top = "";
+  let bot = "";
+  let color = "#F59E0B";
+  let accent = "#38BDF8";
 
   if (mood === "working") {
-    const step = tick % 4;
-    ears = step % 2 === 0 ? " /\\___/\\ " : " ╱\\___/╲ ";
-    const eye = step === 1 ? "◐" : step === 3 ? "◑" : "◕";
-    face = (
-      <Text>
-        <Text color="#F59E0B">(</Text> <Text color="#38BDF8">{eye}</Text>{" "}
-        <Text color="#FB7185">ᴥ</Text> <Text color="#38BDF8">{eye}</Text>{" "}
-        <Text color="#F59E0B">)</Text>
-      </Text>
-    );
-    const keys = step % 2 === 0 ? "▪═▪" : "═▪═";
-    paws = (
-      <Text>
-        <Text color="#F59E0B"> ╰─</Text>
-        <Text color="#38BDF8" bold>
-          {keys}
-        </Text>
-        <Text color="#F59E0B">─╯ </Text>
-      </Text>
-    );
+    // 12-step ping-pong sprint across the 16-cell stage (positions 0..5..0)
+    const phase = tick % 12;
+    const right = phase < 6;
+    const pos = right ? phase : 11 - phase;
+    const dust = tick % 2 === 0 ? "·" : " ";
+    if (right) {
+      top = padStage(`${dust} /\\_/\\`, pos);
+      bot = padStage(` (=◕ᴥ◕)=>`, pos);
+    } else {
+      top = padStage(`/\\_/\\ ${dust}`, pos);
+      bot = padStage(`<=(◕ᴥ◕=)`, pos);
+    }
+    color = "#38BDF8";
+    accent = "#67E8F9";
   } else if (mood === "happy") {
-    earColor = "#34D399";
-    face = (
-      <Text>
-        <Text color="#34D399">(</Text> <Text color="#FEF3C7">^</Text> <Text color="#FB7185">ᴥ</Text>{" "}
-        <Text color="#FEF3C7">^</Text> <Text color="#34D399">)</Text>
-      </Text>
-    );
-    paws = (
-      <Text>
-        <Text color="#34D399"> ╰─✦✓✦─╯ </Text>
-      </Text>
-    );
+    const bounce = tick % 2 === 0 ? "✦" : "·";
+    top = padStage(`${bounce} /\\_/\\ ${bounce}`, 2);
+    bot = padStage(`  (=^ᴥ^=)`, 2);
+    color = "#34D399";
+    accent = "#34D399";
   } else if (mood === "warn") {
-    earColor = "#FBBF24";
-    ears = " ╱\\___/╲ ";
-    face = (
-      <Text>
-        <Text color="#FBBF24">(</Text> <Text color="#FBBF24">◉</Text> <Text color="#FB7185">ᴥ</Text>{" "}
-        <Text color="#FBBF24">◉</Text> <Text color="#FBBF24">)</Text>
-      </Text>
-    );
-    paws = (
-      <Text>
-        <Text color="#FBBF24"> ╰─═!═─╯ </Text>
-      </Text>
-    );
+    top = padStage(`! /\\_/\\ !`, 3);
+    bot = padStage(` (=◉ᴥ◉=)`, 3);
+    color = "#FBBF24";
+    accent = "#FBBF24";
   } else if (mood === "error") {
-    earColor = "#F43F5E";
-    face = (
-      <Text>
-        <Text color="#F43F5E">(</Text> <Text color="#F43F5E">×</Text> <Text color="#FB7185">ᴥ</Text>{" "}
-        <Text color="#F43F5E">×</Text> <Text color="#F43F5E">)</Text>
-      </Text>
-    );
-    paws = (
-      <Text>
-        <Text color="#F43F5E"> ╰─═✕═─╯ </Text>
-      </Text>
-    );
+    top = padStage(`  /\\_/\\`, 3);
+    bot = padStage(` (=×ᴥ×=)`, 3);
+    color = "#F43F5E";
+    accent = "#F43F5E";
   } else {
-    const frame = IDLE_SEQ[tick % IDLE_SEQ.length]!;
-    if (frame === 1) ears = " ╱\\___/╲ ";
-    if (frame === 2) {
-      face = (
-        <Text>
-          <Text color="#F59E0B">(</Text> <Text color="#FEF3C7">-</Text>{" "}
-          <Text color="#FB7185">ᴥ</Text> <Text color="#FEF3C7">-</Text>{" "}
-          <Text color="#F59E0B">)</Text>
-        </Text>
-      );
+    // 24-tick idle cycle: sit -> blink -> play with yarn -> stroll -> nap
+    const phase = tick % 24;
+    if (phase === 5 || phase === 15) {
+      // Blink
+      top = padStage(`/\\_/\\`, 6);
+      bot = padStage(`(=-ᴥ-=)`, 5);
+    } else if (phase >= 8 && phase <= 11) {
+      // Playing with rolling ball `o`
+      const ballLeft = phase % 2 === 0 ? "o " : " o";
+      top = padStage(`  /\\_/\\`, 4);
+      bot = padStage(`${ballLeft}(=^ω^=)`, 3);
+      accent = "#FB7185";
+    } else if (phase >= 18 && phase <= 21) {
+      // Cozy nap with floating z
+      const z = phase % 2 === 0 ? "z" : "Z";
+      top = padStage(`/\\_/\\ ${z}`, 5);
+      bot = padStage(`(-.- )_~`, 4);
+      color = "#D97706";
+    } else if (phase === 12 || phase === 13) {
+      // Little step left/right
+      const x = phase === 12 ? 4 : 6;
+      top = padStage(`/\\_/\\`, x + 1);
+      bot = padStage(`(=◕ᴥ◕=)`, x);
+    } else {
+      // Calm alert sit
+      top = padStage(`/\\_/\\`, 6);
+      bot = padStage(`(=◕ᴥ◕=)`, 5);
     }
   }
 
   return (
-    <Box flexDirection="column" alignItems="flex-end">
-      <Text color={earColor} bold>
-        {ears}
+    <Box flexDirection="column" width={STAGE_WIDTH} alignItems="flex-end">
+      <Text color={color} bold>
+        {top}
       </Text>
-      {face}
-      {paws}
+      <Text color={mood === "working" ? accent : color}>{bot}</Text>
     </Box>
   );
 }

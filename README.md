@@ -4,11 +4,45 @@
 
 # DevKit
 
-**多 AI Coding Agent 本地工作站安全与环境治理中心 · 个人开发工作站统一中控台**（macOS / Linux 优先，已内置跨平台抽象）。
+**多 AI Coding Agent 本地工作站安全与环境治理中心 · 个人开发工作站统一中控台**
 
-运行时采用 TypeScript + Bun 编译单文件，核心业务零第三方依赖，默认只读离线、所有写操作预演+备份+可回滚；`main` 分支已移除 Python 代码（Python V1.4 基线保留于分支 `legacy-py` 与标签 `py-v1.4-final`）。
+> 纯 TypeScript + Bun 1.4.5 单文件原生编译 · Apache-2.0 开源协议 · 核心业务零第三方依赖 · 默认只读离线零遥测 · 全部变更预演 + 备份 + 原位授权确认 + 可回滚
 
-> 迁移与收尾记录见[设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20)与[验收记录](docs/cli-acceptance.md#typescript--bun-迁移t3t6)。
+---
+
+## 为什么做 DevKit
+
+在一台同时装了 **Claude Code / Codex / Cursor / OpenCode / Gemini CLI / Windsurf** 以及 **Docker / PostgreSQL / Java / Git 多仓库** 的开发机上，Skills 重复漂移、MCP 明文密钥、隐蔽 Hooks 放行规则、端口全网卡暴露、缓存爆盘往往分散在几十个目录和工具里。
+
+**`devctl`** 把这些高频治理与排障动作收敛进一个**零依赖、离线、可审计的单文件 CLI 与内联交互工作台**。
+
+---
+
+## 核心能力一览
+
+### 1. 多 AI Coding Agent 安全与资产治理
+| 命令 | 能力说明 |
+|---|---|
+| `devctl skills scan` | 跨 Agent 发现 Skills，支持双引擎扫描（Cisco Skill Scanner + NVIDIA SkillSpector）、行为分析、内容去重与 SQLite 增量缓存 |
+| `devctl skills unify check / apply` | 盘点多端重复 Skills，只读预演后经 `--yes` 备份并收敛为主仓库软链 |
+| `devctl skills review set / list` | 按规则指纹记录人工复核结论（误报/已确认/备注） |
+| `devctl skills isolate plan / apply / restore` | 可恢复隔离（先计划、校验 SHA-256、再显式 `--yes` 移动，绝不提供直接删除） |
+| `devctl agent mcp` | 跨 Agent 盘点 MCP Server、可执行命令可用性与疑似明文凭据键（全程脱敏） |
+| `devctl agent rules` | 跨 Agent 盘点全局指令文件、Hooks 与自动放行权限策略 |
+
+### 2. 个人开发工作站排障与观测
+| 命令 | 能力说明 |
+|---|---|
+| `devctl doctor` | 一键总检本机开发基础环境（运行时、工具链、配置与数据库状态） |
+| `devctl security ports` | 只读列出本机监听 TCP 端口与进程，标出 `0.0.0.0` / `::` 全网卡暴露风险 |
+| `devctl security secrets` | 只读扫描工作区明文密钥/Token 泄露线索（输出强制脱敏，绝不回显明文） |
+| `devctl mac containers` | 查看本机 Docker 容器状态，自动识别 PostgreSQL / Valkey / Kafka / MinIO 等常用中间件 |
+| `devctl mac disk` | 按体积排行盘点常见开发缓存大户（Maven / uv / Bun / Homebrew / Docker / Xcode 等） |
+| `devctl git overview / worktrees / branches` | 扫描多仓库未提交/未推送改动、失效 worktree 与已合并/陈旧分支 |
+| `devctl java doctor` | 检查 JDK / Maven / Gradle / `JAVA_HOME` 与构建工具链健康度 |
+| `devctl network` / `postgres` / `package` / `backup` / `project` / `storage` | 网络连通、数据库只读状态、包管理器、备份与 SQLite 快照管理 |
+
+---
 
 ## 一键安装
 
@@ -18,71 +52,83 @@
 curl -fsSL https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.sh | bash
 ```
 
-**Windows (PowerShell)**：
+**Windows (PowerShell)** *(脚本已提供，尚未在真实 Windows 主机端到端实测)*：
 
 ```powershell
 irm https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.ps1 | iex
 ```
 
-安装完成后直接运行 `devctl` 即可进入工作台（若缺少 Bun / Git 或安装目录不在 `PATH`，安装过程会直接给出可复制执行的修复命令）。
+安装完成后直接运行 `devctl` 即可进入工作台（若缺少 Bun / Git 或 `~/.local/bin` 不在 `PATH`，脚本会给出可直接复制的修复命令）。
 
-已克隆本仓库时本地一条命令安装或更新：
+已克隆本仓库时本地编译安装或回滚：
 
 ```sh
-scripts/install.sh --build                 # 自动安装依赖、编译并安装到 ~/.local/bin/devctl
-scripts/uninstall.sh --dry-run             # 查看将删除哪些本项目文件
-scripts/uninstall.sh --restore             # 回滚到最近备份的旧入口
+scripts/install.sh --build       # 安装依赖、编译单文件并部署到 ~/.local/bin/devctl
+scripts/uninstall.sh --dry-run   # 预演将移除的文件（仅按 .devkit-manifest 校验哈希）
+scripts/uninstall.sh --restore   # 回滚到最近备份的旧入口
 ```
 
-脚本幂等，遇到同名第三方命令默认拒绝覆盖；`--force` 会先备份为 `devctl.bak.<时间>`。只删除清单 `.devkit-manifest` 中哈希一致的文件，不触碰 `~/bin/skillsctl`。
+---
 
-## 快速开始
+## 交互工作台（非全屏 Ink 增强层）
 
-安装后直接运行 `devctl`（仓库内开发可用 `bun run dev -- ...`）：
+终端直接输入 `devctl` 即进入轻量内联工作台（设置 `DEVKIT_BASIC=1` 可随时退回零依赖 `node:readline` 基础层；脚本与 CI 直接传完整子命令，永不等待输入、不污染 `--json`）：
+
+| 交互操作 | 说明 |
+|---|---|
+| 直接输入（如 `disk`、`mcp`、`unify`）或 `/` | 无斜杠直输，支持前缀/词段/缩写/中文描述实时模糊候选 + 7 天使用频次排序；写命令带琥珀色 **`▲ 需确认`** 标识 |
+| `←` / `→`（空行） | 居中 3 项环形快捷命令轮播，`Enter` / `Tab` 快速填入 |
+| `↑` / `↓`（空行） | 跨会话命令历史（顶部显示 `── History X/Y ───`），仅存规范化只读命令名 |
+| 非阻塞多任务 + `tasks` | 耗时扫描后台并发执行，顶部实时显示进度条，期间可继续输入其他命令 |
+| `Ctrl+O` / `tasks show [id]` | 智能折叠超长输出（>16 行默认折叠防刷屏），一键展开完整结果 |
+| `open` / `open ` | 用系统默认应用打开最新报告；输入 `open ` 弹出多任务报告上下选择器 |
+| `cd <目录>` / `pwd` | 切换工作台当前目录（支持 `~` 与 `cd -`）；切换后 `--report` 默认输出到新目录 |
+| 原位内联授权卡 | 执行写操作时在原位渲染风险分色确认卡（目标/备份/回滚），独立无历史 `yes` 输入，默认取消 |
+| `Esc` | 多级动作：收起下拉 → 清空输入 → 取消运行中任务 → 空闲双击退出 |
+
+> **隐藏彩蛋**：工作台右下角内置可配置伴侣小猫（每次启动随机抽取 4 套皮肤与 6 款帽子，默认隐藏在主菜单外；输入满 `cat` 可呼出 `↑↓` 实时换装预览，输入 `pet` 触发 5 帧飘心）。可在 `~/.config/devkit/config.toml` 的 `[mascot]` 节或环境变量 `DEVKIT_CAT=0` 关闭/固定，详见 [命令与配置](docs/commands.md)。
+
+---
+
+## 全局报告策略与常用示例
+
+所有诊断命令统一遵守 **「默认不写磁盘」** 策略，避免往 `~/Downloads` 堆垃圾文件：
 
 ```sh
-devctl modules
-devctl --help
+# 默认仅输出到终端，不落盘
 devctl doctor
-devctl doctor --report
-```
+devctl mac disk
+devctl agent mcp
+devctl skills scan --inventory-only
 
-## 统一命令入口与工作台
+# 按需输出报告（原生 HTML/CSS/JS，零 CDN）
+devctl doctor --report                        # 输出 MD + HTML + CSV
+devctl mac disk --report-format md            # 仅输出 Markdown
+devctl skills scan --report-format html --report-format csv
 
-终端运行 `devctl` 进入逐行工作台（`node:readline` 基础层），输入 `/skills` 切换模块，`/help` 查看命令，`/exit` 退出。脚本与 CI 使用完整命令，如 `devctl skills scan --inventory-only --json`。无参数的非交互调用返回 2。
+# 机器可读 JSON（脚本 / CI）
+devctl security ports --json
+devctl skills scan --inventory-only --json
 
-参阅[命令与配置](docs/commands.md)、[架构决策](docs/adr-001-cli.md)和[验收与回滚记录](docs/cli-acceptance.md)。除 Skills 外，其他十个业务模块已接入首批只读检查，完整路线图见设计第 4 章。
-
-> 增强输入层（实时菜单、模糊候选、Ctrl+R 历史搜索）按设计 §17.6 推迟到迁移后另立 ADR；当前 `DEVKIT_BASIC=1` 语义保持。Python V1.4 可选增强入口保留在 `legacy-py` 分支与 `py-v1.4-final` 标签。
-
-## Skills 安全审计
-
-```sh
-# 只盘点，不调用扫描器
-devctl skills scan --inventory-only --plain
-
-# 双引擎扫描（Cisco Skill Scanner + NVIDIA SkillSpector），报告默认写到 ~/Downloads
-devctl skills scan --no-open
-
-# 只扫前 10 个内容唯一 Skill
-devctl skills scan --limit 10 --plain --no-open
-
-# 人工复核：fingerprint 来自 findings.csv / 终端
-devctl skills review set --fingerprint <fp> --status FALSE_POSITIVE \
-  --note "确认是示例代码" --reviewer <name>
-devctl skills review list
-
-# 可恢复隔离：先计划，再显式 --yes 执行；不提供删除入口
+# 可恢复写操作（干跑预览 → 显式 --yes；工作台内另需独立输入 yes）
+devctl skills unify check
+devctl skills unify apply --yes
 devctl skills isolate plan --asset-id <asset_id> --reason "人工复核"
 devctl skills isolate apply --plan <plan_id> --yes
 devctl skills isolate restore --id <isolation_id> --yes
-
-# 重复 Skill 保守整理：先只读预演，再显式 --yes 备份并转为软链
-devctl skills unify check
-devctl skills unify apply --yes
 ```
 
-默认只读、离线。扫描器未安装时对应引擎记为 `MISSING_ENGINE`，不会把缺失当作安全。Cisco 与 NVIDIA 的退出码、JSON 契约、规则指纹和真实样本回归位于 `test/fixtures/scans/` 与 `docs/design.md` 第 16 章。
+---
+
+## 权限、隐私与安全设计
+
+- **默认只读、离线、零遥测**：无联网上报、无 AI SDK、无后台服务；`config.toml` 硬性拒绝配置开启 `network_allowed` 与 `auto_open`。
+- **声明式写操作授权闸门（`src/core/policy.ts`）**：所有 `mutates: true` 命令必须声明 `requiresYes: true`、`--yes` 选项与 `describeMutation()`（由 `test/policy.test.ts` 自动审计），每次显式授权、绝不跨次缓存。
+- **符号链接感知路径围栏（`assertSafeWritePath`）**：写入/变更前递归 `realpathSync`，硬拦截系统目录（`/System`、`/usr`、`/etc`、`/Library` 等）、`$HOME` 根目录与凭据禁区（`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.kube`、`~/Library/Keychains`）以及符号链接越界。
+- **子进程隔离与环境清洗（`src/core/runner.ts`、`src/core/env.ts`）**：所有外部命令统一参数数组调用（禁止 `shell: true`），启动前自动剥离 `LD_PRELOAD`/`DYLD_INSERT_LIBRARIES`/`NODE_OPTIONS` 等注入变量及 `*_KEY`/`*_TOKEN`/`*_SECRET`/`DATABASE_URL`/`GH_TOKEN` 等凭据环境变量。
+- **全链路脱敏与最小权限**：`stdout` / `stderr` / 工作台捕获输出 / MD·HTML·CSV 报告均经 `redactSecrets()` 兜底清洗；SQLite、锁文件、备份、隔离清单与报告文件统一 `0700` 目录 + `0600` 原子写；历史仅记录规范化命令名，绝不落盘参数与密钥。
+
+---
 
 ## 开发与验证
 
@@ -90,23 +136,33 @@ devctl skills unify apply --yes
 bun install --frozen-lockfile
 bun run typecheck && bun run lint && bun test
 GOLDEN_ALL=1 bun test test/golden.test.ts
-bun run build                              # 生成 dist/devctl 单文件
+bun run build                                 # 编译单文件至 dist/devctl
 ```
 
-开发前请阅读 [AGENTS.md](AGENTS.md)、[编码与边界规范](docs/coding-standards.md) 和 [设计 §14.1.1](docs/design.md#1411-shell-与-typescript-编码边界)。
+架构与规范文档：
+- [命令与配置手册](docs/commands.md)
+- [编码与分层边界规范](docs/coding-standards.md)（由 `test/boundary.test.ts` 自动强制）
+- [系统设计文档 V2.1](docs/design.md) · [ADR-001 CLI](docs/adr-001-cli.md) · [ADR-002 TypeScript + Bun](docs/adr-002-typescript-bun.md) · [验收与回滚记录](docs/cli-acceptance.md)
 
-## 已知限制
+---
 
-- 增强输入层（W1.6）尚未在 TS 版实现；全屏 TUI、联网、遥测均未引入。
-- 扫描器升级可能改变 JSON 字段、退出码或规则；未知契约降级为 `SCHEMA_MISMATCH`，不猜测。
-- 来源校验只检查本地文件系统与清单事实，不验证签名、发布者或网络信誉。
-- NVIDIA 默认 `--no-llm`，属于静态/YARA/行为规则分析，不是完整语义审计。
-- 隔离只保证可恢复移动；执行前仍需确认 Agent 未在使用目标 Skill。
-- 报告只含 MD/HTML/CSV，原始 JSON 仅作证据附件；原生 HTML/CSS/JS，无 CDN。
-- 旧脚本与 Python 基线已备份至本地并保留于 Git 历史（`legacy-py` 分支、`py-v1.4-final` 标签）。
+## 已知限制与回滚
 
-## 回滚
+- **平台验收范围**：macOS 已全量实测验收；`src/core/platform.ts` 与 `scripts/bootstrap.ps1` 的 Windows / Linux 分支已过单测但尚未在真机跑端到端验证。
+- **扫描器契约边界**：Cisco / NVIDIA 引擎未安装时记为 `MISSING_ENGINE`，绝不把未检查标为安全；未知版本输出降级为 `SCHEMA_MISMATCH`。NVIDIA 默认 `--no-llm`，属静态/YARA/行为规则分析，不替代人工审计。
+- **回滚方案**：
+  - 入口回滚：`scripts/uninstall.sh --restore` 恢复最近备份入口；
+  - 历史基线：`v2.1.0` 保留 V2.1 经典基线；Python V1.4 归档保留在 `legacy-py` 分支与 `py-v1.4-final` 标签；
+  - 数据回滚：SQLite 迁移失败保留原库；隔离与软链收敛均保留备份与清单，可按原路径还原。
 
-- 入口回滚：`scripts/uninstall.sh --restore` 恢复最近备份入口。
-- 回到 Python V1.4：`git checkout py-v1.4-final`（或切至 `legacy-py` 分支）后按旧流程安装。
-- 数据回滚：数据库迁移失败保留旧库；隔离通过 manifest 恢复；报告目录不自动删除。
+---
+
+## 开源协议、软件与证书声明
+
+- **开源协议**：本项目基于 **[Apache License 2.0](LICENSE)** 开源发布（完整归属与第三方组件声明见 [NOTICE](NOTICE)）。
+- **第三方软件声明**：核心业务、CLI 解析、SQLite 存储、安全适配器与报告生成均保持 **0 第三方运行时依赖**；单文件产物基于 Bun 运行时构建，仅交互式 TTY 工作台按需加载 `react`（MIT）与 `ink`（MIT），`DEVKIT_BASIC=1` 与直接命令行不加载；Cisco Skill Scanner / NVIDIA SkillSpector / Git / Docker 等外部工具**不打包、不分发**，仅在用户本机已安装时以只读子进程调用。
+- **代码签名与证书声明**：
+  - 本项目以开源源码本地编译单文件方式分发，**默认未附加 Apple Developer ID 公证签名或 Windows Authenticode 代码签名证书**；本机安装与卸载均通过 `.devkit-manifest` 中的 SHA-256 校验文件完整性；
+  - DevKit **绝不安装、信任、修改或导出任何系统根证书（CA）、TLS 证书或钥匙串（Keychain）条目**，且路径安全围栏硬性拦截对 `~/Library/Keychains`、`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.kube` 及系统目录的一切写入；
+  - 安全审计结果仅作本机静态/启发式诊断参考，按 Apache-2.0 第 7 条“按现状（AS IS）”提供，不构成第三方安全认证或合规背书。
+

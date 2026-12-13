@@ -1,0 +1,67 @@
+DevKit
+Copyright 2026 DevKit Contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+================================================================================
+Third-Party Software Notices
+================================================================================
+
+Core business logic, CLI parsing, SQLite storage, security adapters, and report
+generators in DevKit have zero third-party runtime dependencies. The compiled
+single-file binary (`devctl`) embeds or depends on the following open-source
+components:
+
+1. Bun Runtime (https://bun.sh)
+   License: MIT License (with JavaScriptCore under LGPL-2.0+ / BSD)
+   Used as the TypeScript runtime, SQLite binding (`bun:sqlite`), TOML parser,
+   and single-file executable bundler (`bun build --compile`).
+
+2. React (https://react.dev)
+   Version: 19.x — License: MIT License (Meta Platforms, Inc.)
+   Loaded strictly on-demand by the interactive inline TTY workbench; never
+   loaded by direct commands, JSON/CI invocations, or `DEVKIT_BASIC=1`.
+
+3. Ink (https://github.com/vadimdemedes/ink)
+   Version: 8.x — License: MIT License (Vadim Demedes)
+   Loaded strictly on-demand by the interactive inline TTY workbench.
+
+Development-only tools (not embedded in runtime logic):
+- TypeScript (Apache-2.0, Microsoft Corporation)
+- Biome (MIT / Apache-2.0, Biome Developers)
+
+Optional external CLI tools (not bundled or redistributed):
+- Cisco Skill Scanner, NVIDIA SkillSpector, Git, Docker, PostgreSQL clients,
+  Java/Maven/Gradle, and OS utilities are invoked only if already installed by
+  the user, via argument-array subprocesses with sanitized environments.
+
+Architectural & UX design references (documented with pinned commits in
+`docs/design.md` §17.2 and §17.14):
+- Google Gemini CLI (`google-gemini/gemini-cli@1ae374f`, Apache-2.0)
+- OpenCode (`anomalyco/opencode@e63e5a4`, MIT)
+
+================================================================================
+Software Signing, Certificate & Security Statement
+================================================================================
+
+1. Code Signing & Certificates:
+   DevKit is distributed as open-source source code compiled locally into a
+   single executable (`scripts/bootstrap.sh` / `scripts/install.sh --build`).
+   It is NOT signed with an Apple Developer ID, Apple Notarization ticket, or
+   Windows Authenticode code-signing certificate by default. Binary integrity
+   for local installations is verified via SHA-256 hashes recorded in
+   `.devkit-manifest`.
+
+2. System Certificates & Keychains:
+   DevKit operates strictly offline with zero telemetry and NEVER installs,
+   trusts, modifies, exports, or reads private keys from system TLS/CA root
+   stores or OS Keychains. The built-in write path guard (`assertSafeWritePath`)
+   actively blocks any mutation targeting `~/Library/Keychains`, `~/.ssh`,
+   `~/.aws`, `~/.gnupg`, `~/.kube`, or OS system directories.
+
+3. Security Audit Disclaimer:
+   Security scan outputs (`skills scan`, `security ports`, `security secrets`,
+   `agent mcp`, `agent rules`) are local heuristic/static diagnostics provided
+   "AS IS" under Section 7 of the Apache License 2.0. Unchecked, missing-engine,
+   or unknown findings are never reported as safe and do not constitute formal
+   security certification or compliance attestation.

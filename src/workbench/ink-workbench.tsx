@@ -7,7 +7,7 @@
  * cleanly. Loaded on demand ONLY in interactive color TTYs when
  * `DEVKIT_BASIC !== "1"`; direct commands never import React or Ink.
  */
-import { Box, render, Text, useApp, useInput, useStdout } from "ink";
+import { Box, render, Text, useApp, useInput, useWindowSize } from "ink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
@@ -41,38 +41,16 @@ function WorkbenchApp({
   session,
   initialStatus,
   cwd,
-  clearInk,
 }: {
   registry: Registry;
   session: Session;
   initialStatus: string;
   cwd: string;
-  clearInk: () => void;
 }) {
   const { exit, suspendTerminal } = useApp();
-  const { stdout } = useStdout();
-  const [cols, setCols] = useState(() => Math.max(40, (process.stdout.columns || 80) - 1));
+  const { columns } = useWindowSize();
+  const cols = Math.max(40, columns || 80);
   const [ranAny, setRanAny] = useState(false);
-
-  // Cleanly wipe reflowed ghost frames whenever the terminal window is resized.
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const onResize = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        clearInk();
-        stdout.write("\x1b[2J\x1b[H");
-        setCols(Math.max(40, (process.stdout.columns || 80) - 1));
-      }, 30);
-    };
-    stdout.on("resize", onResize);
-    process.on("SIGWINCH", onResize);
-    return () => {
-      if (timer) clearTimeout(timer);
-      stdout.off("resize", onResize);
-      process.off("SIGWINCH", onResize);
-    };
-  }, [stdout, clearInk]);
 
   const [modulePath, setModulePath] = useState<string[]>([...session.module]);
   const [buf, setBuf] = useState("");
@@ -346,7 +324,7 @@ function WorkbenchApp({
   );
 
   return (
-    <Box flexDirection="column" width={cols}>
+    <Box flexDirection="column" width="100%">
       {!ranAny && (
         <Box flexDirection="column" marginTop={1} marginBottom={1}>
           <Box flexDirection="row" gap={2}>
@@ -391,7 +369,7 @@ function WorkbenchApp({
 
       {/* Framed Claude-Code-style full-width input bar */}
       <Box
-        width={cols}
+        width="100%"
         borderStyle="single"
         borderLeft={false}
         borderRight={false}
@@ -426,14 +404,14 @@ function WorkbenchApp({
 
       {/* Live candidate dropdown OR bottom status bar */}
       {visibleItems.length > 0 ? (
-        <Box flexDirection="column" width={cols} paddingX={1}>
+        <Box flexDirection="column" width="100%" paddingX={1}>
           {visibleItems.map(([name, desc], i) => {
             const isSel = i === selected;
             const paddedName = name + " ".repeat(Math.max(0, nameW - Bun.stringWidth(name)));
             return (
               <Box
                 key={name}
-                width={cols - 2}
+                width="100%"
                 flexDirection="row"
                 backgroundColor={isSel ? "#1E293B" : undefined}
               >
@@ -456,7 +434,7 @@ function WorkbenchApp({
           </Box>
         </Box>
       ) : (
-        <Box width={cols} paddingX={1} justifyContent="space-between" flexDirection="row">
+        <Box width="100%" paddingX={1} justifyContent="space-between" flexDirection="row">
           <Text wrap="truncate-end">
             <Text color="#38BDF8">[DevKit v{VERSION}]</Text> <Text color="#34D399">离线只读</Text>
             {modulePath.length > 0 && <Text color="#94A3B8"> /{modulePath.join(" / ")}</Text>}
@@ -475,18 +453,15 @@ export async function runInkWorkbench(registry: Registry, session: Session): Pro
   } catch {
     data = { state: "unavailable" };
   }
-  let clearFn = () => {};
   const instance = render(
     <WorkbenchApp
       registry={registry}
       session={session}
       initialStatus={describe(data)}
       cwd={process.cwd()}
-      clearInk={() => clearFn()}
     />,
     { exitOnCtrlC: false, interactive: true },
   );
-  clearFn = () => instance.clear();
   await instance.waitUntilExit();
   return 0;
 }

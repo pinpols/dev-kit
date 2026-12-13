@@ -37,11 +37,13 @@ export function showChecks(rows: Check[], plain: boolean): string {
 
   const statusW = 8;
   const nameW = Math.min(28, Math.max(8, ...rows.map((r) => visibleWidth(r.name))) + 2);
-  const detailW = Math.max(12, cols - statusW - nameW - 8);
+  const maxDetail = Math.max(8, ...rows.map((r) => visibleWidth(tildePath(r.detail))));
+  const detailW = Math.min(maxDetail, Math.max(12, cols - statusW - nameW - 8));
+  const barW = Math.min(Math.max(34, cols - 6), Math.max(40, statusW + nameW + detailW + 4));
 
   const lines: string[] = [
     `  ${p.brand("DevKit")} ${p.dim("· 环境检查")}`,
-    `  ${divider(Math.max(38, cols - 2), p)}`,
+    `  ${divider(barW, p)}`,
   ];
 
   // Count hint frequency: unique per-row hints render inline; repeated hints
@@ -86,7 +88,7 @@ export function showChecks(rows: Check[], plain: boolean): string {
   if (counts.ERROR) summaryParts.push(p.err(`${counts.ERROR} 项异常`));
   if (counts.OTHER) summaryParts.push(p.muted(`${counts.OTHER} 项跳过/信息`));
 
-  lines.push(`  ${divider(Math.max(38, cols - 2), p)}`);
+  lines.push(`  ${divider(barW, p)}`);
   if (summaryParts.length) lines.push(`  ${summaryParts.join(p.dim(" · "))}`);
   for (const h of sharedHints) {
     lines.push(`  ${p.border("↳")} ${p.muted(`图例/建议: ${h}`)}`);

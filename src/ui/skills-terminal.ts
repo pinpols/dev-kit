@@ -185,7 +185,7 @@ export function showSummary(
   } else {
     for (const line of head.slice(2)) out.push(`  ${p.dim(line)}`);
   }
-  out.push(`  ${divider(Math.max(40, cols - 2), p)}`);
+  out.push(`  ${divider(Math.max(34, cols - 6), p)}`);
 
   const fmtRisk = (level: string): string => {
     const label = padVisible(level, 8);
@@ -232,7 +232,7 @@ export function showSummary(
     const tailText = `${p.dim(fitVisible(enginePlain, engW))} ${p.border("·")} ${reviewCol} ${p.border("·")} ${p.dim(fitVisible(agentsPlain, agentW))}`;
     out.push(`  ${left} ${tailText}`);
   }
-  out.push(`  ${divider(Math.max(40, cols - 2), p)}`);
+  out.push(`  ${divider(Math.max(34, cols - 6), p)}`);
 
   if (verbose) {
     let detailCount = 0;

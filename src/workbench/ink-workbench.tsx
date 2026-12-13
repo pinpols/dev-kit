@@ -11,20 +11,50 @@
  *   - Mutating (`requiresYes`) commands still run synchronously inside
  *     `suspendTerminal()` with dedicated interactive `yes` confirmation.
  */
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { extname, resolve } from "node:path";
 import { Box, render, Text, useApp, useInput, useStdout, useWindowSize } from "ink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { executeCaptured } from "../cli/dispatch.ts";
 import { parse } from "../cli/parse.ts";
 import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
+import { isDir } from "../core/fs.ts";
 import { describe, latest } from "../core/summary.ts";
 import { loadUsageScores, recordCommandUsage } from "../core/usage.ts";
-import { fitVisible } from "../ui/theme.ts";
+import { fitVisible, stripAnsi, tildePath } from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
 import { workbenchSuggestions } from "./candidates.ts";
 import type { Session } from "./session.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
 import { formatElapsed, TaskManager, type TaskRecord } from "./tasks.ts";
+
+interface SessionReport {
+  taskId: string;
+  command: string;
+  path: string;
+  format: string;
+}
+
+function extractReportPaths(stdout: string): string[] {
+  const found: string[] = [];
+  for (const rawLine of stripAnsi(stdout).split(/\r?\n/)) {
+    const m = rawLine.match(/📄\s+(\S+)/);
+    if (m?.[1]) {
+      found.push(expandUser(m[1]));
+    }
+  }
+  return found;
+}
+
+function formatFromPath(path: string): string {
+  const ext = extname(path).toLowerCase();
+  if (ext === ".html") return "HTML";
+  if (ext === ".md") return "MD";
+  if (ext === ".csv") return "CSV";
+  return "FILE";
+}
 
 const PAGE_SIZE = 8;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
@@ -51,8 +81,8 @@ function printWelcomeHeader(statusText: string | null, cwd: string): void {
   const lines = [
     "",
     `   ${amber("/\\___/\\")}    ${white("DevKit")} ${slate(`v${VERSION}`)}`,
-    `  ${amber("(")} ${cream("◕")} ${pink("ᴥ")} ${cream("◕")} ${amber(")")}   ${slate("本地工作台 · 默认离线 · 只读优先")}`,
-    `   ${amber("╰─")}${sky("═══")}${amber("─╯")}    ${muted(cwd)}`,
+    `  ${amber("(")} ${cream("◕")} ${pink("ᴥ")} ${cream("◕")} ${amber(")")}   ${slate("多 Agent 安全与开发工作站中控台")}`,
+    `   ${amber("╰─")}${sky("═══")}${amber("─╯")}    ${muted(tildePath(cwd))}`,
     "",
   ];
   if (statusText) {
@@ -93,6 +123,10 @@ function WorkbenchApp({
   const [dismissed, setDismissed] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [runningTasks, setRunningTasks] = useState<TaskRecord[]>([]);
+  const [recentReports, setRecentReports] = useState<SessionReport[]>([]);
+  const [currentCwd, setCurrentCwd] = useState(cwd);
+  const [cwdSwitched, setCwdSwitched] = useState(false);
+  const prevCwdRef = useRef(cwd);
   const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const [quickIdx, setQuickIdx] = useState(-1); // >= 0 when cycling horizontal quick-bar via ←/→
   const [tick, setTick] = useState(0);
@@ -122,6 +156,20 @@ function WorkbenchApp({
     const unsub = tm.subscribe((task, event) => {
       setRunningTasks([...tm.running()]);
       if (event === "finish") {
+        // Track generated report files for multi-task `open` picker
+        const paths = extractReportPaths(task.stdout);
+        if (paths.length > 0) {
+          setRecentReports((prev) => {
+            const added: SessionReport[] = paths.map((p) => ({
+              taskId: task.id,
+              command: task.command,
+              path: p,
+              format: formatFromPath(p),
+            }));
+            const dedup = [...added, ...prev.filter((r) => !paths.includes(r.path))];
+            return dedup.slice(0, 20);
+          });
+        }
         const dot =
           task.state === "done"
             ? "\x1b[38;2;52;211;153m●\x1b[0m"
@@ -176,9 +224,39 @@ function WorkbenchApp({
       return { prefixLen: 0, items: [] as Array<[string, string]> };
     }
     const head = buf.slice(0, cursor);
+    // Interactive `open ` picker when multiple/recent reports exist in this session!
+    const openMatch = head.match(/^\/?open\s+(.*)$/i);
+    if (openMatch) {
+      const q = (openMatch[1] ?? "").trim().toLowerCase();
+      const map = new Map<string, string>();
+      recentReports.forEach((r, idx) => {
+        const num = idx + 1;
+        const key = `${head.startsWith("/") ? "/" : ""}open ${num}`;
+        const desc = `[${r.taskId} · ${r.command} · ${r.format}] ${tildePath(r.path)}`;
+        if (
+          !q ||
+          String(num).startsWith(q) ||
+          r.command.toLowerCase().includes(q) ||
+          r.format.toLowerCase().includes(q) ||
+          r.path.toLowerCase().includes(q)
+        ) {
+          map.set(key, desc);
+        }
+      });
+      for (const [fmt, label] of [
+        ["html", "打开最新 HTML 报告"],
+        ["md", "打开最新 Markdown 报告"],
+        ["csv", "打开最新 CSV 表格"],
+        ["dir", "在访达中打开报告目录"],
+      ] as const) {
+        const key = `${head.startsWith("/") ? "/" : ""}open ${fmt}`;
+        if (!q || fmt.startsWith(q)) map.set(key, label);
+      }
+      return { prefixLen: [...head.trimStart()].length, items: [...map.entries()] };
+    }
     const [pLen, map] = workbenchSuggestions(registry, modulePath, head, usageScores);
     return { prefixLen: pLen, items: [...map.entries()] };
-  }, [registry, modulePath, buf, cursor, dismissed, histPos, usageScores]);
+  }, [registry, modulePath, buf, cursor, dismissed, histPos, usageScores, recentReports]);
 
   useEffect(() => {
     if (items.length === 0) {
@@ -334,16 +412,51 @@ function WorkbenchApp({
       return;
     }
 
+    if (words[0] === "pwd") {
+      showNotice("ok", `当前工作目录: ${tildePath(currentCwd)}`);
+      return;
+    }
+
+    if (words[0] === "cd") {
+      const rawTarget = words[1] ?? homedir();
+      const targetPath =
+        rawTarget === "-" ? prevCwdRef.current : resolve(currentCwd, expandUser(rawTarget));
+      if (!isDir(targetPath)) {
+        showNotice("err", `目录不存在: ${rawTarget}`);
+        return;
+      }
+      try {
+        const real = realpathSync(targetPath);
+        process.chdir(real);
+        prevCwdRef.current = currentCwd;
+        setCurrentCwd(real);
+        setCwdSwitched(true);
+        showNotice("ok", `工作目录已切换至 ${tildePath(real)}（报告默认输出至此）`);
+      } catch {
+        showNotice("err", `无法切换目录: ${rawTarget}`);
+      }
+      return;
+    }
+
     if (words[0] === "open") {
       const arg = words[1];
       const openArgv = ["skills", "reports", "--open"];
-      if (arg && ["html", "md", "csv", "dir"].includes(arg)) {
+      if (!arg && recentReports.length > 0) {
+        openArgv.push("--path", recentReports[0]!.path);
+      } else if (arg && /^\d+$/.test(arg)) {
+        const picked = recentReports[Number(arg) - 1];
+        if (!picked) {
+          showNotice("warn", `未找到编号 ${arg} 的报告（共 ${recentReports.length} 份）`);
+          return;
+        }
+        openArgv.push("--path", picked.path);
+      } else if (arg && ["html", "md", "csv", "dir"].includes(arg)) {
         openArgv.push("--format", arg);
       } else if (arg) {
         openArgv.push("--path", arg);
       }
       const res = await executeCaptured(registry, openArgv);
-      const raw = (res.stdout.trimEnd() || res.stderr.trimEnd()).replace(/^ERROR:\s*/, "");
+      const raw = (res.stdout.trimEnd() || res.stderr.trimEnd()).replace(/^ERROR:\s*/, "").trim();
       if (raw) {
         showNotice(res.code === 0 ? "ok" : "warn", raw);
       }
@@ -380,6 +493,13 @@ function WorkbenchApp({
     }
 
     const argv = [...session.module, ...words];
+    // When user switched working directory via `cd` and requests report output
+    // without an explicit `--output-dir`, save reports directly into the new cwd!
+    const wantsReport = argv.includes("--report") || argv.includes("--report-format");
+    const hasOutputDir = argv.some((a) => a === "--output-dir" || a.startsWith("--output-dir="));
+    if (cwdSwitched && wantsReport && !hasOutputDir) {
+      argv.push("--output-dir", currentCwd);
+    }
     let isMutating = false;
     let normalizedCmdId: string | null = null;
     let hasNoArgs = false;
@@ -570,7 +690,7 @@ function WorkbenchApp({
           const trimmed = buf.trim();
           const body = trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
           const head = body.split(/\s+/)[0] ?? "";
-          let isExact = ["exit", "help", "back", "tasks", "open"].includes(head);
+          let isExact = ["exit", "help", "back", "tasks", "open", "cd", "pwd"].includes(head);
           if (!isExact && body) {
             try {
               const words = shlexSplit(body);
@@ -779,7 +899,9 @@ function WorkbenchApp({
               <Text color="#64748B">
                 {runningTasks.length > 0
                   ? "任务运行中，可继续输入命令…"
-                  : "直接输入命令（或 / 浏览全部）"}
+                  : recentReports.length > 0
+                    ? `输入 open 打开最新报告 (${recentReports[0]!.command} · ${recentReports[0]!.format})${recentReports.length > 1 ? `，或 open 选编号` : ""}`
+                    : "直接输入命令（或 / 浏览全部）"}
               </Text>
             </>
           ) : (
@@ -835,8 +957,35 @@ function WorkbenchApp({
                 {notice.text}
               </Text>
             </Text>
+          ) : buf.length === 0 && quickIdx >= 0 ? (
+            <Text wrap="truncate-end">
+              {QUICK_BAR_CMDS.map((q, i) => {
+                const active = i === quickIdx;
+                return (
+                  <Text key={q.cmd}>
+                    {i > 0 ? <Text color="#475569"> </Text> : null}
+                    {active ? (
+                      <Text backgroundColor="#1E293B" color="#38BDF8" bold>
+                        {` ${q.label} `}
+                      </Text>
+                    ) : (
+                      <Text color="#64748B">{q.label}</Text>
+                    )}
+                  </Text>
+                );
+              })}
+              <Text color="#475569"> │ </Text>
+              <Text color="#94A3B8">Enter/Tab</Text>
+              <Text color="#64748B"> 填入</Text>
+            </Text>
           ) : (
             <Text wrap="truncate-end">
+              {cwdSwitched && (
+                <>
+                  <Text color="#38BDF8">{tildePath(currentCwd)}</Text>
+                  <Text color="#475569"> │ </Text>
+                </>
+              )}
               {runningTasks.length > 0 && (
                 <>
                   <Text color="#FBBF24">● {runningTasks.length} 个任务运行中</Text>
@@ -851,11 +1000,11 @@ function WorkbenchApp({
               )}
               {runningTasks.length > 0 ? (
                 <>
-                  <Text color="#94A3B8">Ctrl-C</Text>
+                  <Text color="#94A3B8">Esc</Text>
                   <Text color="#64748B"> 取消 · </Text>
-                  <Text color="#94A3B8">/tasks</Text>
+                  <Text color="#94A3B8">tasks</Text>
                   <Text color="#64748B"> 任务 · </Text>
-                  <Text color="#94A3B8">/exit</Text>
+                  <Text color="#94A3B8">exit</Text>
                   <Text color="#64748B"> 退出</Text>
                 </>
               ) : buf.trim().length > 0 && buf.endsWith(" ") ? (
@@ -864,20 +1013,18 @@ function WorkbenchApp({
                   <Text color="#64748B"> 执行 · </Text>
                   <Text color="#94A3B8">-</Text>
                   <Text color="#64748B"> 参数 · </Text>
-                  <Text color="#94A3B8">Ctrl+U</Text>
+                  <Text color="#94A3B8">Esc</Text>
                   <Text color="#64748B"> 清空</Text>
                 </>
               ) : (
                 <>
-                  <Text color="#94A3B8">Tab</Text>
-                  <Text color="#64748B"> 补全 · </Text>
+                  <Text color="#94A3B8">←→</Text>
+                  <Text color="#64748B"> 快捷 · </Text>
                   <Text color="#94A3B8">↑↓</Text>
                   <Text color="#64748B"> 历史 · </Text>
-                  <Text color="#94A3B8">help</Text>
-                  <Text color="#64748B"> 帮助 · </Text>
-                  <Text color="#94A3B8">tasks</Text>
-                  <Text color="#64748B"> 任务 · </Text>
-                  <Text color="#94A3B8">exit</Text>
+                  <Text color="#94A3B8">Tab</Text>
+                  <Text color="#64748B"> 补全 · </Text>
+                  <Text color="#94A3B8">Esc×2</Text>
                   <Text color="#64748B"> 退出</Text>
                 </>
               )}
@@ -890,6 +1037,18 @@ function WorkbenchApp({
 }
 
 export async function runInkWorkbench(registry: Registry, session: Session): Promise<number> {
+  // Gently widen narrow macOS Terminal.app windows on launch (opt-out via DEVKIT_NO_RESIZE=1)
+  if (
+    process.platform === "darwin" &&
+    process.stdout.isTTY &&
+    !process.env.CI &&
+    process.env.DEVKIT_NO_RESIZE !== "1" &&
+    (process.stdout.columns ?? 80) < 100
+  ) {
+    const targetCols = Math.max(100, Number(process.env.DEVKIT_COLS) || 112);
+    const rows = Math.max(24, process.stdout.rows || 32);
+    process.stdout.write(`\x1b[8;${rows};${targetCols}t`);
+  }
   let dbPath = expandUser("~/.local/share/devkit/devkit.db");
   let data: Record<string, unknown>;
   try {

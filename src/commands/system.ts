@@ -1,11 +1,11 @@
 import { readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Registry } from "../cli/registry.ts";
-import { type CommandSpec, flag, modeOptions, str } from "../cli/spec.ts";
+import { append, type CommandSpec, flag, modeOptions, str } from "../cli/spec.ts";
 import { expandUser } from "../core/config.ts";
 import { openRawReadonly } from "../core/db.ts";
 import type { Args } from "../core/policy.ts";
-import { writeReport } from "../core/report.ts";
+import { primaryReportFile, resolveReportFormats, writeReport } from "../core/report.ts";
 import { type Result, result } from "../core/result.ts";
 import { which } from "../core/runner.ts";
 import type { Check } from "../core/status.ts";
@@ -21,12 +21,16 @@ export function present(args: Args, rows: Check[], doctor = false): Result {
       : rows.some((c) => c.status === "WARN")
         ? 1
         : 0;
-  const path = args.report
-    ? writeReport(rows, expandUser(args.outputDir), { module: args.command })
+  const formats = resolveReportFormats({
+    report: Boolean(args.report),
+    reportFormats: args.reportFormats,
+  });
+  const path = formats.length
+    ? writeReport(rows, expandUser(args.outputDir), { module: args.command, formats })
     : null;
   const display = () => {
     const text = showChecks(rows, args.plain);
-    return path ? `${text}\n${join(path, "index.html")}` : text;
+    return path ? `${text}\n  📄 ${primaryReportFile(path, formats)}` : text;
   };
   return result(
     {
@@ -129,7 +133,14 @@ export function registerSystem(reg: Registry, modules: () => string[]): void {
   add({
     path: ["doctor"],
     summary: "轻量只读环境探测",
-    options: [...modeOptions(), flag(["--report"], "report"), str(["--output-dir"], "outputDir")],
+    options: [
+      ...modeOptions(),
+      flag(["--report"], "report", "输出全部报告（MD/HTML/CSV）"),
+      append(["--report-format"], "reportFormats", "按需输出报告格式：md · html · csv（可重复）", {
+        choices: ["md", "html", "csv"],
+      }),
+      str(["--output-dir"], "outputDir"),
+    ],
     handler: diagnose,
   });
   add({

@@ -9,6 +9,7 @@ import { expandUser } from "../core/config.ts";
 import { Database } from "../core/db.ts";
 import { openCommand } from "../core/platform.ts";
 import type { Args } from "../core/policy.ts";
+import { resolveReportFormats } from "../core/report.ts";
 import { type Result, result, UsageError } from "../core/result.ts";
 import { run as runCommand } from "../core/runner.ts";
 import { runAudit, scanOptions } from "../modules/skills/audit.ts";
@@ -102,6 +103,12 @@ async function scanSkills(args: Args, ctx: { signal: AbortSignal; progress: (t: 
     full: args.full,
     busy_timeout_ms: args.busyTimeoutMs,
     output_dir: args.outputDir,
+    report_formats: resolveReportFormats({
+      report: Boolean(args.report),
+      reportFormats: args.reportFormats,
+      explicitOutput: Boolean(args.explicitOutput),
+      open: Boolean(args.open),
+    }),
     db_path: args.noDb ? null : args.dbPath,
     extra: [...(args.extra ?? [])],
     jobs: args.jobs,
@@ -317,6 +324,10 @@ export function registerSkills(reg: Registry): void {
       flag(["--refresh"], "refresh", "忽略已有缓存并重扫"),
       flag(["--no-db"], "noDb", "不使用 SQLite（无缓存/复核）"),
       db(),
+      flag(["--report"], "report", "输出全部报告（MD/HTML/CSV）"),
+      append(["--report-format"], "reportFormats", "按需输出报告格式：md · html · csv（可重复）", {
+        choices: ["md", "html", "csv"],
+      }),
       str(["--output-dir"], "outputDir"),
       append(["--extra"], "extra", "额外 Skill 根目录", { default: [] }),
       int(["--limit"], "limit", "仅扫描前 N 个内容唯一项", positive),

@@ -13,14 +13,18 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expandUser } from "../../core/config.ts";
 import { type Database, openDatabase } from "../../core/db.ts";
+import { ALL_REPORT_FORMATS, type ReportFormat } from "../../core/report.ts";
 import { isoUtc, stampLocal } from "../../core/time.ts";
 import {
   CacheKeyInputs,
@@ -53,6 +57,8 @@ export type ProgressFn = (event: string, data: Record<string, unknown>) => void;
 
 export interface ScanOptions {
   output_dir: string;
+  /** Report formats to emit (`[]` skips writing report files to disk). */
+  report_formats?: readonly ReportFormat[];
   db_path: string | null;
   cache_evidence_dir: string;
   extra: string[];
@@ -511,13 +517,56 @@ async function execute(
   db: Database | null,
   extras: RunAuditExtras,
 ): Promise<AuditRun> {
-  const progress = extras.progress ?? null;
   const runFn: RunFn = extras.runFn ?? runProcess;
   const adapters = extras.adapters ?? null;
   const signal = extras.signal;
   const started = utcnow();
   const id = runId();
-  const runDir = createRunDir(options.output_dir);
+  const formats = options.report_formats ?? ALL_REPORT_FORMATS;
+  const emitReports = formats.length > 0;
+  const scratchDir = emitReports ? null : mkdtempSync(join(tmpdir(), "devkit-scan-"));
+  const runDir = emitReports ? createRunDir(options.output_dir) : (scratchDir as string);
+  if (scratchDir) {
+    mkdirSync(join(scratchDir, "artifacts", "raw"), { recursive: true });
+    mkdirSync(join(scratchDir, "artifacts", "meta"), { recursive: true });
+  }
+  try {
+    return await executeAuditBody(options, db, extras, {
+      runFn,
+      adapters,
+      signal,
+      started,
+      id,
+      formats,
+      emitReports,
+      runDir,
+    });
+  } finally {
+    if (scratchDir) {
+      try {
+        rmSync(scratchDir, { recursive: true, force: true });
+      } catch {}
+    }
+  }
+}
+
+async function executeAuditBody(
+  options: ScanOptions,
+  db: Database | null,
+  extras: RunAuditExtras,
+  ctx: {
+    runFn: RunFn;
+    adapters: Record<string, EngineAdapterLike> | null;
+    signal: AbortSignal | undefined;
+    started: string;
+    id: string;
+    formats: readonly ReportFormat[];
+    emitReports: boolean;
+    runDir: string;
+  },
+): Promise<AuditRun> {
+  const { runFn, adapters, signal, started, id, formats, emitReports, runDir } = ctx;
+  const progress = extras.progress ?? null;
   const cache =
     options.no_cache || db === null
       ? new NullCache()
@@ -536,7 +585,10 @@ async function execute(
   }
 
   const roots = options.roots?.length ? options.roots : loadRoots({ extra: options.extra });
-  let [assets, coverage] = discoverAssets(roots, { full: options.full, excludePaths: [runDir] });
+  let [assets, coverage] = discoverAssets(roots, {
+    full: options.full,
+    excludePaths: [runDir],
+  });
   if (options.limit !== null && options.limit !== undefined) {
     assets = assets.slice(0, Math.max(0, Math.trunc(Number(options.limit))));
   }
@@ -621,7 +673,7 @@ async function execute(
         devkit_version: DEVKIT_VERSION,
       },
     });
-    writeReports(run, runDir);
+    if (emitReports) writeReports(run, runDir, formats);
     if (db !== null) {
       recordRunEnd(
         db,
@@ -896,7 +948,7 @@ async function execute(
       devkit_version: DEVKIT_VERSION,
     },
   });
-  writeReports(run, runDir);
+  if (emitReports) writeReports(run, runDir, formats);
   if (db !== null) {
     const status = interrupted ? "interrupted" : run.exitCode === 3 ? "incomplete" : "ok";
     recordRunEnd(

@@ -235,7 +235,12 @@ export function workbenchSuggestions(
     flat.push([`${prefixChar}${nav}`, desc]);
   }
   flat.push([`${prefixChar}tasks`, "查看/取消后台运行中的任务"]);
-  flat.push([`${prefixChar}open`, "用系统默认应用打开最新报告（open [html|md|csv|dir|路径]）"]);
+  flat.push([
+    `${prefixChar}open`,
+    "用系统默认应用打开最新或指定编号报告（open [编号|html|md|csv|dir]）",
+  ]);
+  flat.push([`${prefixChar}cd`, "切换工作目录（报告默认保存到新目录）"]);
+  flat.push([`${prefixChar}pwd`, "显示当前工作目录"]);
 
   const canonical = (cmd: string) => (cmd.startsWith("/") ? cmd : `/${cmd}`);
   const scoreOf = (cmd: string) => usageScores?.get(canonical(cmd)) ?? 0;

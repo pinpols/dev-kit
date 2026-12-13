@@ -95,7 +95,11 @@ src/main.ts
   - `2`：参数、配置或授权错误（抛出 `UsageError`）；
   - `3`：审计不完整、外部工具执行失败或 `ERROR`；
   - `130`：用户中断（`SIGINT`）。
-- **安全与敏感信息**：错误消息、日志、报告均不得输出凭据、令牌或完整环境变量；HTML 必须转义不可信文本，CSV 必须防公式注入。
+- **安全与敏感信息**：
+  - 外部子进程经 `src/core/runner.ts` 默认调用 `src/core/env.ts`（`sanitizeEnv`）剥离敏感凭据变量及 `LD_PRELOAD` / `DYLD_INSERT_LIBRARIES` / `NODE_OPTIONS` / `BUN_OPTIONS` 注入变量；
+  - 文本日志与报错需脱敏时统一走 `src/core/redact.ts`（`redactSecrets`），动态正则必须先过 `isSafeRegex` 防 ReDoS；
+  - 文件系统报错统一走 `src/core/fs-errors.ts`（`formatFsError`）；HTML 必须转义不可信文本，CSV 必须防公式注入；
+  - 优雅退出清理统一向 `src/core/cleanup.ts`（`registerCleanup`）注册，Bun 超时信号使用 `src/core/abort.ts`（`timer.unref()`）。
 
 ---
 

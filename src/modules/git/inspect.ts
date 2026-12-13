@@ -1,6 +1,7 @@
 /** Local metadata only. Never fetch, run git status filters, or print remotes. */
 import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
+import { listBranches, listWorktrees } from "../../adapters/git.ts";
 import { expandUser } from "../../core/config.ts";
 import type { Args } from "../../core/policy.ts";
 import { run } from "../../core/runner.ts";
@@ -66,4 +67,67 @@ export async function repository(args: Args): Promise<Check[]> {
       detail: `local=${branches} ahead=${ahead} behind=${behind} missing=${unknown} (local refs only)`,
     },
   ];
+}
+
+/** 列出本地仓库全部 worktree 归属、分支及锁定/可清理异常（只读不改仓库）。 */
+export async function worktrees(args: Args): Promise<Check[]> {
+  const root = expandUser(args.root);
+  const items = await listWorktrees(root);
+  if (items === null) {
+    return [{ name: "git", status: "ERROR", detail: "无法读取本地 Git 仓库" }];
+  }
+  if (items.length === 0) {
+    return [{ name: "worktrees", status: "SKIP", detail: "未发现 worktree" }];
+  }
+  return items.map((wt) => {
+    const label = wt.isMain ? `${basename(wt.path)} (main)` : basename(wt.path);
+    const ref = wt.bare
+      ? "bare"
+      : wt.detached
+        ? `detached@${wt.head.slice(0, 7)}`
+        : (wt.branch ?? "?");
+    const flags: string[] = [];
+    if (wt.locked) flags.push(wt.lockReason ? `locked:${wt.lockReason}` : "locked");
+    if (wt.prunable) flags.push(wt.pruneReason ? `prunable:${wt.pruneReason}` : "prunable");
+    const status = wt.prunable || wt.locked || wt.detached ? "WARN" : "OK";
+    const hint = wt.prunable
+      ? "目标目录已缺失，确认后可运行 git worktree prune 清理失效元数据"
+      : wt.detached
+        ? "处于游离 HEAD，建议确认是否需要切回分支或清理临时 worktree"
+        : undefined;
+    const detail = `${ref} · ${wt.path}${flags.length ? ` [${flags.join(", ")}]` : ""}`;
+    return hint ? { name: label, status, detail, hint } : { name: label, status, detail };
+  });
+}
+
+/** 列出本地分支与本地上游引用差异（不 fetch，不访问远端）。 */
+export async function branches(args: Args): Promise<Check[]> {
+  const root = expandUser(args.root);
+  const items = await listBranches(root);
+  if (items === null) {
+    return [{ name: "git", status: "ERROR", detail: "无法读取本地 Git 仓库" }];
+  }
+  if (items.length === 0) {
+    return [{ name: "branches", status: "SKIP", detail: "尚无本地分支" }];
+  }
+  return items.map((br) => {
+    const prefix = br.current ? "* " : "";
+    const parts: string[] = [];
+    if (br.upstream) parts.push(`→ ${br.upstream}`);
+    else parts.push("无上游引用");
+    if (br.ahead > 0) parts.push(`ahead ${br.ahead}`);
+    if (br.behind > 0) parts.push(`behind ${br.behind}`);
+    if (br.gone) parts.push("upstream gone");
+
+    const warn = br.gone || br.ahead > 0 || br.behind > 0 || !br.upstream;
+    const hint = br.gone
+      ? "远端跟踪分支已删除，确认合并后可手动清理本地分支"
+      : br.ahead > 0
+        ? "存在未推送的本地提交"
+        : undefined;
+    const detail = `${prefix}${parts.join(" · ")}`;
+    return hint
+      ? { name: br.name, status: warn ? "WARN" : "OK", detail, hint }
+      : { name: br.name, status: warn ? "WARN" : "OK", detail };
+  });
 }

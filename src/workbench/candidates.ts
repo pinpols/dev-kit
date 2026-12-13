@@ -207,43 +207,55 @@ export function workbenchSuggestions(
     return [pLen, ordered];
   }
 
-  // Built-in `cat` subcommand & hat picker completion (`cat ` / `cat hat `)
-  if (tokens[0] === "cat" && (tokens.length > 1 || trailingSpace)) {
-    // Once a complete `cat <style>` or `cat hat <hat>` is followed by a space, close dropdown.
+  // Hidden Easter-egg `cat` / `pet` pickers: never pollute `/` or partial prefixes
+  // like `c`, `ca`, `p`, `pe`; only appear once the user explicitly types `cat` or `pet`.
+  if (tokens[0]?.toLowerCase() === "cat") {
+    const pfx = hasSlash ? "/" : "";
+    const replaceAll = [...trimmed].length;
     if (
-      (tokens.length >= 2 && tokens[1] !== "hat" && trailingSpace) ||
-      (tokens.length >= 3 && tokens[1] === "hat" && trailingSpace)
+      (tokens.length >= 2 && tokens[1]!.toLowerCase() !== "hat" && trailingSpace) ||
+      (tokens.length >= 3 && tokens[1]!.toLowerCase() === "hat" && trailingSpace)
     ) {
       return [0, new Map()];
     }
-    const subChoices: Array<[string, string]> =
-      tokens[1] === "hat" && (tokens.length > 2 || trailingSpace)
-        ? [
-            ["crown", "小皇冠 \\^^^/"],
-            ["tophat", "小礼帽 [___]"],
-            ["halo", "天使光环 (   )"],
-            ["wizard", "巫师帽 /^\\"],
-            ["beanie", "毛线帽 (___)"],
-            ["propeller", "竹蜻蜓 -+-"],
-            ["none", "摘掉帽子"],
-            ["random", "随机抽取帽子"],
-          ]
-        : [
-            ["chibi", 'Q版收爪 (")_(")~'],
-            ["drape", "垂肩坐姿 / u   u \\~"],
-            ["sit", "完整坐姿（4 行含躯干与翘尾）"],
-            ["classic", "经典圆团 ( u   u )~"],
-            ["random", "随机抽取皮肤与帽子"],
-            ["hat", "切换头顶小帽子"],
-            ["status", "查看当前小猫配置"],
-            ["on", "显示小猫"],
-            ["off", "隐藏小猫"],
-          ];
-    const part = trailingSpace ? "" : lastToken.toLowerCase();
-    const filtered = subChoices.filter(
-      ([k, d]) => !part || k.startsWith(part) || d.toLowerCase().includes(part),
+    if (tokens[1]?.toLowerCase() === "hat") {
+      const hatChoices: Array<[string, string]> = [
+        [`${pfx}cat hat crown`, "小皇冠 \\^^^/"],
+        [`${pfx}cat hat tophat`, "小礼帽 [___]"],
+        [`${pfx}cat hat halo`, "天使光环 (   )"],
+        [`${pfx}cat hat wizard`, "巫师帽 /^\\"],
+        [`${pfx}cat hat beanie`, "毛线帽 (___)"],
+        [`${pfx}cat hat propeller`, "竹蜻蜓 -+-"],
+        [`${pfx}cat hat none`, "摘掉帽子"],
+        [`${pfx}cat hat random`, "随机抽取帽子"],
+      ];
+      const part = tokens.length >= 3 && !trailingSpace ? lastToken.toLowerCase() : "";
+      const filtered = hatChoices.filter(
+        ([k, d]) =>
+          !part || k.endsWith(part) || k.split(" ")[2]!.startsWith(part) || d.includes(part),
+      );
+      return [replaceAll, new Map(filtered)];
+    }
+    const skinChoices: Array<[string, string]> = [
+      [`${pfx}cat chibi`, 'Q版收爪 (")_(")~'],
+      [`${pfx}cat drape`, "垂肩坐姿 / u   u \\~"],
+      [`${pfx}cat sit`, "完整坐姿（4 行含躯干与翘尾）"],
+      [`${pfx}cat classic`, "经典圆团 ( u   u )~"],
+      [`${pfx}cat hat`, "切换头顶小帽子（crown / halo / wizard ...）"],
+      [`${pfx}cat random`, "随机抽取皮肤与帽子"],
+      [`${pfx}cat status`, "查看当前小猫配置"],
+      [`${pfx}cat on`, "显示小猫"],
+      [`${pfx}cat off`, "隐藏小猫"],
+    ];
+    const part = tokens.length >= 2 && !trailingSpace ? lastToken.toLowerCase() : "";
+    const filtered = skinChoices.filter(
+      ([k, d]) => !part || k.split(" ")[1]!.startsWith(part) || d.toLowerCase().includes(part),
     );
-    return [[...part].length, new Map(filtered)];
+    return [replaceAll, new Map(filtered)];
+  }
+  if (tokens[0]?.toLowerCase() === "pet" && tokens.length === 1 && !trailingSpace) {
+    const pfx = hasSlash ? "/" : "";
+    return [[...trimmed].length, new Map([[`${pfx}pet`, "摸摸小猫（5 帧飘心彩蛋）"]])];
   }
 
   // Complete leaf command followed by space -> close dropdown so user can press Enter directly!
@@ -280,15 +292,6 @@ export function workbenchSuggestions(
   ]);
   flat.push([`${prefixChar}cd`, "切换工作目录（报告默认保存到新目录）"]);
   flat.push([`${prefixChar}pwd`, "显示当前工作目录"]);
-  flat.push([
-    `${prefixChar}cat`,
-    "切换小猫皮肤（chibi / drape / sit / classic / random / hat / on / off）",
-  ]);
-  flat.push([
-    `${prefixChar}cat hat`,
-    "切换小猫帽子（crown / tophat / halo / wizard / beanie / propeller / none）",
-  ]);
-  flat.push([`${prefixChar}pet`, "摸摸小猫（触发 5 帧飘心彩蛋）"]);
 
   const canonical = (cmd: string) => (cmd.startsWith("/") ? cmd : `/${cmd}`);
   const scoreOf = (cmd: string) => usageScores?.get(canonical(cmd)) ?? 0;

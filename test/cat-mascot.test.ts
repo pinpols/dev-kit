@@ -113,34 +113,40 @@ test("style/hat parsers, cyclers and narrow-terminal compact face work for all m
   }
 });
 
-test("workbenchSuggestions surfaces cat, pet, skins and hats and closes once complete", () => {
+test("cat and pet stay hidden from general palette and open interactive pickers only when typed", () => {
   const reg = buildRegistry();
-  const [, rootCat] = workbenchSuggestions(reg, [], "ca");
-  expect([...rootCat.keys()]).toContain("cat");
-  expect([...rootCat.keys()]).toContain("cat hat");
+  // Hidden from `/` and partial prefixes like `c`, `ca`, `p`
+  const [, slashAll] = workbenchSuggestions(reg, [], "/");
+  expect([...slashAll.keys()]).not.toContain("/cat");
+  expect([...slashAll.keys()]).not.toContain("/pet");
 
-  const [, cnSearch] = workbenchSuggestions(reg, [], "猫");
-  expect([...cnSearch.keys()]).toContain("cat");
-  expect([...cnSearch.keys()]).toContain("pet");
+  const [, partialCa] = workbenchSuggestions(reg, [], "ca");
+  expect([...partialCa.keys()]).not.toContain("cat");
 
-  const [, skins] = workbenchSuggestions(reg, [], "cat ");
+  // Typing `cat` immediately opens the full skin/action picker for ↑/↓ live preview
+  const [, skins] = workbenchSuggestions(reg, [], "cat");
   expect([...skins.keys()]).toEqual([
-    "chibi",
-    "drape",
-    "sit",
-    "classic",
-    "random",
-    "hat",
-    "status",
-    "on",
-    "off",
+    "cat chibi",
+    "cat drape",
+    "cat sit",
+    "cat classic",
+    "cat hat",
+    "cat random",
+    "cat status",
+    "cat on",
+    "cat off",
   ]);
   const [, closedSkin] = workbenchSuggestions(reg, [], "cat sit ");
   expect(closedSkin.size).toBe(0);
 
-  const [, hats] = workbenchSuggestions(reg, [], "cat hat ");
-  expect([...hats.keys()]).toContain("crown");
-  expect([...hats.keys()]).toContain("wizard");
+  // Typing `cat hat` opens the hat picker
+  const [, hats] = workbenchSuggestions(reg, [], "cat hat");
+  expect([...hats.keys()]).toContain("cat hat crown");
+  expect([...hats.keys()]).toContain("cat hat wizard");
   const [, closedHat] = workbenchSuggestions(reg, [], "cat hat crown ");
   expect(closedHat.size).toBe(0);
+
+  // Typing `pet` reveals the hidden pet easter egg
+  const [, petOnly] = workbenchSuggestions(reg, [], "pet");
+  expect([...petOnly.keys()]).toEqual(["pet"]);
 });

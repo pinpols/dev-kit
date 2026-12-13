@@ -739,6 +739,22 @@ function WorkbenchApp({
               }
             } catch {}
           }
+          // Live hidden `cat` / `cat hat` picker:
+          // - Bare `cat` + Enter (without navigating) cycles to next skin
+          // - Navigated or `cat <...>` + Enter confirms the highlighted skin/hat in one step
+          //   (picking `cat hat` drills smoothly into the hat list)
+          if (head.toLowerCase() === "cat") {
+            const pickedKey = items[selected]?.[0];
+            if (pickedKey && (navigated || body.includes(" ") || buf.endsWith(" "))) {
+              const cleanPicked = pickedKey.startsWith("/") ? pickedKey.slice(1) : pickedKey;
+              if (cleanPicked === "cat hat") {
+                applyCandidate(selected);
+                return;
+              }
+              void submitCommand(cleanPicked);
+              return;
+            }
+          }
           // W1.6: if user navigated or hasn't finished typing an exact command,
           // Enter accepts the highlighted candidate into the buffer without executing.
           if (navigated || !isExact) {
@@ -878,6 +894,22 @@ function WorkbenchApp({
   const belowCount = Math.max(0, items.length - (windowStart + visibleItems.length));
   const spin = SPINNER[tick % SPINNER.length]!;
 
+  const trimmedHead = buf.slice(0, cursor).trimStart();
+  const bodyHead = trimmedHead.startsWith("/") ? trimmedHead.slice(1) : trimmedHead;
+  const isCatHatPicker = visibleItems.length > 0 && /^cat\s+hat(?:\s|$)/i.test(bodyHead);
+  const isCatSkinPicker =
+    visibleItems.length > 0 && !isCatHatPicker && /^cat(?:\s|$)/i.test(bodyHead);
+  const isCatPicker = isCatSkinPicker || isCatHatPicker;
+  const highlightedCatKey = isCatPicker ? items[selected]?.[0] : undefined;
+  const highlightedCatParts = highlightedCatKey
+    ? (highlightedCatKey.startsWith("/") ? highlightedCatKey.slice(1) : highlightedCatKey).split(
+        /\s+/,
+      )
+    : [];
+  const displayCatStyle =
+    (isCatSkinPicker ? parseCatStyle(highlightedCatParts[1]) : null) ?? catStyle;
+  const displayCatHat = (isCatHatPicker ? parseCatHat(highlightedCatParts[2]) : null) ?? catHat;
+
   const isSleeping =
     runningTasks.length === 0 &&
     buf.length === 0 &&
@@ -886,13 +918,16 @@ function WorkbenchApp({
   const catMood: CatMood =
     runningTasks.length > 0
       ? "working"
-      : (moodOverride ?? (buf.length > 0 ? "typing" : isSleeping ? "resting" : "idle"));
+      : isCatPicker
+        ? "idle"
+        : (moodOverride ?? (buf.length > 0 ? "typing" : isSleeping ? "resting" : "idle"));
   const petFrame =
     petStartTick !== null && tick - petStartTick >= 0 && tick - petStartTick < 5
       ? tick - petStartTick
       : undefined;
   const catBoxW = CAT_STAGE_WIDTH + 2;
-  const showCat = mascotEnabled && cols >= 78 && visibleItems.length === 0;
+  const showCat =
+    (mascotEnabled || isCatPicker) && cols >= 78 && (visibleItems.length === 0 || isCatPicker);
   const showMiniCat = mascotEnabled && cols < 78 && visibleItems.length === 0;
   const mainWidth = showCat ? cols - catBoxW : cols;
 
@@ -1107,7 +1142,13 @@ function WorkbenchApp({
       </Box>
       {showCat && (
         <Box width={catBoxW} justifyContent="flex-end" paddingRight={1}>
-          <CatMascot mood={catMood} tick={tick} style={catStyle} hat={catHat} petFrame={petFrame} />
+          <CatMascot
+            mood={catMood}
+            tick={tick}
+            style={displayCatStyle}
+            hat={displayCatHat}
+            petFrame={petFrame}
+          />
         </Box>
       )}
     </Box>

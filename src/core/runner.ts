@@ -4,6 +4,7 @@
  */
 import { createCombinedAbortSignal } from "./abort.ts";
 import { TailByteBuffer } from "./buffer.ts";
+import { sanitizeEnv } from "./env.ts";
 
 export interface RunOptions {
   timeoutMs?: number;
@@ -11,6 +12,8 @@ export interface RunOptions {
   /** Per-stream cap in bytes; excess is dropped and `truncated` is set. */
   maxOutput?: number;
   env?: Record<string, string>;
+  /** Extra env var names allowed through default secret sanitization. */
+  allowEnv?: readonly string[];
   cwd?: string;
   stdin?: string;
 }
@@ -59,11 +62,12 @@ async function drainTail(stream: ReadableStream<Uint8Array>, cap: number) {
 export async function run(argv: string[], options: RunOptions = {}): Promise<RunResult> {
   const cap = options.maxOutput ?? 16 * 1024 * 1024;
   let proc: ReturnType<typeof Bun.spawn>;
+  const cleanEnv = sanitizeEnv(options.env ?? process.env, { allow: options.allowEnv });
   try {
     proc = Bun.spawn(argv, {
       detached: true,
       cwd: options.cwd,
-      env: options.env,
+      env: cleanEnv,
       stdin: options.stdin === undefined ? "ignore" : new TextEncoder().encode(options.stdin),
       stdout: "pipe",
       stderr: "pipe",

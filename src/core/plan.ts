@@ -32,8 +32,19 @@ export interface BackupMoveResult {
   rolledBack: boolean;
 }
 
+/** Deterministic key-sorted JSON serialization (Gemini CLI stable-stringify pattern). */
+export function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((v) => stableStringify(v)).join(",")}]`;
+  const keys = Object.keys(value as Record<string, unknown>).sort();
+  const pairs = keys
+    .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
+    .map((k) => `${JSON.stringify(k)}:${stableStringify((value as Record<string, unknown>)[k])}`);
+  return `{${pairs.join(",")}}`;
+}
+
 function canonicalBody<TItem>(plan: Omit<PlanEnvelope<TItem>, "checksum">): string {
-  return JSON.stringify(plan);
+  return stableStringify(plan);
 }
 
 export function createPlanEnvelope<TItem>(input: {

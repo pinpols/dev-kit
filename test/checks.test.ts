@@ -151,7 +151,7 @@ test("modules lists the full business module surface", async () => {
       "java: doctor/jar-check",
       "mac: doctor",
       "network: proxy",
-      "git: status",
+      "git: status/worktrees/branches",
       "security: permissions",
       "agent: list/duplicates",
       "package: list/duplicates",

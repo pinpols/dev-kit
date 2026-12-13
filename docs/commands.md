@@ -64,7 +64,7 @@ TypeScript + Bun 正式版当前提供 `node:readline` 基础工作台，`DEVKIT
 | 模块 | 可用操作 | 边界 |
 |---|---|---|
 | agent、package | `list`、`duplicates` | 仅检查预设命令的 PATH 目标，按设备和 inode 去重。shim 单列，来源为路径线索 |
-| git | `status [--root DIR]` | 统计 worktree、分支与本地上游引用差异，不 fetch，不检查工作区文件修改 |
+| git | `status`、`worktrees`、`branches`（均支持 `--root DIR`） | 统计 worktree 归属/失效状态与本地分支上游引用差异，不 fetch，不修改仓库 |
 | security | `permissions` | 只查 DevKit 配置、数据、缓存目录权限，不读取凭据文件 |
 | java | `doctor`、`jar-check FILE` | 工具路径、JAR 目录中的类和清单，不运行 Java 或解压 |
 | mac | `doctor` | 系统类型、架构和 HOME 所在磁盘余量 |

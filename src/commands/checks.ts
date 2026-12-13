@@ -5,7 +5,11 @@ import type { Args } from "../core/policy.ts";
 import type { Check } from "../core/status.ts";
 import { inspectAgents } from "../modules/agent/inspect.ts";
 import { verify } from "../modules/backup/inspect.ts";
-import { repository } from "../modules/git/inspect.ts";
+import {
+  branches as gitBranches,
+  worktrees as gitWorktrees,
+  repository,
+} from "../modules/git/inspect.ts";
 import { jar, javaTools } from "../modules/java/inspect.ts";
 import { machineInfo } from "../modules/mac/inspect.ts";
 import { proxy } from "../modules/network/inspect.ts";
@@ -51,7 +55,11 @@ const CHECKS: Record<string, [string, Record<string, Op>]> = {
   ],
   git: [
     "本地仓库",
-    { status: { fn: repository, doc: "统计工作树和本地分支相对本地上游引用的差异，不访问远端" } },
+    {
+      status: { fn: repository, doc: "统计工作树和本地分支相对本地上游引用的差异，不访问远端" },
+      worktrees: { fn: gitWorktrees, doc: "列出全部 Git worktree 归属、分支与失效/锁定状态" },
+      branches: { fn: gitBranches, doc: "列出本地分支相对本地上游的领先/落后与失效上游" },
+    },
   ],
   security: [
     "DevKit 权限",

@@ -1057,3 +1057,22 @@ T0 的六项探针（任何一项失败即为方案风险）：
 - **T1–T6 完成并切流**：TypeScript + Bun 正式实现通过全量单测、边界测试、黄金契约回放及双平台 CI 矩阵，单文件编译部署至 `~/.local/bin/devctl`，并打里程碑标签 `ts-v2.0-cutover`。
 - **Python 备份与清理**：经用户确认，Python V1.4 已打包备份至本地 `~/Downloads/devkit-python-backup-20261213.tar.gz` 并保留于 `legacy-py` 分支与 `py-v1.4-final` 标签；`main` 分支已彻底移除 Python 代码、依赖文件与 CI Python 任务，SQL 迁移文件独立位于 `src/migrations/`，静态扫描夹具与黄金语料位于 `test/fixtures/`。
 - **首个新增业务能力（`skills unify`）**：补齐原 `skillsctl check/apply`（`skills-unify.sh`）为 TS 原生命令 `devctl skills unify check/apply`；本机旧 `~/bin/` 脚本与 `~/.zshrc` 中的 `$HOME/bin` 已本地备份后清理，实现 `devctl` 统一入口部署。
+
+### 17.14 三家标杆 12 项核心工程优化落地清单（2026-12-13）
+
+按固定提交核对 Claude Code（`pinpols/claude-code-source-code@3da94d5`）、Gemini CLI（`google-gemini/gemini-cli@1ae374f`）与 OpenCode（`anomalyco/opencode@e63e5a4`），在不引入重型框架的前提下，已落地全部 12 项高 ROI 工程与体验能力：
+
+| # | 来源与参考文件 | DevKit 落地点 | 解决的问题 |
+|---|---|---|---|
+| 1 | Claude Code `cleanupRegistry.ts` | `src/core/cleanup.ts`、`src/core/db.ts`、`src/core/lock.ts`、`src/main.ts` | 优雅退出统一释放锁/清理资源，SQLite 写关闭自动 `PRAGMA wal_checkpoint(TRUNCATE)` |
+| 2 | Claude Code `hyperlink.ts` | `src/ui/theme.ts`（`fileLink`）、`src/core/result.ts`、`src/ui/skills-terminal.ts` | 扫描报告路径输出 OSC 8 可点击 `file://` 链接（`Cmd+点击` 直开，保留 `open` 命令） |
+| 3 | Claude Code `combinedAbortSignal.ts` | `src/core/abort.ts`、`src/core/runner.ts` | 使用 `setTimeout` + `clearTimeout` + `timer.unref()` 规避 Bun `AbortSignal.timeout()` 延迟回收内存 |
+| 4 | Claude Code `CircularBuffer.ts` | `src/core/buffer.ts`、`src/core/runner.ts` | `stderr` 超限采用保尾环形缓冲 `TailByteBuffer`，保留末尾真实报错堆栈 |
+| 5 | Claude Code `doctorDiagnostic.ts` | `src/core/status.ts`、`src/ui/console.ts`、`src/commands/system.ts` | `Check.hint` 为 `WARN`/`ERROR` 附带非破坏性修复建议（`--json` 契约不变） |
+| 6 | Gemini CLI `environmentSanitization.ts` | `src/core/env.ts`、`src/core/runner.ts` | 启动外部子进程前自动剥离 `*_KEY`/`*_SECRET`/`*_TOKEN`/`*_PASSWORD` 等敏感环境变量 |
+| 7 | OpenCode `env-secret.ts` | `src/core/env.ts`、`src/core/runner.ts` | 拦截 `LD_PRELOAD`/`DYLD_INSERT_LIBRARIES`/`NODE_OPTIONS`/`BUN_OPTIONS`/`IFS` 注入变量 |
+| 8 | Gemini CLI `fsErrorMessages.ts` | `src/core/fs-errors.ts` | 统一映射 POSIX `EACCES`/`ENOENT`/`ENOSPC`/`EBUSY` 等为可操作中文错误提示 |
+| 9 | Gemini CLI `stable-stringify.ts` | `src/core/plan.ts`（`stableStringify`） | 递归键排序确定性序列化，杜绝字段顺序差异导致计划校验和失效 |
+| 10 | Gemini CLI `safe-regex.ts` + OpenCode `redact.ts` | `src/core/redact.ts` | 通用凭据/令牌/URL 密码/PEM 脱敏与防 ReDoS 病态正则校验 |
+| 11 | OpenCode `file-retention.ts` | `src/core/fs.ts`（`findExpiredFiles`） | 默认只读的按 `mtime` + TTL 过期文件扫描原语，供后续清理预演复用 |
+| 12 | OpenCode `worktree.ts` + `git.ts` | `src/adapters/git.ts`、`src/modules/git/inspect.ts`、`src/commands/checks.ts` | 只读离线 Git worktree（失效/锁定/游离 HEAD）与本地分支上下游检查（`devctl git worktrees` / `branches`） |

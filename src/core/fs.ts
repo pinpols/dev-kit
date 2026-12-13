@@ -12,6 +12,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -117,4 +118,53 @@ export function atomicWriteFile(
     } catch {}
     throw exc;
   }
+}
+
+export interface ExpiredFile {
+  path: string;
+  sizeBytes: number;
+  mtimeMs: number;
+}
+
+/**
+ * Read-only scan for regular files older than `ttlMs` (OpenCode `file-retention.ts`
+ * pattern). Never follows symlinks and never deletes files — callers must plan
+ * and obtain explicit authorization before any removal.
+ */
+export function findExpiredFiles(
+  rootDir: string,
+  ttlMs: number,
+  opts: { now?: number; recursive?: boolean } = {},
+): { files: ExpiredFile[]; totalBytes: number } {
+  const files: ExpiredFile[] = [];
+  let totalBytes = 0;
+  if (!isDir(rootDir) || isSymlink(rootDir)) return { files, totalBytes };
+  const cutoff = (opts.now ?? Date.now()) - ttlMs;
+
+  const visit = (dir: string) => {
+    let entries: string[];
+    try {
+      entries = readdirSync(dir).sort();
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      const full = join(dir, name);
+      let st: ReturnType<typeof lstatSync>;
+      try {
+        st = lstatSync(full);
+      } catch {
+        continue;
+      }
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) {
+        if (opts.recursive) visit(full);
+      } else if (st.isFile() && st.mtimeMs < cutoff) {
+        files.push({ path: full, sizeBytes: st.size, mtimeMs: st.mtimeMs });
+        totalBytes += st.size;
+      }
+    }
+  };
+  visit(rootDir);
+  return { files, totalBytes };
 }

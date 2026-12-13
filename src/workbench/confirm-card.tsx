@@ -1,5 +1,5 @@
 /**
- * Claude-Code-style inline Ink authorization card for mutating (`requiresYes`) commands.
+ * Inline Ink authorization card for mutating (`requiresYes`) commands.
  *
  * Strictly presentation-only: renders risk tier, targets, backup, rollback, and
  * an isolated zero-history `yes` input buffer. Default-cancel semantics and

@@ -165,10 +165,10 @@ function priorityRank(cmd: string): number {
 }
 
 /**
- * Flattened leaf-command suggestions for the interactive workbench palette
- * (Claude-Code style): lets users pick `/skills unify check` or `/git status`
- * in ONE step by typing `/unify`, `/scan`, `/git`, etc., then seamlessly
- * falls back to option/enum completion once a leaf command is complete.
+ * Flattened leaf-command suggestions for the interactive workbench palette:
+ * lets users pick `/skills unify check` or `/git status` in ONE step by typing
+ * `/unify`, `/scan`, `/git`, etc., then seamlessly falls back to option/enum
+ * completion once a leaf command is complete.
  */
 export function workbenchSuggestions(
   registry: Registry,
@@ -307,7 +307,7 @@ export function workbenchSuggestions(
     return [replaceLen, new Map(flat)];
   }
 
-  // Rank (aligned with Claude Code commandSuggestions.ts):
+  // Match ranking:
   //   0) command prefix match
   //   1) command segment/token match (e.g. `unify` -> `skills unify check`)
   //   2) fuzzy subsequence match (e.g. `skls` -> `skills ...`)

@@ -2,9 +2,8 @@
  * Reusable terminal layout primitives: adaptive tables, stage pipelines, and trees.
  *
  * Pure string renderers (zero stdout/stderr I/O, zero third-party deps).
- * Follows Claude Code's `MarkdownTable.tsx` principle: keep a 4-column safety
- * margin and automatically degrade wide horizontal layouts to crisp vertical
- * layouts on narrow terminals so output never wraps into broken frames.
+ * Keeps a 4-column safety margin and automatically degrades wide horizontal
+ * layouts to crisp vertical layouts on narrow terminals so output never wraps.
  */
 import { divider, fitVisible, padVisible, palette, termWidth, visibleWidth } from "./theme.ts";
 
@@ -89,7 +88,7 @@ export function renderTable(
     return out.join("\n");
   }
 
-  // Narrow fallback: vertical key-value cards (Claude Code MarkdownTable pattern)
+  // Narrow fallback: vertical key-value cards
   const keyW = Math.min(14, Math.max(4, ...headers.map((h) => visibleWidth(h))));
   const valW = Math.max(12, avail - keyW - 3);
   const cards: string[] = [];

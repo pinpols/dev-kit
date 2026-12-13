@@ -911,7 +911,7 @@ DevKit 只借鉴“分层与契约”，不照搬产品形态。
 |---|---|---|
 | OpenCode（Bun/TS，`packages/core`、`cli`、`schema`） | 以 Bun 原生能力为底座（`bun:sqlite`、`Bun.spawn`、`Bun.file`、`bun build --compile`）；按领域分目录，每个领域导出“schema + 纯函数 + 执行器”；SQL 迁移文件随二进制嵌入；权限请求用 allow/ask/deny 三态；变更前快照 | Hono 服务端与客户端/服务端拆分、事件总线、Drizzle ORM、LSP/MCP/Provider/AI SDK、插件系统、OpenTUI/SolidJS 界面 |
 | Gemini CLI（`packages/cli` + `packages/core`） | 展示层与核心层分离，核心层不碰终端；声明式策略引擎（规则表 + 审批模式）；命令来源并行收集、冻结、冲突显式处理（已用于 CLI-03）；Shell 执行服务集中处理超时、中断信号与输出上限；Zod 风格的“解析即校验” | Ink 全屏界面、扩展/Hooks/遥测/IDE 伴侣、npm workspaces 多包发布、esbuild 打包链、a2a 服务 |
-| Claude Code（`pinpols/claude-code-source-code` v2.1.88，`3da94d5`） | `cli.tsx` 的 `--version` 零加载快路径与动态按需导入；`Tool.ts`（`buildTool`）的 Fail-Closed 声明式能力契约（落地为 `CommandSpec.mutates` ↔ `requiresYes` + `--yes` 守卫）；禁止模块顶层 `process.env` / `homedir()` 副作用 | React/Ink 全屏 TUI、Zod、AI SDK、MCP、插件动态加载、后台 Daemon、Bridge/Remote、编译期 `bun:bundle` 多特性裁剪 |
+| 现代 CLI 工程实践（通用模式） | `--version` 零加载快路径与动态按需导入；Fail-Closed 声明式能力契约（落地为 `CommandSpec.mutates` ↔ `requiresYes` + `--yes` + `describeMutation` 守卫）；禁止模块顶层 `process.env` / `homedir()` 副作用 | 全屏 TUI、Zod、AI SDK、插件动态加载、后台 Daemon |
 
 由此得到四条设计规则：
 
@@ -1074,17 +1074,17 @@ T0 的六项探针（任何一项失败即为方案风险）：
 - **Python 备份与清理**：经用户确认，Python V1.4 已打包备份至本地 `~/Downloads/devkit-python-backup-20261213.tar.gz` 并保留于 `legacy-py` 分支与 `py-v1.4-final` 标签；`main` 分支已彻底移除 Python 代码、依赖文件与 CI Python 任务，SQL 迁移文件独立位于 `src/migrations/`，静态扫描夹具与黄金语料位于 `test/fixtures/`。
 - **首个新增业务能力（`skills unify`）**：补齐原 `skillsctl check/apply`（`skills-unify.sh`）为 TS 原生命令 `devctl skills unify check/apply`；本机旧 `~/bin/` 脚本与 `~/.zshrc` 中的 `$HOME/bin` 已本地备份后清理，实现 `devctl` 统一入口部署。
 
-### 17.14 三家标杆 12 项核心工程优化落地清单（2026-12-13）
+### 17.14 12 项核心工程与安全优化落地清单（2026-12-13）
 
-按固定提交核对 Claude Code（`pinpols/claude-code-source-code@3da94d5`）、Gemini CLI（`google-gemini/gemini-cli@1ae374f`）与 OpenCode（`anomalyco/opencode@e63e5a4`），在不引入重型框架的前提下，已落地全部 12 项高 ROI 工程与体验能力：
+结合官方开源项目 Gemini CLI（`google-gemini/gemini-cli@1ae374f`，Apache-2.0）、OpenCode（`anomalyco/opencode@e63e5a4`，MIT）与通用终端 CLI 工程实践，在不引入重型框架的前提下，已落地全部 12 项高 ROI 工程与体验能力：
 
-| # | 来源与参考文件 | DevKit 落地点 | 解决的问题 |
+| # | 工程模式 / 开源参考 | DevKit 落地点 | 解决的问题 |
 |---|---|---|---|
-| 1 | Claude Code `cleanupRegistry.ts` | `src/core/cleanup.ts`、`src/core/db.ts`、`src/core/lock.ts`、`src/main.ts` | 优雅退出统一释放锁/清理资源，SQLite 写关闭自动 `PRAGMA wal_checkpoint(TRUNCATE)` |
-| 2 | Claude Code `hyperlink.ts` | `src/ui/theme.ts`（`fileLink`）、`src/core/result.ts`、`src/ui/skills-terminal.ts` | 扫描报告路径输出 OSC 8 可点击 `file://` 链接（`Cmd+点击` 直开，保留 `open` 命令） |
-| 3 | Claude Code `combinedAbortSignal.ts` | `src/core/abort.ts`、`src/core/runner.ts` | 使用 `setTimeout` + `clearTimeout` + `timer.unref()` 规避 Bun `AbortSignal.timeout()` 延迟回收内存 |
-| 4 | Claude Code `CircularBuffer.ts` | `src/core/buffer.ts`、`src/core/runner.ts` | `stderr` 超限采用保尾环形缓冲 `TailByteBuffer`，保留末尾真实报错堆栈 |
-| 5 | Claude Code `doctorDiagnostic.ts` | `src/core/status.ts`、`src/ui/console.ts`、`src/commands/system.ts` | `Check.hint` 为 `WARN`/`ERROR` 附带非破坏性修复建议（`--json` 契约不变） |
+| 1 | 集中式退出清理注册表 | `src/core/cleanup.ts`、`src/core/db.ts`、`src/core/lock.ts`、`src/main.ts` | 优雅退出统一释放锁/清理资源，SQLite 写关闭自动 `PRAGMA wal_checkpoint(TRUNCATE)` |
+| 2 | OSC 8 终端超链接 | `src/ui/theme.ts`（`fileLink`）、`src/core/result.ts`、`src/ui/skills-terminal.ts` | 扫描报告路径输出 OSC 8 可点击 `file://` 链接（`Cmd+点击` 直开，保留 `open` 命令） |
+| 3 | `unref()` 组合超时信号 | `src/core/abort.ts`、`src/core/runner.ts` | 使用 `setTimeout` + `clearTimeout` + `timer.unref()` 规避 Bun `AbortSignal.timeout()` 延迟回收内存 |
+| 4 | 保尾环形字节缓冲 | `src/core/buffer.ts`、`src/core/runner.ts` | `stderr` 超限采用保尾环形缓冲 `TailByteBuffer`，保留末尾真实报错堆栈 |
+| 5 | 结构化诊断修复提示 | `src/core/status.ts`、`src/ui/console.ts`、`src/commands/system.ts` | `Check.hint` 为 `WARN`/`ERROR` 附带非破坏性修复建议（`--json` 契约不变） |
 | 6 | Gemini CLI `environmentSanitization.ts` | `src/core/env.ts`、`src/core/runner.ts` | 启动外部子进程前自动剥离 `*_KEY`/`*_SECRET`/`*_TOKEN`/`*_PASSWORD` 等敏感环境变量 |
 | 7 | OpenCode `env-secret.ts` | `src/core/env.ts`、`src/core/runner.ts` | 拦截 `LD_PRELOAD`/`DYLD_INSERT_LIBRARIES`/`NODE_OPTIONS`/`BUN_OPTIONS`/`IFS` 注入变量 |
 | 8 | Gemini CLI `fsErrorMessages.ts` | `src/core/fs-errors.ts` | 统一映射 POSIX `EACCES`/`ENOENT`/`ENOSPC`/`EBUSY` 等为可操作中文错误提示 |

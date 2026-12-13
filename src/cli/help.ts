@@ -1,3 +1,5 @@
+import { padVisible, palette } from "../ui/theme.ts";
+import { VERSION } from "../version.ts";
 import type { Node } from "./registry.ts";
 import type { OptionSpec } from "./spec.ts";
 
@@ -25,16 +27,30 @@ export function usage(node: Node): string {
 }
 
 export function helpText(node: Node): string {
-  const lines = [usage(node), ""];
-  if (node.summary) lines.push(node.summary, "");
+  const p = palette();
+  const lines: string[] = [];
+
+  if (node.path.length === 0 && p.color) {
+    lines.push(`${p.brand("DevKit")} ${p.dim(`v${VERSION}`)}  ${p.dim("·")}  ${node.summary}`, "");
+    lines.push(`${p.dim(usage(node))}`, "");
+  } else {
+    lines.push(p.dim(usage(node)), "");
+    if (node.summary) lines.push(p.bold(node.summary), "");
+  }
+
   if (node.children.size) {
-    lines.push("commands:");
+    lines.push(p.dim("commands:"));
     for (const [name, child] of node.children) {
-      const badge = child.spec?.mutates ? " [需 --yes]" : "";
-      lines.push(`  ${name.padEnd(12)} ${child.summary}${badge}`);
+      const badge = child.spec?.mutates ? ` ${p.warn("[需 --yes]")}` : "";
+      lines.push(`  ${p.accent(padVisible(name, 12))} ${child.summary}${badge}`);
     }
     if (node.path.length === 0) {
-      lines.push("", "options:", "  -h, --help    显示帮助信息", "  --version     显示版本号");
+      lines.push(
+        "",
+        p.dim("options:"),
+        `  ${p.accent(padVisible("-h, --help", 14))} 显示帮助信息`,
+        `  ${p.accent(padVisible("--version", 14))} 显示版本号`,
+      );
     }
   } else {
     const visible = (node.spec?.options ?? []).filter((o) => !o.hidden);
@@ -43,12 +59,16 @@ export function helpText(node: Node): string {
       ...visible.map((o): [string, string] => [flagText(o), o.help ?? ""]),
     ];
     const width = Math.min(34, Math.max(14, ...rows.map(([k]) => k.length)) + 2);
-    lines.push("options:");
+    lines.push(p.dim("options:"));
     for (const [label, desc] of rows) {
-      lines.push(desc ? `  ${label.padEnd(width)} ${desc}` : `  ${label}`);
+      lines.push(desc ? `  ${p.accent(padVisible(label, width))} ${desc}` : `  ${p.accent(label)}`);
     }
-    for (const p of node.spec?.positionals ?? []) {
-      lines.push(p.help ? `  ${p.dest.padEnd(width)} ${p.help}` : `  ${p.dest}`);
+    for (const pos of node.spec?.positionals ?? []) {
+      lines.push(
+        pos.help
+          ? `  ${p.accent(padVisible(pos.dest, width))} ${pos.help}`
+          : `  ${p.accent(pos.dest)}`,
+      );
     }
   }
   return lines.join("\n");

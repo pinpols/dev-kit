@@ -9,10 +9,9 @@ import { Database as BunDatabase } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import m001 from "../devkit/migrations/001_initial.sql" with { type: "text" };
-import m002 from "../devkit/migrations/002_security_audit.sql" with { type: "text" };
+import m001 from "../migrations/001_initial.sql" with { type: "text" };
+import m002 from "../migrations/002_security_audit.sql" with { type: "text" };
 
-// Until T6 the SQL files live with the Python package; see design §17.3.
 export const MIGRATIONS: readonly string[] = [m001, m002];
 
 export class DatabaseError extends Error {}

@@ -56,7 +56,7 @@
 
 ## TypeScript + Bun 迁移（T3–T6）
 
-2026-12-13 · macOS arm64 · Bun 1.4.5（`~/.local/bin/bun`）· 基线 `py-v1.4-final`（`0cc6afb`）。以下只记录本机已实测路径；Python 仍是正式入口，本机 `~/.local/bin/devctl` 尚未切换。
+2026-12-13 · macOS arm64 · Bun 1.4.5（`~/.local/bin/bun`）· 基线 `py-v1.4-final`（`0cc6afb`）。以下记录 T3–T6 验证结果；本机入口切换与 `legacy-py/` 归档见文末小节。
 
 ### 门禁与测试
 
@@ -118,6 +118,14 @@ CI（[ci.yml](../.github/workflows/ci.yml)）保留 Python 矩阵（ubuntu/macos
 | PATH | `~/.local/bin` 位于 PATH 首位；`which -a devctl` 仅解析到该项目入口 |
 | 冒烟 | `devctl --version` = `0.1.0`；`devctl modules` 列出 11 个模块；`doctor --json` 9 项检查；临时 HOME 内 `skills scan --inventory-only` 退出 0 并生成报告 |
 | 旧入口 | `~/bin/skillsctl` 未修改，SHA-256 仍为 `69c249380fb17d63abb4b05f9b2538b60b4210ce288707cf75c7e40d0e28ca65` |
-| Python 归档 | 未执行；`src/devkit` 与 `tests` 原位保留，`py-v1.4-final` 可回滚 |
+| Python 归档 | 已执行（经用户确认）：`src/devkit`、`tests` 归档至 `legacy-py/`，`src/migrations/` 独立承载 SQL 迁移文件并与 `legacy-py/src/devkit/migrations/` 校验 SHA-256 一致；未删除任何 Python 文件，`py-v1.4-final` 与 `legacy-py/` 均可回滚 |
+
+### T6 收尾与归档复验（2026-12-13，经用户确认）
+
+- 归档与迁移：`git mv src/devkit legacy-py/src/devkit`、`git mv tests legacy-py/tests`，复制 `001_initial.sql`、`002_security_audit.sql` 至 `src/migrations/`，`src/core/db.ts` 改为引用 `src/migrations/`；同步更新 `pyproject.toml`、`.github/workflows/ci.yml`、跨语言测试路径及 `AGENTS.md` / `README.md` / `docs/commands.md` / `docs/porting-notes.md`。
+- TS 门禁：`bun install --frozen-lockfile`、`bun run typecheck`、`bun run lint`（71 文件 0 错误）、`bun test`（179 通过 / 0 失败，含跨语言报告与 DB 互操作及双份迁移 SHA-256 校验）、`GOLDEN_ALL=1 bun test test/golden.test.ts`（通过）。
+- Python 归档门禁：`uv sync --locked`、`uv run --no-sync ruff check legacy-py/src legacy-py/tests`（通过）、`uv run --no-sync pytest -q`（110 通过、9 跳过增强工作台，含 `test_corpus_is_current`）、`uv build --wheel`（通过）。
+- 编译与本机入口：`scripts/install.sh --build` 产物哈希与切换前一致（`08e75963aa5eae2882add1e9eb7ab244317ceca4ff64bd94e1f86a265555463c`），`devctl --version`、`devctl modules`、`devctl doctor --json` 通过，`~/bin/skillsctl` 哈希未变。
+- 里程碑标签：`ts-v2.0-cutover`（与 `py-v1.4-final` 对应）。
 
 回滚：`scripts/uninstall.sh --restore` 恢复备份入口；需要回到 Python 时 `git checkout py-v1.4-final` 后按旧流程安装。卸载只删除 manifest 中哈希一致的文件，不触碰 `~/bin/skillsctl`、Skills 或用户数据。

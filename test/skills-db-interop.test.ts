@@ -48,7 +48,7 @@ const PRELUDE = `
 import sys, json, hashlib
 from pathlib import Path
 from types import SimpleNamespace
-sys.path.insert(0, "tests")
+sys.path.insert(0, "legacy-py/tests")
 from devkit.core.db import Database
 from devkit.modules.skills import cache as C, isolation as I, review as R
 from devkit.modules.skills.audit import _record_findings

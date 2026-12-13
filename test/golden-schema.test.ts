@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import corpus from "../tests/golden/corpus/corpus.json";
+import corpus from "../legacy-py/tests/golden/corpus/corpus.json";
 
 test("skills scan creates the same schema as Python", async () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "devkit-schema-")));
@@ -65,17 +65,19 @@ test("skills scan creates the same schema as Python", async () => {
 });
 
 test("embedded migrations match the corpus checksums", () => {
-  const dir = join(import.meta.dir, "../src/devkit/migrations");
-  const actual = Object.fromEntries(
-    readdirSync(dir)
-      .filter((n) => n.endsWith(".sql"))
-      .sort()
-      .map((n) => [
-        n,
-        createHash("sha256")
-          .update(readFileSync(join(dir, n)))
-          .digest("hex"),
-      ]),
-  );
-  expect(actual).toEqual(corpus.migration_sha256);
+  for (const rel of ["../src/migrations", "../legacy-py/src/devkit/migrations"]) {
+    const dir = join(import.meta.dir, rel);
+    const actual = Object.fromEntries(
+      readdirSync(dir)
+        .filter((n) => n.endsWith(".sql"))
+        .sort()
+        .map((n) => [
+          n,
+          createHash("sha256")
+            .update(readFileSync(join(dir, n)))
+            .digest("hex"),
+        ]),
+    );
+    expect(actual, rel).toEqual(corpus.migration_sha256);
+  }
 });

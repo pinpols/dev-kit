@@ -121,44 +121,48 @@ export function palette(plain = false): Palette {
 }
 
 /**
- * Guaranteed 1-cell geometric icons with semantic color tones (zero emoji
- * width drift across macOS Terminal.app, iTerm2, Ghostty, Warp, VS Code).
+ * Optically uniform 1-cell geometric markers (all from U+25A0–U+25CF) colored
+ * by semantic category so every row aligns identically across all fonts:
+ *   ● emerald  — core audit / git / verify
+ *   ◆ sky/cyan — read-only diagnostics / system
+ *   ■ indigo   — storage / database / backup
+ *   ▲ amber    — security / mutating actions
  */
 export const COMMAND_ICONS_META: Readonly<
   Record<string, [string, "ok" | "info" | "warn" | "brand" | "brandEnd" | "accent"]>
 > = {
-  doctor: ["✦", "ok"],
-  status: ["◉", "info"],
-  storage: ["▣", "brandEnd"],
-  modules: ["❖", "brand"],
-  skills: ["◆", "ok"],
-  backup: ["◈", "info"],
-  postgres: ["⬡", "brandEnd"],
-  project: ["◫", "accent"],
-  java: ["◈", "warn"],
-  mac: ["⌘", "brand"],
-  network: ["◎", "info"],
-  git: ["⎇", "ok"],
-  security: ["⚿", "warn"],
-  agent: ["✦", "brandEnd"],
-  package: ["▣", "accent"],
-  scan: ["◎", "info"],
-  unify: ["⇄", "ok"],
-  review: ["✎", "accent"],
+  doctor: ["●", "ok"],
+  status: ["◆", "info"],
+  storage: ["■", "brandEnd"],
+  modules: ["◆", "brand"],
+  skills: ["●", "ok"],
+  backup: ["■", "brandEnd"],
+  postgres: ["■", "brandEnd"],
+  project: ["◆", "accent"],
+  java: ["◆", "info"],
+  mac: ["◆", "brand"],
+  network: ["◆", "info"],
+  git: ["●", "ok"],
+  security: ["▲", "warn"],
+  agent: ["◆", "accent"],
+  package: ["◆", "accent"],
+  scan: ["●", "ok"],
+  unify: ["●", "ok"],
+  review: ["◆", "accent"],
   isolate: ["▲", "warn"],
-  reports: ["▤", "brand"],
-  check: ["◎", "info"],
-  apply: ["⚡", "warn"],
-  restore: ["↺", "warn"],
-  list: ["≡", "accent"],
-  plan: ["◫", "info"],
-  prune: ["✕", "warn"],
-  set: ["✎", "accent"],
-  verify: ["✓", "ok"],
-  duplicates: ["⧉", "warn"],
-  permissions: ["⚿", "warn"],
-  proxy: ["◎", "info"],
-  "jar-check": ["◈", "warn"],
+  reports: ["◆", "brand"],
+  check: ["◆", "info"],
+  apply: ["▲", "warn"],
+  restore: ["▲", "warn"],
+  list: ["◆", "accent"],
+  plan: ["◆", "info"],
+  prune: ["▲", "warn"],
+  set: ["◆", "accent"],
+  verify: ["●", "ok"],
+  duplicates: ["◆", "warn"],
+  permissions: ["▲", "warn"],
+  proxy: ["◆", "info"],
+  "jar-check": ["◆", "info"],
 };
 
 export function commandIcon(name: string, color: boolean): string {

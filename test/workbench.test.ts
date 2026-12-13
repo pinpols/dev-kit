@@ -439,12 +439,8 @@ describe("pseudo-terminal", () => {
     await p.waitFor("/skills", m);
     expect(p.output.slice(m)).not.toContain("[退出码");
 
-    // Enter enters skills module
-    m = p.mark;
-    await p.type("\r");
-    await p.waitFor("skills", m);
-
-    await p.type("/exit\r");
+    // Clear line with Ctrl-U and exit cleanly
+    await p.type("\x15/exit\r");
     expect(await p.exit()).toBe(0);
   });
 });

@@ -136,3 +136,94 @@ export function suggestions(
   }
   return [empty ? 0 : [...prefix].length, matches];
 }
+
+/**
+ * Flattened leaf-command suggestions for the interactive workbench palette
+ * (Claude-Code style): lets users pick `/skills unify check` or `/git status`
+ * in ONE step by typing `/unify`, `/scan`, `/git`, etc., then seamlessly
+ * falls back to option/enum completion once a leaf command is complete.
+ */
+export function workbenchSuggestions(
+  registry: Registry,
+  module: string[],
+  rawLine: string,
+): [number, Map<string, string>] {
+  const trimmed = rawLine.trimStart();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("/ ")) return [0, new Map()];
+
+  // If the user is typing options (`--...`) or already entered a complete leaf
+  // command followed by a space, delegate to exact option/enum completion.
+  const body = trimmed.slice(1);
+  if (body.includes(" -") || body.startsWith("-")) {
+    return suggestions(registry, module, rawLine);
+  }
+  const tokens = body.trim().length ? body.trim().split(/\s+/) : [];
+  if (tokens.length > 0 && /\s$/.test(trimmed)) {
+    const exact = registry.find([...module, ...tokens]);
+    if (exact?.spec) return suggestions(registry, module, rawLine);
+  }
+
+  // Collect all flat leaf commands under the current scope (`module` or root).
+  const startNode = module.length ? registry.find(module) : registry.root;
+  if (!startNode) return [0, new Map()];
+
+  const flat: Array<[string, string]> = [];
+  const collect = (node: Node, prefixParts: string[]) => {
+    if (node.spec) {
+      const cmd = `/${prefixParts.join(" ")}`;
+      const badge = node.spec.mutates ? " [需 --yes]" : "";
+      flat.push([cmd, `${node.spec.summary}${badge}`]);
+      return;
+    }
+    for (const [name, child] of node.children) {
+      collect(child, [...prefixParts, name]);
+    }
+  };
+  collect(startNode, []);
+  for (const [nav, desc] of Object.entries(NAV_HELP)) {
+    flat.push([`/${nav}`, desc]);
+  }
+
+  const query = trimmed.toLowerCase();
+  const replaceLen = [...trimmed].length;
+  if (query === "/") {
+    return [replaceLen, new Map(flat)];
+  }
+
+  // Rank (aligned with Claude Code commandSuggestions.ts):
+  //   0) command prefix match
+  //   1) command segment/token match (e.g. `/unify` -> `/skills unify check`)
+  //   2) fuzzy subsequence match (e.g. `/skls` -> `/skills ...`)
+  //   3) description match (e.g. `/整理` -> `/skills unify check`, `/快照` -> `/storage backup`)
+  const qNoSlash = query.slice(1);
+  const qTokens = qNoSlash.split(/\s+/).filter(Boolean);
+  const scored: Array<{ rank: number; entry: [string, string] }> = [];
+  for (const entry of flat) {
+    const hay = entry[0].toLowerCase();
+    const hayNoSlash = hay.slice(1);
+    const desc = entry[1].toLowerCase();
+    if (hay.startsWith(query)) {
+      scored.push({ rank: 0, entry });
+    } else if (qTokens.every((t) => hayNoSlash.includes(t))) {
+      scored.push({ rank: 1, entry });
+    } else {
+      let qi = 0;
+      const needle = qNoSlash.replace(/\s+/g, "");
+      let fuzzy = false;
+      for (const ch of hayNoSlash) {
+        if (ch === needle[qi]) qi++;
+        if (qi === needle.length) {
+          fuzzy = true;
+          break;
+        }
+      }
+      if (fuzzy) {
+        scored.push({ rank: 2, entry });
+      } else if (qTokens.every((t) => desc.includes(t))) {
+        scored.push({ rank: 3, entry });
+      }
+    }
+  }
+  scored.sort((a, b) => a.rank - b.rank);
+  return [replaceLen, new Map(scored.map((s) => s.entry))];
+}

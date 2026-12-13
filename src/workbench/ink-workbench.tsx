@@ -17,7 +17,7 @@ import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
 import { describe, latest } from "../core/summary.ts";
 import { VERSION } from "../version.ts";
-import { suggestions } from "./candidates.ts";
+import { workbenchSuggestions } from "./candidates.ts";
 import type { Session } from "./session.ts";
 
 const PAGE_SIZE = 8;
@@ -78,7 +78,7 @@ function WorkbenchApp({
     }
     // Compute suggestions based on text up to cursor so mid-line edits work cleanly.
     const head = buf.slice(0, cursor);
-    const [pLen, map] = suggestions(registry, modulePath, head);
+    const [pLen, map] = workbenchSuggestions(registry, modulePath, head);
     return { prefixLen: pLen, items: [...map.entries()] };
   }, [registry, modulePath, buf, cursor, dismissed]);
 

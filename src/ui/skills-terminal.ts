@@ -153,6 +153,22 @@ export function showSummary(
   out.push(`  ${p.bold(head[0] as string)}`);
   if (head[1]) out.push(`  ${p.dim(head[1])}`);
   if (!run.inventory_only) {
+    const steps: PipelineStep[] = [
+      { label: "盘点", status: "ok", detail: `${run.skills.length}` },
+      {
+        label: "缓存",
+        status: run.cache_enabled ? "ok" : "skip",
+        detail: run.cache_enabled ? `命中 ${run.cache_hits}` : "关闭",
+      },
+      {
+        label: "双引擎",
+        status:
+          run.failedCount > 0 ? "error" : run.completeCount < run.skills.length ? "warn" : "ok",
+        detail: `${run.completeCount}/${run.skills.length}`,
+      },
+      { label: "报告", status: run.report_path ? "ok" : "skip" },
+    ];
+    out.push(renderPipeline(steps, { width: cols, indent: 2 }));
     out.push(`  ${riskLine}`);
     out.push(`  ${healthLine}`);
     out.push(

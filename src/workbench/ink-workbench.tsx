@@ -12,29 +12,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
 import { describe, latest } from "../core/summary.ts";
-import { COMMAND_ICONS_META } from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
 import { suggestions } from "./candidates.ts";
 import type { Session } from "./session.ts";
 
 const MAX_ITEMS = 8;
-
-const TONE_HEX: Record<string, string> = {
-  ok: "#34D399",
-  info: "#38BDF8",
-  warn: "#FBBF24",
-  brand: "#38BDF8",
-  brandEnd: "#818CF8",
-  accent: "#22D3EE",
-};
-
-function CommandGlyph({ name }: { name: string }) {
-  const clean = name.replace(/^\//, "");
-  const def = COMMAND_ICONS_META[clean];
-  if (!def) return <Text color="#64748B">· </Text>;
-  const [glyph, tone] = def;
-  return <Text color={TONE_HEX[tone] ?? "#38BDF8"}>{glyph} </Text>;
-}
 
 function WorkbenchApp({ registry, session }: { registry: Registry; session: Session }) {
   const { exit, suspendTerminal } = useApp();
@@ -358,7 +340,6 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
               <Box key={name} width="100%" backgroundColor={isSel ? "#1E293B" : undefined}>
                 <Text wrap="truncate-end">
                   <Text color={isSel ? "#38BDF8" : "#64748B"}>{isSel ? "❯ " : "  "}</Text>
-                  <CommandGlyph name={name} />
                   <Text color={isSel ? "#F8FAFC" : "#38BDF8"} bold={isSel}>
                     {paddedName}
                   </Text>

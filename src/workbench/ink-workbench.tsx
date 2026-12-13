@@ -18,6 +18,7 @@ import { parse } from "../cli/parse.ts";
 import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
 import { describe, latest } from "../core/summary.ts";
+import { loadUsageScores, recordCommandUsage } from "../core/usage.ts";
 import { VERSION } from "../version.ts";
 import { workbenchSuggestions } from "./candidates.ts";
 import type { Session } from "./session.ts";
@@ -55,11 +56,15 @@ function WorkbenchApp({
   session,
   initialStatus,
   cwd,
+  dbPath,
+  initialUsage,
 }: {
   registry: Registry;
   session: Session;
   initialStatus: string;
   cwd: string;
+  dbPath: string;
+  initialUsage: Map<string, number>;
 }) {
   const { exit, suspendTerminal } = useApp();
   const { write: writeScrollback } = useStdout();
@@ -69,6 +74,7 @@ function WorkbenchApp({
   const cols = Math.max(40, (columns || 80) - 2);
 
   const taskManagerRef = useRef<TaskManager>(new TaskManager());
+  const [usageScores, setUsageScores] = useState<Map<string, number>>(() => new Map(initialUsage));
   const [modulePath, setModulePath] = useState<string[]>([...session.module]);
   const [buf, setBuf] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -126,9 +132,9 @@ function WorkbenchApp({
       return { prefixLen: 0, items: [] as Array<[string, string]> };
     }
     const head = buf.slice(0, cursor);
-    const [pLen, map] = workbenchSuggestions(registry, modulePath, head);
+    const [pLen, map] = workbenchSuggestions(registry, modulePath, head, usageScores);
     return { prefixLen: pLen, items: [...map.entries()] };
-  }, [registry, modulePath, buf, cursor, dismissed]);
+  }, [registry, modulePath, buf, cursor, dismissed, usageScores]);
 
   useEffect(() => {
     if (items.length === 0) {
@@ -322,9 +328,13 @@ function WorkbenchApp({
 
     const argv = [...session.module, ...words];
     let isMutating = false;
+    let normalizedCmdId: string | null = null;
     try {
       const parsed = parse(registry, argv);
-      if (parsed.kind === "args" && parsed.spec.requiresYes) isMutating = true;
+      if (parsed.kind === "args") {
+        normalizedCmdId = `/${parsed.spec.path.join(" ")}`;
+        if (parsed.spec.requiresYes) isMutating = true;
+      }
     } catch {
       writeScrollback(
         `\x1b[38;2;251;113;133m✖ 无效命令或参数:\x1b[0m ${trimmed} \x1b[38;2;148;163;184m（输入 / 查看可用命令）\x1b[0m\n\n`,
@@ -397,6 +407,14 @@ function WorkbenchApp({
       const res = await executeCaptured(registry, argv, { signal, progress });
       if (res.code === 0 && words.length === 1 && REMEMBERED.has(argv[0]!)) {
         remember(`/${words[0]}`);
+      }
+      if (normalizedCmdId && (res.code === 0 || res.code === 1)) {
+        recordCommandUsage(dbPath, normalizedCmdId);
+        setUsageScores((prev) => {
+          const next = new Map(prev);
+          next.set(normalizedCmdId, (next.get(normalizedCmdId) ?? 0) + 1);
+          return next;
+        });
       }
       return { code: res.code, stdout: res.stdout, stderr: res.stderr };
     });
@@ -679,17 +697,27 @@ function WorkbenchApp({
 }
 
 export async function runInkWorkbench(registry: Registry, session: Session): Promise<number> {
+  let dbPath = expandUser("~/.local/share/devkit/devkit.db");
   let data: Record<string, unknown>;
   try {
-    data = latest(expandUser(loadConfig().storage!.db_path));
+    dbPath = expandUser(loadConfig().storage!.db_path);
+    data = latest(dbPath);
   } catch {
     data = { state: "unavailable" };
   }
+  const initialUsage = loadUsageScores(dbPath);
   const statusText = describe(data);
   const cwd = process.cwd();
   printWelcomeHeader(statusText, cwd);
   const instance = render(
-    <WorkbenchApp registry={registry} session={session} initialStatus={statusText} cwd={cwd} />,
+    <WorkbenchApp
+      registry={registry}
+      session={session}
+      initialStatus={statusText}
+      cwd={cwd}
+      dbPath={dbPath}
+      initialUsage={initialUsage}
+    />,
     { exitOnCtrlC: false, interactive: true, maxFps: 15 },
   );
   await instance.waitUntilExit();

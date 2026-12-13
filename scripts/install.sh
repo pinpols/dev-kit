@@ -34,7 +34,7 @@ done
 want="$(tr -d '[:space:]' < .bun-version)"
 have="$(bun --version 2>/dev/null || true)"
 if [ "$have" != "$want" ]; then
-  echo "需要 Bun $want（当前: ${have:-未安装}），请按设计 §17.12 校验后安装。" >&2
+  echo "需要 Bun ${want}（当前: ${have:-未安装}），请按设计 §17.12 校验后安装。" >&2
   exit 1
 fi
 
@@ -60,7 +60,7 @@ if [ -e "$target" ] && [ "$owned" -eq 0 ]; then
   backup="$target.bak.$(date +%Y%m%d-%H%M%S)"
   if [ "$force" -eq 0 ]; then
     echo "检测到同名命令 $target 并非本项目安装，未覆盖。" >&2
-    echo "确认可替换后重试并加 --force；届时旧文件备份到 $backup。" >&2
+    echo "确认可替换后重试并加 --force；届时旧文件备份到 ${backup}。" >&2
     exit 3
   fi
   cp -p "$target" "$backup"
@@ -77,4 +77,4 @@ cp "$binary" "$target"
 chmod 0755 "$target"
 printf '%s  %s\n' "$new_sha" "$target" > "$manifest"
 echo "已安装 $target ($new_sha)"
-echo "PATH 需包含 $prefix；卸载运行 scripts/uninstall.sh --prefix '$prefix'。"
+echo "PATH 需包含 ${prefix}；卸载运行 scripts/uninstall.sh --prefix '${prefix}'。"

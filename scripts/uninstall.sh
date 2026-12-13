@@ -50,7 +50,7 @@ if [ -f "$manifest" ]; then
   done < "$manifest"
   if [ "$dry" -eq 0 ]; then rm -f "$manifest"; fi
 else
-  echo "未找到 $manifest，跳过删除。" >&2
+  echo "未找到 ${manifest}，跳过删除。" >&2
 fi
 
 if [ "$restore" -eq 1 ]; then

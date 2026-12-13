@@ -26,8 +26,8 @@ export function failure(code: number, message: string): Result {
 }
 
 /**
- * Strip unsafe control characters while preserving `\n`, `\t`, and valid CSI
- * SGR color sequences (`\x1b[...m`) emitted by DevKit's own `ui/` layer.
+ * Strip unsafe control characters while preserving `\n`, `\t`, valid CSI SGR
+ * color sequences (`\x1b[...m`), and OSC 8 hyperlinks (`\x1b]8;;...\x07`).
  */
 export function printable(text: string): string {
   let out = "";
@@ -38,6 +38,14 @@ export function printable(text: string): string {
       if (j < text.length && text[j] === "m") {
         out += text.slice(i, j + 1);
         i = j + 1;
+        continue;
+      }
+    }
+    if (text.charCodeAt(i) === 0x1b && text.startsWith("]8;;", i + 1)) {
+      const end = text.indexOf("\x07", i + 5);
+      if (end > i) {
+        out += text.slice(i, end + 1);
+        i = end + 1;
         continue;
       }
     }

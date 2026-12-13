@@ -13,7 +13,15 @@ import {
   type SkillAudit,
 } from "../modules/skills/models.ts";
 import { type PipelineStep, renderPipeline } from "./layout.ts";
-import { divider, fitVisible, padVisible, palette, termWidth, tildePath } from "./theme.ts";
+import {
+  divider,
+  fileLink,
+  fitVisible,
+  padVisible,
+  palette,
+  termWidth,
+  tildePath,
+} from "./theme.ts";
 
 const REVIEW_LABEL: Readonly<Record<string, string>> = {
   UNREVIEWED: "未复核",
@@ -243,8 +251,9 @@ export function showSummary(
     }
   }
   if (run.report_path) {
+    const linked = fileLink(run.report_path, tildePath(run.report_path));
     out.push(
-      `  📄 ${p.accent(tildePath(run.report_path))}  ${p.dim("(输入")} ${p.accent("open")} ${p.dim("打开)")}`,
+      `  📄 ${p.accent(linked)}  ${p.dim("(Cmd+点击 或输入")} ${p.accent("open")} ${p.dim("打开)")}`,
     );
     if (run.skills.length > maxRows) {
       out.push(p.muted(`  其余 ${run.skills.length - maxRows} 个 Skill 见报告`));

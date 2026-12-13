@@ -6,6 +6,7 @@
  * `TERM=dumb`, or non-TTY pipes. Zero third-party dependencies.
  */
 import { homedir } from "node:os";
+import { pathToFileURL } from "node:url";
 
 export function shouldUseColor(plain = false): boolean {
   if (plain) return false;
@@ -64,6 +65,41 @@ export function fitVisible(text: string, maxWidth: number): string {
   return padVisible(`${out}…`, maxWidth);
 }
 
+/**
+ * Detect whether the current terminal supports OSC 8 clickable hyperlinks
+ * (borrowed from Claude Code's `src/utils/hyperlink.ts` @ 3da94d5).
+ */
+export function supportsHyperlinks(plain = false): boolean {
+  if (!shouldUseColor(plain)) return false;
+  if (process.env.FORCE_HYPERLINK === "1") return true;
+  if (process.env.FORCE_HYPERLINK === "0") return false;
+  const prog = (process.env.TERM_PROGRAM ?? "").toLowerCase();
+  return (
+    prog.includes("iterm") ||
+    prog.includes("warp") ||
+    prog.includes("ghostty") ||
+    prog.includes("vscode") ||
+    prog.includes("wezterm") ||
+    prog.includes("kitty") ||
+    prog.includes("apple_terminal") ||
+    Boolean(process.env.WT_SESSION)
+  );
+}
+
+/**
+ * Wrap a local file path in an OSC 8 clickable `file://` hyperlink when
+ * supported by the terminal; falls back cleanly to plain label text.
+ */
+export function fileLink(
+  absPath: string,
+  label = tildePath(absPath),
+  opts: { plain?: boolean; force?: boolean } = {},
+): string {
+  const ok = opts.force ?? supportsHyperlinks(opts.plain);
+  if (!ok) return label;
+  const url = pathToFileURL(absPath).href;
+  return `\x1b]8;;${url}\x07${label}\x1b]8;;\x07`;
+}
 /** Shorten home directory prefix to `~` for human-readable terminal display. */
 export function tildePath(path: string, home = process.env.HOME || homedir()): string {
   if (!home) return path;

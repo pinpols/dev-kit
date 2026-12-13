@@ -34,5 +34,8 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 if (import.meta.main) {
-  process.exitCode = await main(process.argv.slice(2));
+  const code = await main(process.argv.slice(2));
+  const { runCleanups } = await import("./core/cleanup.ts");
+  await runCleanups();
+  process.exitCode = code;
 }

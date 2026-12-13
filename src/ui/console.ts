@@ -55,6 +55,9 @@ export function showChecks(rows: Check[], plain: boolean): string {
     const nameCol = p.bold(padVisible(r.name, nameW));
     const detailCol = p.dim(fitVisible(tildePath(r.detail), detailW));
     lines.push(`  ${statusCol}  ${nameCol} ${detailCol}`);
+    if (r.hint && (r.status === "WARN" || r.status === "ERROR")) {
+      lines.push(`  ${p.border("↳")} ${p.muted(`建议: ${r.hint}`)}`);
+    }
   }
 
   const summaryParts: string[] = [];

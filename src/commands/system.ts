@@ -29,18 +29,34 @@ export function present(args: Args, rows: Check[], doctor = false): Result {
     return path ? `${text}\n${join(path, "index.html")}` : text;
   };
   return result(
-    { schema_version: "1.0", checks: rows.map((r) => ({ ...r })), report: path },
+    {
+      schema_version: "1.0",
+      checks: rows.map((r) => ({ name: r.name, status: r.status, detail: r.detail })),
+      report: path,
+    },
     display,
     code,
   );
 }
 
 const TOOLS = ["bun", "uv", "git", "java", "mvn", "node", "psql", "skill-scanner", "skillspector"];
+const TOOL_HINTS: Readonly<Record<string, string>> = {
+  bun: "curl -fsSL https://bun.sh/install | bash",
+  uv: "brew install uv",
+  git: "xcode-select --install",
+  java: "mise use -g java@21 或 brew install openjdk",
+  mvn: "brew install maven",
+  node: "mise use -g node@lts 或 brew install node",
+  psql: "brew install libpq",
+  "skill-scanner": "uv tool install cisco-ai-skill-scanner",
+  skillspector: "uv tool install skillspector",
+};
 
 function diagnose(args: Args): Result {
   const rows: Check[] = TOOLS.map((name) => {
     const ok = which(name) !== null;
-    return { name, status: ok ? "OK" : "WARN", detail: ok ? "available" : "not found" };
+    if (ok) return { name, status: "OK", detail: "available" };
+    return { name, status: "WARN", detail: "not found", hint: TOOL_HINTS[name] };
   });
   return present(args, rows, true);
 }

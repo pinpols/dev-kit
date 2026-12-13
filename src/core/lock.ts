@@ -7,6 +7,7 @@
  */
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
+import { registerCleanup } from "./cleanup.ts";
 
 export class LockBusyError extends Error {}
 
@@ -95,14 +96,19 @@ export async function withFileLock<T>(
     throw new LockBusyError(`操作锁已被占用: ${lockPath} [${holder}]`);
   }
 
-  try {
-    return await fn();
-  } finally {
+  const release = () => {
     const current = readLockInfo(lockPath);
     if (!current || current.pid === process.pid) {
       try {
         unlinkSync(lockPath);
       } catch {}
     }
+  };
+  const unregister = registerCleanup(release);
+  try {
+    return await fn();
+  } finally {
+    unregister();
+    release();
   }
 }

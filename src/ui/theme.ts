@@ -86,6 +86,7 @@ export interface Palette {
   info: (s: string) => string;
   muted: (s: string) => string;
   accent: (s: string) => string;
+  selectBg: (s: string) => string;
 }
 
 export function palette(plain = false): Palette {
@@ -104,7 +105,7 @@ export function palette(plain = false): Palette {
     brandMid: fg("103;232;249", "36", true), // cyan-300
     brandEnd: fg("129;140;248", "34", true), // indigo-400
     bold: (s: string) => (color ? `\x1b[1m${s}\x1b[0m` : s),
-    dim: fg("148;163;184", "2"), // slate-400 (crisp on dark themes)
+    dim: fg("148;163;184", "2"), // slate-400
     border: fg("71;85;105", "90"), // slate-600
     ok: fg("52;211;153", "32"), // emerald-400
     warn: fg("251;191;36", "33"), // amber-400
@@ -112,58 +113,67 @@ export function palette(plain = false): Palette {
     info: fg("56;189;248", "36"), // sky-400
     muted: fg("100;116;139", "90"), // slate-500
     accent: fg("34;211;238", "36"), // cyan-400
+    selectBg: (s: string) =>
+      color ? (tc ? `\x1b[48;2;30;41;59m${s}\x1b[0m` : `\x1b[7m${s}\x1b[0m`) : s,
   };
 }
 
-/** Module & action icons for interactive color terminals. */
-export const COMMAND_ICONS: Readonly<Record<string, string>> = {
-  doctor: "🩺",
-  status: "📊",
-  storage: "🗄️",
-  modules: "🧩",
-  skills: "🛡️",
-  backup: "💾",
-  postgres: "🐘",
-  project: "📦",
-  java: "☕",
-  mac: "💻",
-  network: "🌐",
-  git: "🌿",
-  security: "🔒",
-  agent: "🤖",
-  package: "📥",
-  scan: "🔍",
-  unify: "🔗",
-  review: "📝",
-  isolate: "🚧",
-  reports: "📄",
-  check: "🔎",
-  apply: "⚡",
-  restore: "♻️",
-  list: "📋",
-  plan: "📐",
-  prune: "🧹",
-  set: "✏️",
-  verify: "✅",
-  duplicates: "🪞",
-  permissions: "🔑",
-  proxy: "🛰️",
-  "jar-check": "🏺",
+/**
+ * Guaranteed 1-cell geometric icons with semantic color tones (zero emoji
+ * width drift across macOS Terminal.app, iTerm2, Ghostty, Warp, VS Code).
+ */
+const ICON_DEF: Readonly<
+  Record<string, [string, "ok" | "info" | "warn" | "brand" | "brandEnd" | "accent"]>
+> = {
+  doctor: ["✦", "ok"],
+  status: ["◉", "info"],
+  storage: ["▣", "brandEnd"],
+  modules: ["❖", "brand"],
+  skills: ["◆", "ok"],
+  backup: ["◈", "info"],
+  postgres: ["⬡", "brandEnd"],
+  project: ["◫", "accent"],
+  java: ["◈", "warn"],
+  mac: ["⌘", "brand"],
+  network: ["◎", "info"],
+  git: ["⎇", "ok"],
+  security: ["⚿", "warn"],
+  agent: ["✦", "brandEnd"],
+  package: ["▣", "accent"],
+  scan: ["◎", "info"],
+  unify: ["⇄", "ok"],
+  review: ["✎", "accent"],
+  isolate: ["▲", "warn"],
+  reports: ["▤", "brand"],
+  check: ["◎", "info"],
+  apply: ["⚡", "warn"],
+  restore: ["↺", "warn"],
+  list: ["≡", "accent"],
+  plan: ["◫", "info"],
+  prune: ["✕", "warn"],
+  set: ["✎", "accent"],
+  verify: ["✓", "ok"],
+  duplicates: ["⧉", "warn"],
+  permissions: ["⚿", "warn"],
+  proxy: ["◎", "info"],
+  "jar-check": ["◈", "warn"],
 };
 
 export function commandIcon(name: string, color: boolean): string {
   if (!color) return "";
-  const icon = COMMAND_ICONS[name];
-  return icon ? `${padVisible(icon, 2)} ` : "·  ";
+  const p = palette(false);
+  const def = ICON_DEF[name];
+  if (!def) return `${p.dim("·")} `;
+  const [glyph, tone] = def;
+  return `${p[tone](glyph)} `;
 }
 
-/** 3-line cat-at-keyboard mascot + wordmark (exact 7-cell mark width for crisp alignment). */
-export function logoLines(p: Palette, version = ""): string[] {
-  const ver = version ? `  ${p.dim(`v${version}`)}` : "";
+/** 3-line cat-at-keyboard mascot (exact 7-cell width, zero title duplication). */
+export function logoLines(p: Palette): string[] {
   return [
-    `${p.brand(" /\\_/\\ ")}  ${p.bold("DevKit")}${ver}`,
-    `${p.brandMid("(")} ${p.accent("o")}${p.dim(".")}${p.accent("o")} ${p.brandMid(")")}  ${p.dim("本地开发与安全审计工具箱")}`,
-    `${p.brandEnd("╭┴───┴╮")}  ${p.dim("默认离线 · 只读优先 · 可回滚")}`,
+    p.brand(" /\\_/\\ "),
+    `${p.brandMid("(")} ${p.accent("o")}${p.dim(".")}${p.accent("o")} ${p.brandMid(")")}`,
+    p.brandEnd("╭┴───┴╮"),
   ];
 }
 
@@ -199,25 +209,22 @@ export function card(
 }
 
 /**
- * Full-width Claude-Code-style 2-column welcome card.
- * Falls back to a single-column stacked card on narrow terminals (< 84 cols).
+ * Unified full-width dashboard card:
+ *   - Top section: 2-column split (Logo + status | Quick Start)
+ *   - Middle divider: `├──────┴──────┤`
+ *   - Bottom section: command grid + shortcut bar inside the EXACT same frame!
  */
-export function splitCard(
+export function dashboardCard(
   title: string,
   leftLines: string[],
   rightLines: string[],
+  bottomLines: string[],
   opts: { plain?: boolean; width?: number } = {},
 ): string {
   const p = palette(opts.plain);
   const totalWidth = opts.width ?? Math.max(60, termWidth() - 2);
-  if (totalWidth < 84) {
-    return card(title, [...leftLines, "", ...rightLines], { plain: opts.plain, width: totalWidth });
-  }
-
-  const usable = totalWidth - 7;
-  const leftW = Math.max(36, Math.floor(usable * 0.52));
-  const rightW = Math.max(24, usable - leftW);
-  const innerWidth = leftW + rightW + 5;
+  const innerWidth = Math.max(56, totalWidth - 2);
+  const contentWidth = innerWidth - 2;
 
   const titlePart = title ? ` ${p.brand(title)} ` : "";
   const titleVis = title ? visibleWidth(title) + 2 : 0;
@@ -225,12 +232,29 @@ export function splitCard(
   const top = p.border("╭─") + titlePart + p.border(`${"─".repeat(rightBar)}╮`);
   const bottom = p.border(`╰${"─".repeat(innerWidth)}╯`);
 
-  const height = Math.max(leftLines.length, rightLines.length);
-  const rows: string[] = [];
-  for (let i = 0; i < height; i++) {
-    const l = fitVisible(leftLines[i] ?? "", leftW);
-    const r = fitVisible(rightLines[i] ?? "", rightW);
-    rows.push(`${p.border("│")} ${l} ${p.border("│")} ${r} ${p.border("│")}`);
+  const rows: string[] = [top];
+
+  if (totalWidth >= 84) {
+    // innerWidth = 1 + leftW + 1 + 1 + 1 + rightW + 1 = leftW + rightW + 5
+    const leftW = Math.max(36, Math.floor((innerWidth - 5) * 0.5));
+    const rightW = innerWidth - 5 - leftW;
+    const height = Math.max(leftLines.length, rightLines.length);
+    for (let i = 0; i < height; i++) {
+      const l = fitVisible(leftLines[i] ?? "", leftW);
+      const r = fitVisible(rightLines[i] ?? "", rightW);
+      rows.push(`${p.border("│")} ${l} ${p.border("│")} ${r} ${p.border("│")}`);
+    }
+    rows.push(p.border(`├${"─".repeat(leftW + 2)}┴${"─".repeat(rightW + 2)}┤`));
+  } else {
+    for (const line of [...leftLines, "", ...rightLines]) {
+      rows.push(`${p.border("│")} ${fitVisible(line, contentWidth)} ${p.border("│")}`);
+    }
+    rows.push(p.border(`├${"─".repeat(innerWidth)}┤`));
   }
-  return [top, ...rows, bottom].join("\n");
+
+  for (const line of bottomLines) {
+    rows.push(`${p.border("│")} ${fitVisible(line, contentWidth)} ${p.border("│")}`);
+  }
+  rows.push(bottom);
+  return rows.join("\n");
 }

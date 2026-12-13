@@ -423,4 +423,28 @@ describe("pseudo-terminal", () => {
     p.kill();
     expect(p.output.slice(m).length).toBeGreaterThan(0);
   });
+
+  test("enhanced inline editor shows live candidate dropdown, fuzzy-matches /skls, fills on Tab without executing", async () => {
+    const p = open([], { NO_COLOR: "", TERM: "xterm-256color", DEVKIT_BASIC: "" });
+    await p.waitFor("devkit");
+    await p.waitFor("❯");
+    let m = p.mark;
+    await p.type("/skls");
+    await p.waitFor("↑↓ 选择", m);
+    expect(p.output.slice(m)).toContain("/skills");
+
+    // Tab fills candidate WITHOUT executing
+    m = p.mark;
+    await p.type("\t");
+    await p.waitFor("/skills", m);
+    expect(p.output.slice(m)).not.toContain("[退出码");
+
+    // Enter enters skills module
+    m = p.mark;
+    await p.type("\r");
+    await p.waitFor("skills", m);
+
+    await p.type("/exit\r");
+    expect(await p.exit()).toBe(0);
+  });
 });

@@ -33,7 +33,22 @@ import {
 import { fitVisible, tildePath } from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
 import { workbenchSuggestions } from "./candidates.ts";
-import { CAT_STAGE_WIDTH, CatMascot, type CatMood } from "./cat-mascot.tsx";
+import {
+  CAT_HAT_LABELS,
+  CAT_STAGE_WIDTH,
+  CAT_STYLE_LABELS,
+  CatMascot,
+  CatMiniFace,
+  type CatMood,
+  type MascotSettings,
+  nextCatHat,
+  nextCatStyle,
+  parseCatHat,
+  parseCatStyle,
+  pickRandomCatHat,
+  pickRandomCatStyle,
+  resolveMascotSettings,
+} from "./cat-mascot.tsx";
 import { askYesConfirmation } from "./confirm.ts";
 import type { Session } from "./session.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
@@ -82,6 +97,7 @@ function WorkbenchApp({
   dbPath,
   initialUsage,
   initialHistory,
+  initialMascot,
 }: {
   registry: Registry;
   session: Session;
@@ -90,6 +106,7 @@ function WorkbenchApp({
   dbPath: string;
   initialUsage: Map<string, number>;
   initialHistory: string[];
+  initialMascot: MascotSettings;
 }) {
   const { exit, suspendTerminal } = useApp();
   const { write: writeScrollback } = useStdout();
@@ -115,6 +132,10 @@ function WorkbenchApp({
   const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const [quickIdx, setQuickIdx] = useState(-1); // >= 0 when cycling horizontal quick-bar via ←/→
   const [moodOverride, setMoodOverride] = useState<CatMood | null>(null);
+  const [mascotEnabled, setMascotEnabled] = useState(initialMascot.enabled);
+  const [catStyle, setCatStyle] = useState(initialMascot.style);
+  const [catHat, setCatHat] = useState(initialMascot.hat);
+  const [petStartTick, setPetStartTick] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
   const lastEscAtRef = useRef(0);
   const lastActivityAtRef = useRef(Date.now());
@@ -361,10 +382,85 @@ function WorkbenchApp({
     }
 
     if (words[0] === "pet") {
+      setPetStartTick(tick);
       flashMood("purring");
       setNotice({ tone: "ok", text: "咪呜~ ♥" });
       if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
       noticeTimerRef.current = setTimeout(() => setNotice(null), 3500);
+      return;
+    }
+
+    if (words[0] === "cat") {
+      const sub = words[1]?.toLowerCase();
+      if (!sub) {
+        const next = nextCatStyle(catStyle);
+        setMascotEnabled(true);
+        setCatStyle(next);
+        showNotice(
+          "ok",
+          `小猫皮肤：${CAT_STYLE_LABELS[next]} (${next}) · 帽子：${CAT_HAT_LABELS[catHat]}`,
+        );
+        return;
+      }
+      if (sub === "off" || sub === "hide") {
+        setMascotEnabled(false);
+        showNotice(
+          "warn",
+          "已隐藏小猫（输入 cat on 重新显示，或配置 ~/.config/devkit/config.toml）",
+        );
+        return;
+      }
+      if (sub === "on" || sub === "show") {
+        setMascotEnabled(true);
+        showNotice("ok", `已显示小猫：${CAT_STYLE_LABELS[catStyle]} (${catStyle})`);
+        return;
+      }
+      if (sub === "random") {
+        const nextS = pickRandomCatStyle();
+        const nextH = pickRandomCatHat();
+        setMascotEnabled(true);
+        setCatStyle(nextS);
+        setCatHat(nextH);
+        showNotice("ok", `已随机抽取：${CAT_STYLE_LABELS[nextS]} + ${CAT_HAT_LABELS[nextH]}`);
+        return;
+      }
+      if (sub === "hat") {
+        const arg = words[2]?.toLowerCase();
+        const nextH = !arg
+          ? nextCatHat(catHat)
+          : arg === "random"
+            ? pickRandomCatHat()
+            : parseCatHat(arg);
+        if (!nextH) {
+          showNotice(
+            "err",
+            "未知帽子 · 可选：none · crown · tophat · halo · wizard · beanie · propeller · random",
+          );
+          return;
+        }
+        setMascotEnabled(true);
+        setCatHat(nextH);
+        showNotice("ok", `小猫帽子：${CAT_HAT_LABELS[nextH]} (${nextH})`);
+        return;
+      }
+      if (sub === "status") {
+        showNotice(
+          "ok",
+          `小猫：${mascotEnabled ? "开" : "关"} · 皮肤 ${CAT_STYLE_LABELS[catStyle]}(${catStyle}) · 帽子 ${CAT_HAT_LABELS[catHat]}(${catHat}) · ${Math.round(initialMascot.sleepMs / 1000)}s入睡`,
+        );
+        return;
+      }
+      const parsed = parseCatStyle(sub);
+      if (parsed) {
+        setMascotEnabled(true);
+        setCatStyle(parsed);
+        showNotice("ok", `小猫皮肤：${CAT_STYLE_LABELS[parsed]} (${parsed})`);
+        return;
+      }
+      showNotice(
+        "err",
+        "用法：cat [chibi|drape|sit|classic|1-4|random] · cat hat [crown|halo|wizard|none] · cat on|off",
+      );
       return;
     }
 
@@ -623,9 +719,17 @@ function WorkbenchApp({
           const trimmed = buf.trim();
           const body = trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
           const head = body.split(/\s+/)[0] ?? "";
-          let isExact = ["exit", "help", "back", "tasks", "open", "cd", "pwd", "pet"].includes(
-            head,
-          );
+          let isExact = [
+            "exit",
+            "help",
+            "back",
+            "tasks",
+            "open",
+            "cd",
+            "pwd",
+            "pet",
+            "cat",
+          ].includes(head);
           if (!isExact && body) {
             try {
               const words = shlexSplit(body);
@@ -778,13 +882,18 @@ function WorkbenchApp({
     runningTasks.length === 0 &&
     buf.length === 0 &&
     !moodOverride &&
-    Date.now() - lastActivityAtRef.current >= 8000;
+    Date.now() - lastActivityAtRef.current >= initialMascot.sleepMs;
   const catMood: CatMood =
     runningTasks.length > 0
       ? "working"
       : (moodOverride ?? (buf.length > 0 ? "typing" : isSleeping ? "resting" : "idle"));
+  const petFrame =
+    petStartTick !== null && tick - petStartTick >= 0 && tick - petStartTick < 5
+      ? tick - petStartTick
+      : undefined;
   const catBoxW = CAT_STAGE_WIDTH + 2;
-  const showCat = cols >= 78 && visibleItems.length === 0;
+  const showCat = mascotEnabled && cols >= 78 && visibleItems.length === 0;
+  const showMiniCat = mascotEnabled && cols < 78 && visibleItems.length === 0;
   const mainWidth = showCat ? cols - catBoxW : cols;
 
   return (
@@ -985,6 +1094,12 @@ function WorkbenchApp({
                     <Text color="#64748B"> 退出</Text>
                   </>
                 )}
+                {showMiniCat && (
+                  <>
+                    <Text color="#475569"> </Text>
+                    <CatMiniFace mood={catMood} tick={tick} />
+                  </>
+                )}
               </Text>
             )}
           </Box>
@@ -992,7 +1107,7 @@ function WorkbenchApp({
       </Box>
       {showCat && (
         <Box width={catBoxW} justifyContent="flex-end" paddingRight={1}>
-          <CatMascot mood={catMood} tick={tick} />
+          <CatMascot mood={catMood} tick={tick} style={catStyle} hat={catHat} petFrame={petFrame} />
         </Box>
       )}
     </Box>
@@ -1014,11 +1129,15 @@ export async function runInkWorkbench(registry: Registry, session: Session): Pro
   }
   let dbPath = expandUser("~/.local/share/devkit/devkit.db");
   let data: Record<string, unknown>;
+  let initialMascot: MascotSettings;
   try {
-    dbPath = expandUser(loadConfig().storage!.db_path);
+    const cfg = loadConfig();
+    dbPath = expandUser(cfg.storage!.db_path);
     data = latest(dbPath);
+    initialMascot = resolveMascotSettings(cfg);
   } catch {
     data = { state: "unavailable" };
+    initialMascot = resolveMascotSettings();
   }
   const initialUsage = loadUsageScores(dbPath);
   const initialHistory = loadRecentCommands(dbPath);
@@ -1036,6 +1155,7 @@ export async function runInkWorkbench(registry: Registry, session: Session): Pro
       dbPath={dbPath}
       initialUsage={initialUsage}
       initialHistory={initialHistory}
+      initialMascot={initialMascot}
     />,
     { exitOnCtrlC: false, interactive: true, maxFps: 15 },
   );

@@ -33,7 +33,7 @@ function supportsTrueColor(): boolean {
 
 export function termWidth(fallback = 80): number {
   const cols = process.stdout.columns;
-  return typeof cols === "number" && cols >= 40 ? cols : fallback;
+  return typeof cols === "number" && cols >= 20 ? cols : fallback;
 }
 
 export function stripAnsi(text: string): string {

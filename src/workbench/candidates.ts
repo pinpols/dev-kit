@@ -138,6 +138,29 @@ export function suggestions(
 }
 
 /**
+ * High-frequency commands surfaced at the top of the `/` palette so the user's
+ * most likely action is pre-selected by default instead of low-frequency
+ * maintenance commands like `/storage prune` or `/modules`.
+ */
+const PRIORITY_ORDER: readonly string[] = [
+  "/skills scan",
+  "/skills unify check",
+  "/open",
+  "/doctor",
+  "/git status",
+  "/security permissions",
+  "/skills reports",
+  "/tasks",
+  "/skills unify apply",
+  "/status",
+];
+
+function priorityRank(cmd: string): number {
+  const idx = PRIORITY_ORDER.indexOf(cmd);
+  return idx >= 0 ? idx : PRIORITY_ORDER.length;
+}
+
+/**
  * Flattened leaf-command suggestions for the interactive workbench palette
  * (Claude-Code style): lets users pick `/skills unify check` or `/git status`
  * in ONE step by typing `/unify`, `/scan`, `/git`, etc., then seamlessly
@@ -212,6 +235,7 @@ export function workbenchSuggestions(
   const query = trimmed.toLowerCase();
   const replaceLen = [...trimmed].length;
   if (query === "/") {
+    flat.sort((a, b) => priorityRank(a[0]) - priorityRank(b[0]));
     return [replaceLen, new Map(flat)];
   }
 
@@ -249,6 +273,6 @@ export function workbenchSuggestions(
       }
     }
   }
-  scored.sort((a, b) => a.rank - b.rank);
+  scored.sort((a, b) => a.rank - b.rank || priorityRank(a.entry[0]) - priorityRank(b.entry[0]));
   return [replaceLen, new Map(scored.map((s) => s.entry))];
 }

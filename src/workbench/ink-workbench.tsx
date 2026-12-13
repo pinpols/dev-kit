@@ -77,6 +77,7 @@ function WorkbenchApp({
   const [dismissed, setDismissed] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [runningTasks, setRunningTasks] = useState<TaskRecord[]>([]);
+  const [lastCompletedCmd, setLastCompletedCmd] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
   const prevSelectedKeyRef = useRef<string | null>(null);
@@ -90,6 +91,9 @@ function WorkbenchApp({
     const unsub = tm.subscribe((task, event) => {
       setRunningTasks([...tm.running()]);
       if (event === "finish") {
+        if (task.state === "done" || task.exitCode === 1 || task.exitCode === 3) {
+          setLastCompletedCmd(task.command);
+        }
         const exitLabel =
           task.state === "done"
             ? `\x1b[38;2;52;211;153m✓ 完成\x1b[0m`
@@ -611,7 +615,13 @@ function WorkbenchApp({
           {buf.length === 0 ? (
             <>
               <Text inverse> </Text>
-              <Text color="#64748B">输入 / 查看候选，/help 帮助</Text>
+              <Text color="#64748B">
+                {runningTasks.length > 0
+                  ? "任务运行中 · 可继续输入其他命令"
+                  : lastCompletedCmd?.startsWith("/skills scan")
+                    ? "推荐: /open 查看报告 · 或输入 /"
+                    : "推荐: /skills scan 安全审计 · 或输入 /"}
+              </Text>
             </>
           ) : (
             <>

@@ -45,7 +45,7 @@ TypeScript + Bun 正式版当前提供 `node:readline` 基础工作台，`DEVKIT
 | `doctor [--plain] [--report]` | 探测工具是否在 PATH 中。保持旧契约，调用成功返回 0，缺失项看 WARN |
 | `skills scan --inventory-only` | 盘点与去重，不启动版本探测或扫描器 |
 | `skills scan [--engine cisco] [--engine nvidia] [--jobs N] [--timeout N]` | 默认双引擎，生成报告。用 `--extra PATH` 增加根目录，`--full` 增加配置的插件目录并纳入缓存和历史子目录 |
-| `skills reports [--output-dir PATH]` | 列出新旧报告。未指定路径时也检查旧的 ~/agent-security-reports |
+| `skills reports [--output-dir PATH] [--open] [--format html\|md\|csv\|dir]` | 列出新旧报告，或用系统默认应用打开 HTML / MD / CSV / 目录（工作台可用 `/open [html\|md\|csv\|dir\|路径]`） |
 | `skills review list`、`skills review set --help` | 查询或显式记录复核。备注写入本地数据库，不在 CLI 回显 |
 | `skills isolate list`、`skills isolate plan --asset-id ID --reason TEXT` | 查看记录或生成计划。自定义扫描根需在计划时再次用 `--extra` 指定 |
 | `skills isolate apply --plan ID --yes`、`skills isolate restore --id ID --yes` | 执行前校验计划和备份。恢复使用隔离 ID，禁止覆盖 |

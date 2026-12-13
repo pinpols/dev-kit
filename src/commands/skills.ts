@@ -1,7 +1,7 @@
 /** Skills commands (port of devkit/commands/skills.py): scan / review / isolate / reports. */
 import { readdirSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Registry } from "../cli/registry.ts";
 import { append, type CommandSpec, flag, int, type OptionSpec, str } from "../cli/spec.ts";
@@ -71,6 +71,17 @@ async function withDatabase<T>(
     return await fn(db);
   } finally {
     db.close();
+  }
+}
+
+/** Open a local file or directory with the OS default application via core/runner.ts. */
+export async function openWithSystem(path: string): Promise<boolean> {
+  const opener = process.platform === "darwin" ? "open" : "xdg-open";
+  try {
+    const res = await runCommand([opener, path], { timeoutMs: 10_000 });
+    return res.code === 0;
+  } catch {
+    return false;
   }
 }
 
@@ -209,7 +220,13 @@ async function isolateSkills(args: Args): Promise<Result> {
   }
 }
 
-function listReports(args: Args): Result {
+const FORMAT_FILE: Readonly<Record<string, string>> = {
+  html: "index.html",
+  md: "summary.md",
+  csv: "results.csv",
+};
+
+async function listReports(args: Args): Promise<Result> {
   const root = pyNormPath(expandUser(args.outputDir));
   const roots = args.explicitOutput
     ? [root]
@@ -233,6 +250,24 @@ function listReports(args: Args): Result {
     }
   }
   const paths = sortedUnique(found).reverse();
+
+  if (args.open) {
+    let target: string | null = null;
+    if (args.path) {
+      target = pyNormPath(expandUser(args.path));
+    } else if (paths.length > 0) {
+      const latestDir = dirname(paths[0]!);
+      const fmt = String(args.format ?? "html");
+      target = fmt === "dir" ? latestDir : join(latestDir, FORMAT_FILE[fmt] ?? "index.html");
+    }
+    if (!target || (!isFile(target) && !isDir(target))) {
+      throw new UsageError(target ? `未找到报告文件: ${target}` : "没有找到可打开的扫描报告");
+    }
+    const ok = await openWithSystem(target);
+    if (!ok) throw new UsageError(`无法使用系统默认应用打开: ${target}`);
+    return result({ opened: target }, `✓ 已使用系统默认应用打开: ${target}`);
+  }
+
   return result(paths, paths.join("\n") || "没有找到扫描报告");
 }
 
@@ -366,8 +401,16 @@ export function registerSkills(reg: Registry): void {
 
   add({
     path: ["skills", "reports"],
-    summary: "列出新旧报告",
-    options: [str(["--output-dir"], "outputDir"), jsonFlag()],
+    summary: "列出或用系统默认应用打开扫描报告（HTML/MD/CSV）",
+    options: [
+      str(["--output-dir"], "outputDir"),
+      flag(["--open"], "open", "使用系统默认应用打开最新报告"),
+      str(["--format"], "format", "打开格式：html · md · csv · dir（默认 html）", {
+        choices: ["html", "md", "csv", "dir"],
+      }),
+      str(["--path"], "path", "指定要打开的本地报告文件路径"),
+      jsonFlag(),
+    ],
     handler: listReports,
   });
 

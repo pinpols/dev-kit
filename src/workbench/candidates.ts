@@ -207,6 +207,7 @@ export function workbenchSuggestions(
     flat.push([`/${nav}`, desc]);
   }
   flat.push(["/tasks", "查看/取消后台运行中的任务"]);
+  flat.push(["/open", "用系统默认应用打开最新报告（/open [html|md|csv|dir|路径]）"]);
 
   const query = trimmed.toLowerCase();
   const replaceLen = [...trimmed].length;

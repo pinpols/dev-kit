@@ -426,8 +426,7 @@ describe("pseudo-terminal", () => {
 
   test("enhanced inline editor shows live candidate dropdown, fuzzy-matches /skls, fills on Tab without executing", async () => {
     const p = open([], { NO_COLOR: "", TERM: "xterm-256color", DEVKIT_BASIC: "" });
-    await p.waitFor("devkit");
-    await p.waitFor("❯");
+    await p.waitFor("直接输入命令");
     let m = p.mark;
     await p.type("/skls");
     await p.waitFor("/skills", m);

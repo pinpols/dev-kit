@@ -56,12 +56,13 @@ function printWelcomeHeader(statusText: string | null, cwd: string): void {
   const white = (s: string) => `\x1b[1;38;2;248;250;252m${s}\x1b[0m`;
   const slate = (s: string) => `\x1b[38;2;148;163;184m${s}\x1b[0m`;
   const muted = (s: string) => `\x1b[38;2;100;116;139m${s}\x1b[0m`;
-  const sky = (s: string) => `\x1b[38;2;56;189;248m${s}\x1b[0m`;
+  const sky = (s: string) => `\x1b[1;38;2;56;189;248m${s}\x1b[0m`;
+  const indigo = (s: string) => `\x1b[1;38;2;129;140;248m${s}\x1b[0m`;
 
   const lines = [
     "",
-    `  ${white("DevKit")} ${slate(`v${VERSION}`)}  ${muted("·")}  ${slate("多 Agent 安全与开发工作站中控台")}`,
-    `  ${sky(tildePath(cwd))}`,
+    `  ${sky("╭──╮")}  ${white("DevKit")} ${slate(`v${VERSION}`)}  ${muted("·")}  ${slate("多 Agent 安全与开发工作站中控台")}`,
+    `  ${indigo("│")}${sky("❯")}${white("_")}${indigo("│")}  ${muted(tildePath(cwd))}`,
     "",
   ];
   if (statusText) {
@@ -745,8 +746,8 @@ function WorkbenchApp({
   const spin = SPINNER[tick % SPINNER.length]!;
 
   const catMood: CatMood = runningTasks.length > 0 ? "working" : (moodOverride ?? "idle");
-  const showCat = cols >= 76 && visibleItems.length === 0;
-  const mainWidth = showCat ? cols - 13 : cols;
+  const showCat = cols >= 78 && visibleItems.length === 0;
+  const mainWidth = showCat ? cols - 18 : cols;
 
   return (
     <Box flexDirection="row" width={cols} alignItems="flex-end">
@@ -952,7 +953,7 @@ function WorkbenchApp({
         )}
       </Box>
       {showCat && (
-        <Box width={13} justifyContent="flex-end" paddingRight={1}>
+        <Box width={18} justifyContent="flex-end" paddingRight={1}>
           <CatMascot mood={catMood} tick={tick} />
         </Box>
       )}

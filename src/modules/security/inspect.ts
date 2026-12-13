@@ -2,6 +2,9 @@ import { lstatSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { listListeningPorts } from "../../adapters/ports.ts";
+import { scanDirectoryForSecrets } from "../../adapters/secrets.ts";
+import { expandUser } from "../../core/config.ts";
+import type { Args } from "../../core/policy.ts";
 import type { Check } from "../../core/status.ts";
 
 /** 仅检查 DevKit 配置和状态目录的权限位，不读取文件内容。 */
@@ -50,7 +53,8 @@ export async function ports(): Promise<Check[]> {
     return [{ name: "ports", status: "OK", detail: "当前无本机监听 TCP 端口" }];
   }
   return items.map((p) => {
-    const detail = `${p.command} (PID ${p.pid}) · ${p.bind}:${p.port}`;
+    const tag = p.serviceHint ? `[${p.serviceHint}] ` : "";
+    const detail = `${tag}${p.command} (PID ${p.pid}) · ${p.bind}:${p.port}`;
     if (p.exposed) {
       return {
         name: `:${p.port}`,
@@ -61,4 +65,33 @@ export async function ports(): Promise<Check[]> {
     }
     return { name: `:${p.port}`, status: "OK", detail };
   });
+}
+
+/** 离线只读扫描指定目录中的疑似硬编码凭据，仅输出脱敏摘要与行号。 */
+export function secrets(args: Args): Check[] {
+  const root = expandUser(args.root ?? ".");
+  const { findings, filesScanned, truncated } = scanDirectoryForSecrets(root);
+  if (findings.length === 0) {
+    return [
+      {
+        name: "secrets",
+        status: "OK",
+        detail: `已扫描 ${filesScanned} 个文本文件，未发现高置信度明文凭据（不代表完整审计）`,
+      },
+    ];
+  }
+  const rows: Check[] = findings.map((f) => ({
+    name: `${f.file}:${f.line}`,
+    status: "WARN",
+    detail: `[${f.kind}] ${f.preview}`,
+    hint: "确认是否为真实凭据；如是请立即轮换并改用环境变量或凭据库",
+  }));
+  if (truncated) {
+    rows.push({
+      name: "truncated",
+      status: "INFO",
+      detail: "发现数量达到单次上限（100），请缩小 --root 目录范围复查",
+    });
+  }
+  return rows;
 }

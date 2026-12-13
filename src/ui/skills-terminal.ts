@@ -136,17 +136,17 @@ export function showSummary(
 
   const counts = run.riskCounts;
   const riskLine = [
-    (counts.CRITICAL ?? 0) > 0 ? p.err(`CRITICAL ${counts.CRITICAL}`) : p.muted("CRITICAL 0"),
-    (counts.HIGH ?? 0) > 0 ? p.err(`HIGH ${counts.HIGH}`) : p.muted("HIGH 0"),
-    (counts.MEDIUM ?? 0) > 0 ? p.warn(`MEDIUM ${counts.MEDIUM}`) : p.muted("MEDIUM 0"),
-    (counts.LOW ?? 0) > 0 ? p.warn(`LOW ${counts.LOW}`) : p.muted("LOW 0"),
+    (counts.CRITICAL ?? 0) > 0 ? p.critical(`CRITICAL ${counts.CRITICAL}`) : p.muted("CRITICAL 0"),
+    (counts.HIGH ?? 0) > 0 ? p.high(`HIGH ${counts.HIGH}`) : p.muted("HIGH 0"),
+    (counts.MEDIUM ?? 0) > 0 ? p.medium(`MEDIUM ${counts.MEDIUM}`) : p.muted("MEDIUM 0"),
+    (counts.LOW ?? 0) > 0 ? p.low(`LOW ${counts.LOW}`) : p.muted("LOW 0"),
     p.info(`INFO ${run.advisoryCount}`),
   ].join(p.border(" · "));
 
   const healthLine = [
-    p.ok(`审计完整 ${run.completeCount}/${run.skills.length}`),
-    run.reviewCount > 0 ? p.warn(`待复核 ${run.reviewCount}`) : p.muted("待复核 0"),
-    run.failedCount > 0 ? p.err(`不完整 ${run.failedCount}`) : p.muted("不完整 0"),
+    p.dim(`审计完整 ${run.completeCount}/${run.skills.length}`),
+    run.reviewCount > 0 ? p.dim(`待复核 ${run.reviewCount}`) : p.muted("待复核 0"),
+    run.failedCount > 0 ? p.critical(`不完整 ${run.failedCount}`) : p.muted("不完整 0"),
   ].join(p.border(" · "));
 
   out.push(`  ${p.bold(head[0] as string)}`);
@@ -164,25 +164,26 @@ export function showSummary(
 
   const fmtRisk = (level: string): string => {
     const label = padVisible(level, 8);
-    if (level === "CRITICAL") return p.err(`● ${label}`);
-    if (level === "HIGH") return p.err(`◆ ${label}`);
-    if (level === "MEDIUM") return p.warn(`◐ ${label}`);
-    if (level === "LOW") return p.warn(`◔ ${label}`);
+    if (level === "CRITICAL") return p.critical(`● ${label}`);
+    if (level === "HIGH") return p.high(`◆ ${label}`);
+    if (level === "MEDIUM") return p.medium(`◐ ${label}`);
+    if (level === "LOW") return p.low(`◔ ${label}`);
     if (level === "INFO") return p.info(`○ ${label}`);
     if (level === "NONE") return p.ok(`✓ ${label}`);
     return p.brandEnd(`? ${label}`);
   };
   const fmtComp = (comp: string): string => {
     const label = padVisible(comp, 8);
-    if (comp === "COMPLETE") return p.ok(label);
-    if (comp === "PARTIAL") return p.warn(label);
-    if (comp === "FAILED") return p.err(label);
+    // Calm muted baseline for COMPLETE so PARTIAL / FAILED stand out immediately
+    if (comp === "COMPLETE") return p.muted(label);
+    if (comp === "PARTIAL") return p.medium(label);
+    if (comp === "FAILED") return p.critical(label);
     return p.muted(label);
   };
   const fmtReview = (skill: SkillAudit): string => {
-    if (skill.unreviewedCount) return p.warn(`${skill.unreviewedCount} 待复核`);
+    if (skill.unreviewedCount) return p.dim(`${skill.unreviewedCount} 待复核`);
     const label = reviewCell(skill);
-    if (label === "确认风险") return p.err(label);
+    if (label === "确认风险") return p.critical(label);
     if (label === "已复核" || label === "误报") return p.ok(label);
     return p.muted(label);
   };

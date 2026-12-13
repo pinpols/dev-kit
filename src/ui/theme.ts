@@ -72,6 +72,31 @@ export function tildePath(path: string, home = process.env.HOME || homedir()): s
   return path;
 }
 
+/**
+ * Single source of truth for DevKit's semantic color tokens.
+ *
+ * Principle: healthy/baseline states (`COMPLETE`, `INFO`, `0`, `—`) stay calm
+ * and muted so real risks (`CRITICAL` > `HIGH` > `MEDIUM` > `LOW`) stand out
+ * in a clear 4-step severity ladder.
+ */
+export const COLORS = {
+  fg: "#F8FAFC",
+  fgSecondary: "#94A3B8",
+  fgMuted: "#64748B",
+  border: "#475569",
+  selectBg: "#1E293B",
+  brand: "#38BDF8",
+  accent: "#38BDF8",
+  ok: "#34D399",
+  critical: "#F43F5E",
+  high: "#FB923C",
+  medium: "#FBBF24",
+  low: "#93C5FD",
+  info: "#64748B",
+  warn: "#FBBF24",
+  err: "#F43F5E",
+} as const;
+
 export interface Palette {
   color: boolean;
   white: (s: string) => string;
@@ -82,6 +107,10 @@ export interface Palette {
   dim: (s: string) => string;
   border: (s: string) => string;
   ok: (s: string) => string;
+  critical: (s: string) => string;
+  high: (s: string) => string;
+  medium: (s: string) => string;
+  low: (s: string) => string;
   warn: (s: string) => string;
   err: (s: string) => string;
   info: (s: string) => string;
@@ -102,19 +131,23 @@ export function palette(plain = false): Palette {
     };
   return {
     color,
-    white: fg("248;250;252", "97", false), // slate-50
-    brand: fg("56;189;248", "36", true), // sky-400
-    brandMid: fg("103;232;249", "36", true), // cyan-300
-    brandEnd: fg("129;140;248", "34", true), // indigo-400
-    bold: fg("248;250;252", "97", true), // bold slate-50
-    dim: fg("148;163;184", "37"), // slate-400
-    border: fg("71;85;105", "90"), // slate-600
-    ok: fg("52;211;153", "32"), // emerald-400
-    warn: fg("251;191;36", "33"), // amber-400
-    err: fg("251;113;133", "31"), // rose-400
-    info: fg("56;189;248", "36"), // sky-400
-    muted: fg("100;116;139", "90"), // slate-500
-    accent: fg("56;189;248", "36"), // sky-400
+    white: fg("248;250;252", "97", false), // #F8FAFC
+    brand: fg("56;189;248", "36", true), // #38BDF8
+    brandMid: fg("103;232;249", "36", true), // #67E8F9
+    brandEnd: fg("129;140;248", "34", true), // #818CF8
+    bold: fg("248;250;252", "97", true), // bold #F8FAFC
+    dim: fg("148;163;184", "37"), // #94A3B8
+    border: fg("71;85;105", "90"), // #475569
+    ok: fg("52;211;153", "32"), // #34D399
+    critical: fg("244;63;94", "31", true), // bold #F43F5E (P0)
+    high: fg("251;146;60", "31", false), // #FB923C (P1)
+    medium: fg("251;191;36", "33", false), // #FBBF24 (P2)
+    low: fg("147;197;253", "36", false), // #93C5FD (P3)
+    warn: fg("251;191;36", "33"), // #FBBF24
+    err: fg("244;63;94", "31"), // #F43F5E
+    info: fg("100;116;139", "90"), // #64748B (advisory, calm)
+    muted: fg("100;116;139", "90"), // #64748B
+    accent: fg("56;189;248", "36"), // #38BDF8
     selectBg: (s: string) =>
       color ? (tc ? `\x1b[48;2;30;41;59m${s}\x1b[0m` : `\x1b[7m${s}\x1b[0m`) : s,
   };

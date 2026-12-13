@@ -111,21 +111,28 @@ function WorkbenchApp({
     const unsub = tm.subscribe((task, event) => {
       setRunningTasks([...tm.running()]);
       if (event === "finish") {
-        const exitLabel =
+        const dot =
           task.state === "done"
-            ? `\x1b[38;2;52;211;153m✓ 完成\x1b[0m`
+            ? "\x1b[38;2;52;211;153m●\x1b[0m"
+            : task.state === "cancelled" || task.exitCode === 1 || task.exitCode === 3
+              ? "\x1b[38;2;251;191;36m●\x1b[0m"
+              : "\x1b[38;2;244;63;94m●\x1b[0m";
+        const statusBadge =
+          task.state === "done"
+            ? "\x1b[38;2;52;211;153m✓ 完成\x1b[0m"
             : task.state === "cancelled"
-              ? `\x1b[38;2;251;191;36m▲ 已取消\x1b[0m`
+              ? "\x1b[38;2;251;191;36m⊘ 已取消\x1b[0m"
               : task.exitCode === 1
-                ? `\x1b[38;2;251;191;36m▲ 发现风险或警告\x1b[0m`
+                ? "\x1b[38;2;251;191;36m▲ 发现风险\x1b[0m"
                 : task.exitCode === 3
-                  ? `\x1b[38;2;251;191;36m▲ 部分检查不完整或执行失败\x1b[0m`
-                  : `\x1b[38;2;251;113;133m✖ 执行失败（退出码 ${task.exitCode ?? 2}）\x1b[0m`;
-        const header = `  ${exitLabel} \x1b[1;38;2;248;250;252m${task.command}\x1b[0m \x1b[38;2;100;116;139m[${task.id} · ${formatElapsed(task.startedAt, task.finishedAt)}]\x1b[0m`;
+                  ? "\x1b[38;2;251;191;36m▲ 部分不完整\x1b[0m"
+                  : `\x1b[38;2;244;63;94m✕ 失败 (${task.exitCode ?? 2})\x1b[0m`;
+        const elapsed = `\x1b[38;2;100;116;139m(${formatElapsed(task.startedAt, task.finishedAt)})\x1b[0m`;
+        const header = `  ${dot} \x1b[1;38;2;248;250;252m${task.command}\x1b[0m  ${statusBadge}  ${elapsed}`;
         const parts = [header];
         if (task.stdout.trimEnd()) parts.push(task.stdout.trimEnd());
         if (task.stderr.trimEnd())
-          parts.push(`\x1b[38;2;251;113;133m${task.stderr.trimEnd()}\x1b[0m`);
+          parts.push(`  \x1b[38;2;244;63;94m${task.stderr.trimEnd()}\x1b[0m`);
         writeScrollback(`${parts.join("\n")}\n\n`);
       }
     });

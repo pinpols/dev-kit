@@ -105,3 +105,12 @@ export const modeOptions = (): OptionSpec[] => [
   flag(["--plain"], "plain", "纯文本终端输出", { exclusive: "mode" }),
   flag(["--json"], "json", "输出 JSON", { exclusive: "mode" }),
 ];
+
+/** Shared report-output options reused by doctor, skills scan, and all check modules. */
+export const reportOptions = (): OptionSpec[] => [
+  flag(["--report"], "report", "输出全部报告（MD/HTML/CSV）"),
+  append(["--report-format"], "reportFormats", "按需输出报告格式：md · html · csv（可重复）", {
+    choices: ["md", "html", "csv"],
+  }),
+  str(["--output-dir"], "outputDir"),
+];

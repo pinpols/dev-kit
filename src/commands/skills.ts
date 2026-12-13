@@ -4,7 +4,15 @@ import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Registry } from "../cli/registry.ts";
-import { append, type CommandSpec, flag, int, type OptionSpec, str } from "../cli/spec.ts";
+import {
+  append,
+  type CommandSpec,
+  flag,
+  int,
+  type OptionSpec,
+  reportOptions,
+  str,
+} from "../cli/spec.ts";
 import { expandUser } from "../core/config.ts";
 import { Database } from "../core/db.ts";
 import { openCommand } from "../core/platform.ts";
@@ -324,11 +332,7 @@ export function registerSkills(reg: Registry): void {
       flag(["--refresh"], "refresh", "忽略已有缓存并重扫"),
       flag(["--no-db"], "noDb", "不使用 SQLite（无缓存/复核）"),
       db(),
-      flag(["--report"], "report", "输出全部报告（MD/HTML/CSV）"),
-      append(["--report-format"], "reportFormats", "按需输出报告格式：md · html · csv（可重复）", {
-        choices: ["md", "html", "csv"],
-      }),
-      str(["--output-dir"], "outputDir"),
+      ...reportOptions(),
       append(["--extra"], "extra", "额外 Skill 根目录", { default: [] }),
       int(["--limit"], "limit", "仅扫描前 N 个内容唯一项", positive),
       flag(["--open"], "open", "生成后打开 HTML", { exclusive: "open" }),

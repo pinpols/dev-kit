@@ -31,7 +31,18 @@ devkit ❯ /exit
 | `tasks` / `tasks cancel [id]` | 查看或取消后台非阻塞运行中的任务 |
 | `open` / `open ` | 打开最新生成的报告；输入 `open `（空格）或 `open <编号>` 弹出多任务报告上下选择器 |
 | `cd <目录>` / `pwd` | 切换工作台当前目录（支持 `~` 与 `cd -`）；切换后 `--report` 默认保存到新目录 |
+| `cat` / `cat hat` / `pet` | 切换 4 套小猫皮肤（`chibi`/`drape`/`sit`/`classic` 或 `1-4`/`random`）、帽子（`crown`/`tophat`/`halo`/`wizard`/`beanie`/`propeller`/`none`）、开关（`on`/`off`）与 5 帧飘心互动 |
 | `Esc` | 多级动作：收起下拉 → 清空输入/快捷项 → 取消运行中任务 → 空闲双击退出 |
+
+伴侣小猫支持在 `~/.config/devkit/config.toml` 中持久化配置（也可被环境变量 `DEVKIT_CAT` / `DEVKIT_CAT_STYLE` / `DEVKIT_CAT_HAT` / `DEVKIT_CAT_SLEEP` 覆盖）：
+
+```toml
+[mascot]
+enabled = true        # false 或 DEVKIT_CAT=0 关闭
+style = "random"      # random | chibi | drape | sit | classic
+hat = "random"        # random | none | crown | tophat | halo | wizard | beanie | propeller
+sleep_seconds = 8     # 无操作入睡秒数（1..600）
+```
 
 ### 全局报告输出控制
 

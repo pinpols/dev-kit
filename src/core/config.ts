@@ -14,6 +14,18 @@ function kind(v: unknown): string {
   return typeof v;
 }
 
+const MASCOT_STYLES = new Set(["random", "chibi", "drape", "sit", "classic"]);
+const MASCOT_HATS = new Set([
+  "random",
+  "none",
+  "crown",
+  "tophat",
+  "halo",
+  "wizard",
+  "beanie",
+  "propeller",
+]);
+
 /** Validated defaults; throws Error on any invalid override. */
 export function loadConfig(home = homedir()): Config {
   const config: Config = structuredClone(defaults);
@@ -37,14 +49,20 @@ export function loadConfig(home = homedir()): Config {
     for (const [key, value] of Object.entries(values)) {
       const def = config[group]![key];
       if (def === undefined || kind(value) !== kind(def)) throw new Error("invalid config field");
-      if (
-        kind(value) === "int" &&
-        !((value as number) >= 1 && (value as number) <= (key === "jobs" ? 32 : 2147483647))
-      ) {
-        throw new Error("invalid config range");
+      if (kind(value) === "int") {
+        const max = key === "jobs" ? 32 : key === "sleep_seconds" ? 600 : 2147483647;
+        if (!((value as number) >= 1 && (value as number) <= max)) {
+          throw new Error("invalid config range");
+        }
       }
-      if (typeof value === "string" && !(value.startsWith("/") || value.startsWith("~/"))) {
-        throw new Error("expected absolute path");
+      if (typeof value === "string") {
+        if (group === "mascot" && key === "style") {
+          if (!MASCOT_STYLES.has(value)) throw new Error("invalid mascot style");
+        } else if (group === "mascot" && key === "hat") {
+          if (!MASCOT_HATS.has(value)) throw new Error("invalid mascot hat");
+        } else if (!(value.startsWith("/") || value.startsWith("~/"))) {
+          throw new Error("expected absolute path");
+        }
       }
       if (Array.isArray(value) && !value.every((v) => typeof v === "string"))
         throw new Error("invalid roots");

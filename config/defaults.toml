@@ -13,3 +13,8 @@ busy_timeout_ms = 5000
 roots = ["~/Projects"]
 [security]
 network_allowed = false
+[mascot]
+enabled = true
+style = "random"
+hat = "random"
+sleep_seconds = 8

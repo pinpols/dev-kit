@@ -49,6 +49,7 @@ TypeScript + Bun 正式版当前提供 `node:readline` 基础工作台，`DEVKIT
 | `skills review list`、`skills review set --help` | 查询或显式记录复核。备注写入本地数据库，不在 CLI 回显 |
 | `skills isolate list`、`skills isolate plan --asset-id ID --reason TEXT` | 查看记录或生成计划。自定义扫描根需在计划时再次用 `--extra` 指定 |
 | `skills isolate apply --plan ID --yes`、`skills isolate restore --id ID --yes` | 执行前校验计划和备份。恢复使用隔离 ID，禁止覆盖 |
+| `skills unify check [--verbose]`、`skills unify apply --yes` | 重复 Skill 保守软链整理：默认只读预演，apply 须显式 `--yes` 并先同盘备份再替换 |
 | `storage status`、`storage check`、`storage prune --dry-run` | 库版本、文件大小与备份，SQLite 快检，过期缓存计数。无删除功能 |
 | `storage backup --db-path PATH` | 一致性快照写到库旁的 backups 目录，返回新文件路径 |
 | `backup verify PATH` | 检查 DevKit 快照完整性、迁移校验和和权限 |

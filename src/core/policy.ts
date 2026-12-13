@@ -18,6 +18,8 @@ export async function authorize(args: Args, confirm?: Confirm): Promise<void> {
       operation = `恢复快照 ${args.source} → ${args.dbPath}`;
     } else if (args.isolateCommand === "apply") {
       operation = `隔离计划 ${args.plan}`;
+    } else if (args.unifyCommand === "apply") {
+      operation = `整理重复 Skills 为软链（主仓库 ${args.master ?? "~/.cc-switch/skills"}）`;
     } else {
       operation = `恢复隔离记录 ${args.isolationId}`;
     }

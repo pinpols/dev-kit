@@ -31,6 +31,7 @@ import {
   sortedUnique,
 } from "../modules/skills/pyutil.ts";
 import { findFinding, latestReviews, ReviewStore } from "../modules/skills/review.ts";
+import { formatUnifyText, runUnify } from "../modules/skills/unify.ts";
 import { showSummary, TerminalProgress } from "../ui/skills-terminal.ts";
 
 const positive = { positive: true };
@@ -232,6 +233,17 @@ function listReports(args: Args): Result {
   return result(paths, paths.join("\n") || "没有找到扫描报告");
 }
 
+async function unifySkills(args: Args): Promise<Result> {
+  const res = await runUnify({
+    apply: args.unifyCommand === "apply",
+    master: args.master,
+    extra: [...(args.extra ?? [])],
+    backupBase: args.backupDir,
+  });
+  const { exitCode, ...data } = res;
+  return result(data, formatUnifyText(res, { verbose: Boolean(args.verbose) }), exitCode);
+}
+
 const db = (): OptionSpec => str(["--db-path"], "dbPath");
 const jsonFlag = (help?: string): OptionSpec => flag(["--json"], "json", help);
 
@@ -240,6 +252,7 @@ export function registerSkills(reg: Registry): void {
     skills: "Skills 安全审计（双引擎、只读、可复核）",
     "skills review": "人工复核与精确误报管理",
     "skills isolate": "可恢复隔离（计划/执行/恢复，禁止删除）",
+    "skills unify": "重复 Skill 保守软链整理（默认只读预演，变更先备份）",
   };
   const add = (spec: CommandSpec) => reg.add(spec, "skills", groups);
 
@@ -347,5 +360,32 @@ export function registerSkills(reg: Registry): void {
     summary: "列出新旧报告",
     options: [str(["--output-dir"], "outputDir"), jsonFlag()],
     handler: listReports,
+  });
+
+  add({
+    path: ["skills", "unify", "check"],
+    summary: "预演重复 Skill 合并为软链（只读不写入）",
+    options: [
+      str(["--master"], "master", "主仓库目录（默认 ~/.cc-switch/skills）"),
+      append(["--extra"], "extra", "额外 Skill 根目录", { default: [] }),
+      flag(["--verbose", "-v"], "verbose", "显示 SKIP/SHARED/KEEP 完整日志"),
+      flag(["--plain"], "plain", "纯文本输出", { exclusive: "mode" }),
+      flag(["--json"], "json", "输出 JSON", { exclusive: "mode" }),
+    ],
+    handler: unifySkills,
+  });
+  add({
+    path: ["skills", "unify", "apply"],
+    summary: "将与主仓库完全一致的重复 Skill 备份后转为软链",
+    requiresYes: true,
+    options: [
+      str(["--master"], "master", "主仓库目录（默认 ~/.cc-switch/skills）"),
+      append(["--extra"], "extra", "额外 Skill 根目录", { default: [] }),
+      str(["--backup-dir"], "backupDir", "备份与报告根目录（默认 ~/skills-reports）"),
+      flag(["--yes"], "yes", "确认整理；缺省拒绝执行"),
+      flag(["--plain"], "plain", "纯文本输出", { exclusive: "mode" }),
+      flag(["--json"], "json", "输出 JSON", { exclusive: "mode" }),
+    ],
+    handler: unifySkills,
   });
 }

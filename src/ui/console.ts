@@ -60,7 +60,7 @@ export function showChecks(rows: Check[], plain: boolean): string {
   if (counts.ERROR) summaryParts.push(p.err(`${counts.ERROR} 项异常`));
   if (counts.OTHER) summaryParts.push(p.muted(`${counts.OTHER} 项跳过/信息`));
 
-  lines.push(divider(cols, p));
+  lines.push(`  ${divider(Math.max(38, cols - 2), p)}`);
   if (summaryParts.length) lines.push(`  ${summaryParts.join(p.dim(" · "))}`);
   return lines.join("\n");
 }

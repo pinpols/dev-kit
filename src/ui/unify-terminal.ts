@@ -46,9 +46,10 @@ export function formatUnifyTerminal(
     }
   };
 
+  const padL = p.color ? "  " : "";
   const lines: string[] = [
-    `${p.brand("Skills 重复整理")} ${p.dim("·")} ${res.mode === "apply" ? p.warn(modeLabel) : p.dim(modeLabel)}`,
-    `${p.dim("主仓库:")} ${tildePath(res.master)}`,
+    `${padL}${p.brand("Skills 重复整理")} ${p.dim("·")} ${res.mode === "apply" ? p.warn(modeLabel) : p.dim(modeLabel)}`,
+    `${padL}${p.dim("主仓库:")} ${tildePath(res.master)}`,
   ];
 
   const shown = res.records.filter(
@@ -60,7 +61,7 @@ export function formatUnifyTerminal(
       const displayPath = tildePath(r.path);
       const displayMsg = r.message ? r.message.replaceAll(res.master, tildePath(res.master)) : "";
       lines.push(
-        `${fmtTag(r.status)} ${p.bold(padVisible(displayPath, 42))}${displayMsg ? `  ${p.dim(displayMsg)}` : ""}`,
+        `${padL}${fmtTag(r.status)} ${p.bold(padVisible(displayPath, 42))}${displayMsg ? `  ${p.dim(displayMsg)}` : ""}`,
       );
     }
   }
@@ -75,15 +76,15 @@ export function formatUnifyTerminal(
   });
 
   lines.push("");
-  lines.push(`${p.dim("汇总:")} ${parts.join(p.dim(" · ")) || "无记录"}`);
+  lines.push(`${padL}${p.dim("汇总:")} ${parts.join(p.dim(" · ")) || "无记录"}`);
   if (res.backup_dir) {
-    lines.push(`${p.dim("备份与报告:")} ${tildePath(res.backup_dir)}`);
+    lines.push(`${padL}${p.dim("备份与报告:")} ${tildePath(res.backup_dir)}`);
   } else if (res.mode === "dry-run") {
     const planCount = res.counts.PLAN ?? 0;
     lines.push(
       planCount > 0
-        ? `${p.dim("下一步:")} 确认无误后执行 ${p.accent("devctl skills unify apply --yes")} ${p.dim(`（共 ${planCount} 项可合并）`)}`
-        : `${p.dim("状态:")} ${p.ok("无需合并")}`,
+        ? `${padL}${p.dim("下一步:")} 确认无误后执行 ${p.accent("devctl skills unify apply --yes")} ${p.dim(`（共 ${planCount} 项可合并）`)}`
+        : `${padL}${p.dim("状态:")} ${p.ok("无需合并")}`,
     );
   }
   return lines.join("\n");

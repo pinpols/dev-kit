@@ -1,11 +1,15 @@
 /**
- * Claude-Code-grade interactive workbench powered by React + Ink (non-fullscreen).
+ * Claude-Code-style interactive workbench powered by React + Ink (non-fullscreen).
  *
- * Uses Yoga Flexbox layout for true dynamic terminal resizing (zero manual ANSI
- * cursor arithmetic), `<Static>` for native scrollback preservation, and
- * `suspendTerminal` so commands stream native stdout/stderr and handle SIGINT
- * cleanly. Loaded on demand ONLY in interactive color TTYs when
- * `DEVKIT_BASIC !== "1"`; direct commands never import React or Ink.
+ * Design borrowed from Claude Code (`src/hooks/useTypeahead.tsx`, `src/ink/ink.tsx`):
+ *   - Welcome header printed once before Ink mounts so short terminals never
+ *     duplicate header lines into scrollback.
+ *   - Ink manages only the compact input bar + scrollable candidate dropdown +
+ *     status bar via Yoga Flexbox (`width="100%"`, zero manual ANSI clear).
+ *   - Scrollable sliding window over ALL candidates (preserving selected item
+ *     by key as the user types).
+ *   - Commands execute inside `suspendTerminal()` with native stdout/stderr
+ *     streaming, SIGINT cancellation, and clean exit-code reporting.
  */
 import { Box, render, Text, useApp, useInput, useWindowSize } from "ink";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,9 +20,41 @@ import { VERSION } from "../version.ts";
 import { suggestions } from "./candidates.ts";
 import type { Session } from "./session.ts";
 
-const MAX_ITEMS = 8;
+const PAGE_SIZE = 8;
 
-function WorkbenchApp({ registry, session }: { registry: Registry; session: Session }) {
+function printWelcomeHeader(statusText: string, cwd: string): void {
+  const amber = (s: string) => `\x1b[1;38;2;245;158;11m${s}\x1b[0m`;
+  const cream = (s: string) => `\x1b[38;2;254;243;199m${s}\x1b[0m`;
+  const pink = (s: string) => `\x1b[38;2;251;113;133m${s}\x1b[0m`;
+  const white = (s: string) => `\x1b[1;38;2;248;250;252m${s}\x1b[0m`;
+  const slate = (s: string) => `\x1b[38;2;148;163;184m${s}\x1b[0m`;
+  const muted = (s: string) => `\x1b[38;2;100;116;139m${s}\x1b[0m`;
+  const sky = (s: string) => `\x1b[38;2;56;189;248m${s}\x1b[0m`;
+
+  const lines = [
+    "",
+    `  ${amber("/\\___/\\")}    ${white("DevKit")} ${slate(`v${VERSION}`)}`,
+    ` ${amber("(")} ${cream("◕")} ${pink("ᴥ")} ${cream("◕")} ${amber(")")}   ${slate("本地工作台 · 默认离线 · 只读优先")}`,
+    `  ${amber("╰─")}${sky("═══")}${amber("─╯")}    ${muted(cwd)}`,
+    "",
+    `  ${cream(statusText)}`,
+    `  ${slate("输入")} ${sky("/")} ${slate("浏览命令与实时候选 ·")} ${sky("/doctor")} ${slate("环境体检 ·")} ${sky("/help")} ${slate("帮助")}`,
+    "",
+  ];
+  process.stdout.write(`${lines.join("\n")}\n`);
+}
+
+function WorkbenchApp({
+  registry,
+  session,
+  initialStatus,
+  cwd,
+}: {
+  registry: Registry;
+  session: Session;
+  initialStatus: string;
+  cwd: string;
+}) {
   const { exit, suspendTerminal } = useApp();
   const { columns } = useWindowSize();
   const cols = Math.max(40, columns || 80);
@@ -31,6 +67,7 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
   const [dismissed, setDismissed] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const prevSelectedKeyRef = useRef<string | null>(null);
   const historyRef = useRef<string[]>([]);
   const histIdxRef = useRef(-1);
   const savedBufRef = useRef("");
@@ -39,30 +76,53 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
     if (dismissed || !buf.startsWith("/")) {
       return { prefixLen: 0, items: [] as Array<[string, string]> };
     }
-    const [pLen, map] = suggestions(registry, modulePath, buf);
+    // Compute suggestions based on text up to cursor so mid-line edits work cleanly.
+    const head = buf.slice(0, cursor);
+    const [pLen, map] = suggestions(registry, modulePath, head);
     return { prefixLen: pLen, items: [...map.entries()] };
-  }, [registry, modulePath, buf, dismissed]);
+  }, [registry, modulePath, buf, cursor, dismissed]);
 
+  // Preserve selection by candidate key across filter changes (Claude Code pattern).
   useEffect(() => {
     if (items.length === 0) {
       setSelected(0);
       setNavigated(false);
-    } else if (selected >= items.length) {
-      setSelected(0);
+      prevSelectedKeyRef.current = null;
+      return;
     }
-  }, [items.length, selected]);
+    const prevKey = prevSelectedKeyRef.current;
+    if (prevKey) {
+      const idx = items.findIndex(([k]) => k === prevKey);
+      if (idx >= 0) {
+        setSelected(idx);
+        return;
+      }
+    }
+    if (selected >= items.length) setSelected(0);
+  }, [items, selected]);
+
+  const selectIndex = (idx: number) => {
+    setSelected(idx);
+    prevSelectedKeyRef.current = items[idx]?.[0] ?? null;
+  };
 
   const applyCandidate = (idx: number) => {
     const picked = items[idx];
     if (!picked) return;
     const [word] = picked;
-    const chars = [...buf];
-    const base = prefixLen > 0 ? chars.slice(0, chars.length - prefixLen).join("") : buf;
-    const addSpace = !word.endsWith("=");
-    const next = `${base}${word}${addSpace ? " " : ""}`;
+    const headChars = [...buf.slice(0, cursor)];
+    const tail = buf.slice(cursor);
+    const base =
+      prefixLen > 0
+        ? headChars.slice(0, headChars.length - prefixLen).join("")
+        : buf.slice(0, cursor);
+    const addSpace = !word.endsWith("=") && !tail.startsWith(" ");
+    const inserted = `${base}${word}${addSpace ? " " : ""}`;
+    const next = `${inserted}${tail}`;
     setBuf(next);
-    setCursor(next.length);
+    setCursor(inserted.length);
     setSelected(0);
+    prevSelectedKeyRef.current = null;
     setNavigated(false);
     setDismissed(false);
   };
@@ -79,6 +139,7 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
     setBuf("");
     setCursor(0);
     setSelected(0);
+    prevSelectedKeyRef.current = null;
     setNavigated(false);
     setDismissed(false);
     histIdxRef.current = -1;
@@ -92,10 +153,15 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
     let keep = true;
     try {
       await suspendTerminal(async () => {
+        const prefix = modulePath.length
+          ? `\x1b[1;38;2;248;250;252m${modulePath.join(" / ")}\x1b[0m `
+          : "";
         process.stdout.write(
-          `\x1b[38;2;56;189;248m❯\x1b[0m \x1b[1;38;2;248;250;252m${trimmed}\x1b[0m\n`,
+          `${prefix}\x1b[38;2;56;189;248m❯\x1b[0m \x1b[1;38;2;248;250;252m${trimmed}\x1b[0m\n`,
         );
         keep = await session.execute(trimmed, remember, {
+          quietExitCode: true,
+          compactNav: true,
           confirm: async (operation) => {
             const { createInterface } = await import("node:readline");
             const rl = createInterface({
@@ -154,6 +220,7 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
         setBuf("");
         setCursor(0);
         setSelected(0);
+        prevSelectedKeyRef.current = null;
         setNavigated(false);
         setDismissed(false);
         return;
@@ -161,6 +228,14 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
 
       if (key.ctrl && input === "d") {
         if (buf.length === 0) exit();
+        return;
+      }
+
+      if (key.ctrl && input === "l") {
+        void suspendTerminal(() => {
+          process.stdout.write("\x1b[2J\x1b[H");
+          printWelcomeHeader(initialStatus, cwd);
+        });
         return;
       }
 
@@ -176,6 +251,7 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
       }
 
       if (key.return) {
+        // W1.6 contract: selecting a navigated candidate fills it, NEVER executes directly.
         if (navigated && items.length > 0) {
           applyCandidate(selected);
           return;
@@ -186,8 +262,7 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
 
       if (key.downArrow) {
         if (items.length > 0) {
-          const cap = Math.min(items.length, MAX_ITEMS);
-          setSelected((s) => (s + 1) % cap);
+          selectIndex((selected + 1) % items.length);
           setNavigated(true);
           return;
         }
@@ -207,8 +282,7 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
 
       if (key.upArrow) {
         if (items.length > 0) {
-          const cap = Math.min(items.length, MAX_ITEMS);
-          setSelected((s) => (s - 1 + cap) % cap);
+          selectIndex((selected - 1 + items.length) % items.length);
           setNavigated(true);
           return;
         }
@@ -267,7 +341,6 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
           setCursor(nb.length);
           setDismissed(false);
           setNavigated(false);
-          setSelected(0);
         }
         return;
       }
@@ -277,7 +350,6 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
         setCursor((c) => c + input.length);
         setDismissed(false);
         setNavigated(false);
-        setSelected(0);
       }
     },
     { isActive: !busy },
@@ -287,15 +359,22 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
   const atCursor = [...buf.slice(cursor)][0] ?? " ";
   const afterCursor = buf.slice(cursor + (cursor < buf.length ? atCursor.length : 0));
 
-  const visibleItems = items.slice(0, MAX_ITEMS);
+  // Sliding window over all items so ↑/↓ reaches every single command & option.
+  const windowStart = Math.max(
+    0,
+    Math.min(selected - Math.floor(PAGE_SIZE / 2), Math.max(0, items.length - PAGE_SIZE)),
+  );
+  const visibleItems = items.slice(windowStart, windowStart + PAGE_SIZE);
   const nameW = Math.min(
     Math.floor(cols * 0.4),
     Math.max(12, ...visibleItems.map(([k]) => Bun.stringWidth(k))) + 2,
   );
+  const aboveCount = windowStart;
+  const belowCount = Math.max(0, items.length - (windowStart + visibleItems.length));
 
   return (
     <Box flexDirection="column" width="100%">
-      {/* Framed full-width input bar (only 4 rows tall so resize never overflows scrollback) */}
+      {/* Framed full-width input bar */}
       <Box
         width="100%"
         borderStyle="single"
@@ -330,11 +409,12 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
         </Text>
       </Box>
 
-      {/* Live candidate dropdown OR bottom status bar */}
+      {/* Scrollable candidate dropdown OR bottom status bar */}
       {visibleItems.length > 0 ? (
         <Box flexDirection="column" width="100%" paddingX={1}>
-          {visibleItems.map(([name, desc], i) => {
-            const isSel = i === selected;
+          {visibleItems.map(([name, desc], offset) => {
+            const realIdx = windowStart + offset;
+            const isSel = realIdx === selected;
             const paddedName = name + " ".repeat(Math.max(0, nameW - Bun.stringWidth(name)));
             return (
               <Box key={name} width="100%" backgroundColor={isSel ? "#1E293B" : undefined}>
@@ -351,7 +431,9 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
           <Box paddingLeft={2}>
             <Text color="#64748B" wrap="truncate-end">
               ↑↓ 选择 · Tab 填入 · Esc 收起 · Enter 提交
-              {items.length > MAX_ITEMS ? ` · 共 ${items.length} 项` : ""}
+              {items.length > PAGE_SIZE
+                ? ` · ${selected + 1}/${items.length}${aboveCount ? ` ↑${aboveCount}` : ""}${belowCount ? ` ↓${belowCount}` : ""}`
+                : ""}
             </Text>
           </Box>
         </Box>
@@ -361,34 +443,11 @@ function WorkbenchApp({ registry, session }: { registry: Registry; session: Sess
             <Text color="#38BDF8">[DevKit v{VERSION}]</Text> <Text color="#34D399">离线只读</Text>
             {modulePath.length > 0 && <Text color="#94A3B8"> /{modulePath.join(" / ")}</Text>}
           </Text>
-          {cols >= 68 && <Text color="#64748B">Tab 补全 · /help 帮助 · /exit 退出</Text>}
+          {cols >= 68 && <Text color="#64748B">Tab 补全 · Ctrl+L 清屏 · /exit 退出</Text>}
         </Box>
       )}
     </Box>
   );
-}
-
-function printWelcomeHeader(statusText: string, cwd: string): void {
-  const amber = (s: string) => `\x1b[1;38;2;245;158;11m${s}\x1b[0m`;
-  const cream = (s: string) => `\x1b[38;2;254;243;199m${s}\x1b[0m`;
-  const pink = (s: string) => `\x1b[38;2;251;113;133m${s}\x1b[0m`;
-  const white = (s: string) => `\x1b[1;38;2;248;250;252m${s}\x1b[0m`;
-  const slate = (s: string) => `\x1b[38;2;148;163;184m${s}\x1b[0m`;
-  const muted = (s: string) => `\x1b[38;2;100;116;139m${s}\x1b[0m`;
-  const sky = (s: string) => `\x1b[38;2;56;189;248m${s}\x1b[0m`;
-
-  // Printed once before Ink starts so resizing or short windows never duplicate the header.
-  const lines = [
-    "",
-    `  ${amber("/\\___/\\")}    ${white("DevKit")} ${slate(`v${VERSION}`)}`,
-    ` ${amber("(")} ${cream("◕")} ${pink("ᴥ")} ${cream("◕")} ${amber(")")}   ${slate("本地工作台 · 默认离线 · 只读优先")}`,
-    `  ${amber("╰─")}${sky("═══")}${amber("─╯")}    ${muted(cwd)}`,
-    "",
-    `  ${cream(statusText)}`,
-    `  ${slate("输入")} ${sky("/")} ${slate("浏览全部命令与实时候选 ·")} ${sky("/doctor")} ${slate("环境体检 ·")} ${sky("/help")} ${slate("帮助")}`,
-    "",
-  ];
-  process.stdout.write(`${lines.join("\n")}\n`);
 }
 
 export async function runInkWorkbench(registry: Registry, session: Session): Promise<number> {
@@ -398,11 +457,13 @@ export async function runInkWorkbench(registry: Registry, session: Session): Pro
   } catch {
     data = { state: "unavailable" };
   }
-  printWelcomeHeader(describe(data), process.cwd());
-  const instance = render(<WorkbenchApp registry={registry} session={session} />, {
-    exitOnCtrlC: false,
-    interactive: true,
-  });
+  const statusText = describe(data);
+  const cwd = process.cwd();
+  printWelcomeHeader(statusText, cwd);
+  const instance = render(
+    <WorkbenchApp registry={registry} session={session} initialStatus={statusText} cwd={cwd} />,
+    { exitOnCtrlC: false, interactive: true },
+  );
   await instance.waitUntilExit();
   return 0;
 }

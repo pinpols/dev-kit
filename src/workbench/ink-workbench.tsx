@@ -143,7 +143,7 @@ function WorkbenchApp({
   }, [runningTasks.length]);
 
   const { prefixLen, items } = useMemo(() => {
-    if (dismissed || !buf.startsWith("/")) {
+    if (dismissed || !buf.trim()) {
       return { prefixLen: 0, items: [] as Array<[string, string]> };
     }
     const head = buf.slice(0, cursor);
@@ -262,20 +262,23 @@ function WorkbenchApp({
     histIdxRef.current = -1;
     if (!trimmed) return;
 
-    if (trimmed === "/exit") {
+    if (trimmed === "/exit" || trimmed === "exit") {
       taskManagerRef.current.cancelAll();
       exit();
       return;
     }
 
-    if (!trimmed.startsWith("/") || trimmed.startsWith("/ ")) {
-      showNotice("warn", "请以 / 开头输入命令（输入 / 浏览候选）");
+    if (trimmed.startsWith("/ ")) {
+      showNotice("warn", "请输入命令名，或直接输入 / 浏览全部命令");
       return;
     }
 
+    const commandBody = trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
+    const slashNormalized = `/${commandBody}`;
+
     let words: string[];
     try {
-      words = shlexSplit(trimmed.slice(1));
+      words = shlexSplit(commandBody);
     } catch (e) {
       if (e instanceof ShlexError) {
         showNotice("err", "引号或转义未完成");
@@ -305,14 +308,14 @@ function WorkbenchApp({
       return;
     }
 
-    if (trimmed === "/back") {
+    if (commandBody === "back") {
       session.module = [];
       setModulePath([]);
       showNotice("ok", "已返回根层");
       return;
     }
 
-    if (trimmed === "/" || trimmed === "/help") {
+    if (commandBody === "" || commandBody === "help") {
       const res = await executeCaptured(registry, [...session.module, "--help"]);
       writeScrollback(`${res.stdout}\n`);
       return;
@@ -356,7 +359,7 @@ function WorkbenchApp({
           process.stdout.write(
             `\x1b[38;2;56;189;248m❯\x1b[0m \x1b[1;38;2;248;250;252m${trimmed}\x1b[0m\n`,
           );
-          await session.execute(trimmed, remember, {
+          await session.execute(slashNormalized, remember, {
             quietExitCode: true,
             compactNav: true,
             confirm: async (operation) => {
@@ -642,7 +645,9 @@ function WorkbenchApp({
             <>
               <Text inverse> </Text>
               <Text color="#64748B">
-                {runningTasks.length > 0 ? "任务运行中，可继续输入命令…" : "输入 / 选择命令"}
+                {runningTasks.length > 0
+                  ? "任务运行中，可继续输入命令…"
+                  : "直接输入命令（或 / 浏览全部）"}
               </Text>
             </>
           ) : (

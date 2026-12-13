@@ -508,9 +508,26 @@ function WorkbenchApp({
       }
 
       if (key.return) {
-        if (navigated && items.length > 0) {
-          applyCandidate(selected);
-          return;
+        if (items.length > 0) {
+          const trimmed = buf.trim();
+          const body = trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
+          const head = body.split(/\s+/)[0] ?? "";
+          let isExact = ["exit", "help", "back", "tasks", "open"].includes(head);
+          if (!isExact && body) {
+            try {
+              const words = shlexSplit(body);
+              const parsed = parse(registry, [...modulePath, ...words]);
+              if (parsed.kind === "args" || parsed.kind === "help" || parsed.kind === "version") {
+                isExact = true;
+              }
+            } catch {}
+          }
+          // W1.6: if user navigated or hasn't finished typing an exact command,
+          // Enter accepts the highlighted candidate into the buffer without executing.
+          if (navigated || !isExact) {
+            applyCandidate(selected);
+            return;
+          }
         }
         void submitCommand(buf);
         return;

@@ -88,7 +88,8 @@ def shape(text: str):
 def run(argv: list[str], home: str) -> dict:
     env = {"HOME": home, "DEVKIT_HOME": home, "PATH": "/usr/bin:/bin", "CI": "", "NO_COLOR": "1",
            "LC_ALL": "C.UTF-8", "TERM": "dumb"}
-    exe = [str(ROOT / ".venv/bin/devctl")]
+    venv_exe = Path(sys.executable).parent / "devctl"
+    exe = [str(venv_exe if venv_exe.is_file() else ROOT / ".venv/bin/devctl")]
     p = subprocess.run(exe + argv, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL,
                        timeout=120, cwd=home)
     return {"exit": p.returncode, "stdout": p.stdout, "stderr": p.stderr}

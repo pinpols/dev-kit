@@ -1,12 +1,12 @@
 /**
- * Replays the Python-generated golden corpus (tests/golden/corpus/corpus.json)
+ * Replays the Python-generated golden corpus (legacy-py/tests/golden/corpus/corpus.json)
  * against the TypeScript CLI. Cases move into PORTED as their phase lands.
  */
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import corpus from "../tests/golden/corpus/corpus.json";
+import corpus from "../legacy-py/tests/golden/corpus/corpus.json";
 
 // help text/usage formatting is intentionally not byte-compatible with argparse (design §17.12)
 const LOOSE = new Set(["help_root", "help_skills_scan", "no_args_noninteractive"]);

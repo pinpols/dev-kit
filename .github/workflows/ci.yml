@@ -4,8 +4,7 @@ permissions:
   contents: read
 jobs:
   python:
-    # Frozen V1.4 reference: remains the official implementation until the
-    # user confirms the T6 entry switch (design §17.8).
+    # Frozen V1.4 reference archived under legacy-py/ (design §17.8).
     strategy:
       fail-fast: false
       matrix:
@@ -20,7 +19,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
-      - run: bash -n scripts/install.sh scripts/uninstall.sh && uv run --no-sync ruff check src tests
+      - run: bash -n scripts/install.sh scripts/uninstall.sh && uv run --no-sync ruff check legacy-py/src legacy-py/tests
       # The golden corpus is generated on the pinned local environment; argparse
       # wrapping, JSONDecodeError wording and disk/permission WARN state differ
       # across runners. Cross-language currency is checked by the TS golden

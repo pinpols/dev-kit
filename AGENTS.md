@@ -1,6 +1,6 @@
 # DevKit 开发约束
 
-以 docs/design.md V2.0 为基线：第 1–16 章的安全、只读、离线与报告规则继续有效，第 17 章定义 TypeScript + Bun 迁移。迁移提案获用户批准前，Python V1.4 是唯一正式实现；批准后按 T0→T6 顺序推进，不跳阶段。先完成 W0，再 W1；其他模块逐阶段实施。
+以 docs/design.md V2.0 为基线：第 1–16 章的安全、只读、离线与报告规则继续有效，第 17 章定义 TypeScript + Bun 架构。T0–T6 迁移与本机入口切换已完成，TypeScript + Bun（`src/`）为当前正式实现；Python V1.4 已按用户确认归档至 `legacy-py/` 作只读对照，未经用户另行批准不得删除。
 
 ## 通用红线（与语言无关，始终有效）
 
@@ -11,13 +11,11 @@
 - 每阶段提交测试、已知限制及回滚方案；禁止声称未测试功能已完成。
 - 禁止服务、ORM、消息队列、事件总线、依赖注入容器、插件平台、全屏 TUI、联网遥测、AI SDK。SQLite 仅作嵌入式存储。
 
-## 迁移期规则（Python → TypeScript + Bun）
+## 架构与归档规则（TypeScript + Bun 正式期）
 
-- 方案以 [设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20) 与 [ADR-002](docs/adr-002-typescript-bun.md) 为准，用户已于 2026-12-13 批准并确认：单包 + 目录边界、不引入 zod、增强输入层推迟、发布为单文件。Bun 1.4.5 已按校验和装在 `~/.local/bin/bun`，T0 结果见设计 §17.12。用户确认 T0 结果前，不创建 `package.json`、不改本机入口；确认后才进入 T1。
+- 方案以 [设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20) 与 [ADR-002](docs/adr-002-typescript-bun.md) 为准：单包 + 目录边界、不引入 zod、增强输入层推迟、发布为单文件。Bun 1.4.5 固定于 `.bun-version` 与 `packageManager`。
 - 输出层写 stdout 须等待写回调或设 `process.exitCode`，不得在大输出后直接 `process.exit()`，并要处理 `EPIPE`（S2 实测会截断管道输出）。
-- 迁移期间 Python 只接受正确性与安全缺陷修复，不加新功能；修复后须同步更新黄金契约语料。TS 端以语料对拍作为行为一致的证据，不以人工比对代替。
-- 两端共用同一份 `migrations/*.sql`，迁移校验 SHA-256；TS 与 Python 不得同时写同一数据库，对照时使用独立 `DEVKIT_HOME`。
-- 每个 T 阶段独立提交，附适用 CLI 编号、测试证据、未测项、回滚命令。T6 才允许切换入口，且需用户确认；Python 代码只归档到 `legacy-py/`，未经用户另行批准不得删除。
+- `legacy-py/` 为冻结的 Python V1.4 只读对照归档（另有 `py-v1.4-final` 标签可回滚），不再新增功能；SQL 迁移文件以 `src/migrations/*.sql` 为准，并与 `legacy-py/src/devkit/migrations/*.sql` 保持 SHA-256 一致（由 `test/golden-schema.test.ts` 强制）。TS 与 Python 对照时不得同时写同一数据库，须使用独立 `DEVKIT_HOME`。
 - 引用 OpenCode、Gemini CLI 的做法必须附固定提交链接（现用 OpenCode `e63e5a4`、Gemini CLI `1ae374f`，见设计 §17.2）；未核对的参考只能标注“未核对”，不得据此新增依赖或结构。OpenCode 的 effect、drizzle、Hono、OpenTUI 不采用。
 
 ## 目标技术栈（TS 阶段适用）
@@ -62,6 +60,6 @@
 
 ## 验证命令
 
-- Python 阶段：`uv sync --locked`、`uv run --no-sync pytest -q`、`uv run --no-sync ruff check src tests`（含 `tests/test_golden_corpus.py`；有意改变行为时重跑 `tests/golden/generate.py` 并审阅差异）；修改输入层须再执行 `uv sync --locked --extra workbench` 并重跑 pytest。
-- TS 阶段：`bun install --frozen-lockfile`、`bun run typecheck`（`tsc --noEmit`）、`bun run lint`（Biome）、`bun test`，再跑黄金契约对拍；发布前 `bun build --compile` 并验证 `--help`、`doctor --json`、安装与回滚。
+- TS 正式门禁：`bun install --frozen-lockfile`、`bun run typecheck`（`tsc --noEmit`）、`bun run lint`（Biome）、`bun test`、`GOLDEN_ALL=1 bun test test/golden.test.ts`；发布前 `bun run build` 并验证 `--help`、`doctor --json`、安装与回滚。
+- Python 只读归档对照：`uv sync --locked`、`uv run --no-sync ruff check legacy-py/src legacy-py/tests`、`uv run --no-sync pytest -q`。
 - 修改输入层须复核直接调用不加载编辑器，伪终端、降级、取消、JSON 和历史隔离均正常。

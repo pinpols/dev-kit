@@ -6,8 +6,14 @@ from pathlib import Path
 
 def resource(name: str) -> Path:
     package = Path(__file__).resolve().parents[1]
-    packaged = package / "config" / name
-    return packaged if packaged.is_file() else package.parents[1] / "config" / name
+    for candidate in (
+        package / "config" / name,
+        package.parents[1] / "config" / name,
+        package.parents[2] / "config" / name,
+    ):
+        if candidate.is_file():
+            return candidate
+    return package.parents[1] / "config" / name
 
 
 def load_config() -> dict:

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseCisco, parseNvidia } from "../src/modules/skills/parsers.ts";
 
-export const FIXTURES = join(import.meta.dir, "..", "tests", "fixtures", "scans");
+export const FIXTURES = join(import.meta.dir, "..", "legacy-py", "tests", "fixtures", "scans");
 
 export const EXIT_CODES: Record<string, number> = {
   "cisco_info.json": 0,

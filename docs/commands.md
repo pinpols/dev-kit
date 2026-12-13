@@ -1,6 +1,6 @@
 # DevKit 命令与工作台
 
-在仓库中先执行 `uv sync --locked`。下文的 `devctl` 可写成 `uv run devctl`。安装包只注册这一个可执行文件，原来的 `skillsctl` 保持独立。
+通过 `scripts/install.sh --build` 安装后直接使用 `devctl`（仓库内开发可用 `bun run dev -- ...`）。安装只注册 `devctl` 一个可执行文件，原来的 `skillsctl` 保持独立。
 
 ## 交互工作台
 
@@ -15,11 +15,11 @@ devkit ❯ /status
 devkit ❯ /exit
 ```
 
-根层也可用 `/skills scan --inventory-only --no-db`。盘点仍会生成报告。用 `/help` 查看本层帮助，Tab 补全命令、选项及静态枚举。只记住无参数的 `/doctor`、`/modules`、`/status`，仅在本次会话内用上下键调取。基础模式无 readline，或 TERM=dumb 时手动逐行输入。空行不重放，Ctrl-C 取消，空闲 Ctrl-D 退出。不会把输入当作 Shell。
+根层也可用 `/skills scan --inventory-only --no-db`。盘点仍会生成报告。用 `/help` 查看本层帮助，Tab 补全命令、选项及静态枚举。只记住无参数的 `/doctor`、`/modules`、`/status`，仅在本次会话内用上下键调取。`TERM=dumb` 或无法安全控制历史时退回逐行输入。空行不重放，Ctrl-C 取消，空闲 Ctrl-D 退出。不会把输入当作 Shell。
 
 ### 增强输入与降级
 
-一次启动用 `uv run --locked --extra workbench devctl`。也可以先执行 `uv sync --locked --extra workbench` 或 `bash scripts/install.sh --extra workbench`，再用 `uv run --no-sync devctl`。安装 wheel 时选择 `devkit-local[workbench]`。
+TypeScript + Bun 正式版当前提供 `node:readline` 基础工作台，`DEVKIT_BASIC=1` 语义保持；W1.6 增强输入层（实时菜单、模糊候选、Ctrl+R 历史搜索）按设计 §17.6 推迟到迁移后另立 ADR。下表记录归档的 Python V1.4 可选增强层（`legacy-py/`，`uv run --locked --extra workbench devctl`）的行为口径，作为后续 TS 增强层的验收基线：
 
 | 输入 | 效果 |
 |---|---|
@@ -30,7 +30,7 @@ devkit ❯ /exit
 | Ctrl+R | 反向搜索本次会话中允许保存的命令 |
 | Ctrl+C、空闲 Ctrl+D | 取消当前输入或退出。前台运行期间 Ctrl+C 交给任务取消逻辑 |
 
-增强输入显示高亮和快捷键底栏。设置 `NO_COLOR=1` 关闭颜色。设置 `DEVKIT_BASIC=1` 临时使用基础版，未安装增强包时自动使用 readline，无法安全控制历史时退回普通输入。同步任务结束后才能继续输入。
+设置 `NO_COLOR=1` 关闭颜色。设置 `DEVKIT_BASIC=1` 强制使用基础输入。同步任务结束后才能继续输入。
 
 工作台中，隔离执行、隔离恢复和 SQLite 恢复同时要求命令带 `--yes` 并在独立提示中输入 `yes`。空回车、其他回答、EOF 和中断均不授权。直接命令仍按原参数执行，脚本不会出现新的输入等待。
 

@@ -5,6 +5,7 @@ an auxiliary cue; every row keeps its text label.
 """
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 from devkit.modules.skills.models import (
@@ -197,7 +198,7 @@ def show_summary(
             f"[dim]其余 {len(run.skills) - max_rows} 个 Skill 见报告[/dim]"
         )
     if run.report_path:
-        console.print(f"📄 {run.report_path}")
+        console.print(Text(f"📄 {run.report_path}"))
 
 
 class TerminalProgress:
@@ -216,7 +217,7 @@ class TerminalProgress:
                 if not self.quiet:
                     print(
                         f"开始扫描 {payload.get('skills', 0)} 个 Skill / "
-                        f"{payload.get('total_tasks', 0)} 个任务"
+                        f"{payload.get('total_tasks', 0)} 个任务", file=sys.stderr
                     )
                 return
             if self.quiet:
@@ -234,7 +235,7 @@ class TerminalProgress:
                 BarColumn(),
                 TextColumn("{task.completed}/{task.total}"),
                 TimeElapsedColumn(),
-                console=Console(),
+                console=Console(stderr=True),
             )
             self.progress.start()
             self.task_id = self.progress.add_task(

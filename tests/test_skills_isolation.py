@@ -63,6 +63,7 @@ def test_plan_does_not_move_and_apply_restore_roundtrip(tmp_path):
     payload = Path(applied["quarantine_path"]) / "payload"
     assert payload.is_dir()
     manifest = json.loads(Path(applied["manifest_path"]).read_text())
+    assert fingerprint_tree(Path(manifest["backup_path"]))[0] == original_hash
     assert manifest["content_hash"] == original_hash
     assert manifest["original_path"] == str(skill)
     assert manifest["aliases"] == [str(skill)]
@@ -252,3 +253,26 @@ def test_isolation_outside_roots_is_refused(tmp_path):
         )
     assert skill.exists()
     db.close()
+
+
+def test_reject_changed_quarantine_and_backup_failure(tmp_path,monkeypatch):
+    import shutil
+
+    root=tmp_path/"root"
+    skill=make_skill_tree(root,"before")
+    with Database(tmp_path/"db") as db:
+        plan=create_plan(db,asset_id=seed_asset(db,skill),reason="review",operator="tester",
+            roots=[root],quarantine_root=tmp_path/"q",plans_dir=tmp_path/"plans")
+        file=tmp_path/"plans"/f"{plan.plan_id}.json"
+        doc=json.loads(file.read_text())
+        file.write_text(json.dumps({**doc,"quarantine_root":str(tmp_path/"changed")}))
+        with pytest.raises(IsolationError,match="do not match"):
+            apply_plan(db,file)
+        file.write_text(json.dumps(doc))
+
+        def fail(*args,**kwargs):
+            raise OSError("disk full")
+        monkeypatch.setattr(shutil,"copytree",fail)
+        with pytest.raises(IsolationError,match="backup failed"):
+            apply_plan(db,file)
+        assert skill.is_dir()

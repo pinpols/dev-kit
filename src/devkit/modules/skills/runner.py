@@ -18,7 +18,7 @@ def terminate_active() -> None:
         procs = list(_ACTIVE_PROCS)
     for proc in procs:
         try:
-            os.killpg(proc.pid, signal.SIGTERM)
+            os.killpg(proc.pid, signal.SIGKILL)
         except OSError:
             pass
 
@@ -82,6 +82,10 @@ def run_process(
     timed_out = False
     try:
         stdout, stderr = proc.communicate(timeout=max(0.1, timeout))
+    except KeyboardInterrupt:
+        terminate_active()
+        proc.communicate()
+        raise
     except subprocess.TimeoutExpired:
         timed_out = True
         try:

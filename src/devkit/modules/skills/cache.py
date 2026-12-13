@@ -117,12 +117,12 @@ class ScanCache:
             self.delete(key)
             self.misses += 1
             return None
-        if expires <= _utcnow():
+        if expires.tzinfo is None or expires <= _utcnow():
             self.delete(key)
             self.misses += 1
             return None
         evidence = Path(row["evidence_path"]) if row["evidence_path"] else None
-        if evidence is None or not evidence.is_file():
+        if evidence is None or evidence.is_symlink() or not evidence.is_file() or (self.evidence_dir is not None and evidence.resolve().parent != self.evidence_dir.resolve()):
             self.delete(key)
             self.misses += 1
             return None
@@ -143,6 +143,9 @@ class ScanCache:
             self.delete(key)
             self.misses += 1
             return None
+        # The original report directory may have been moved after the scan.
+        result.evidence_path = str(evidence)
+        result.evidence_sha256 = digest
         result.cache_hit = True
         self.hits += 1
         return result

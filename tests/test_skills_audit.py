@@ -102,6 +102,9 @@ def test_scan_writes_reports_db_and_cache_then_hits_cache(tmp_path):
     assert db.execute("SELECT COUNT(*) FROM scan_cache").fetchone()[0] == 1
     db.close()
 
+    # The SQLite row must point to verified cache evidence, not the original report.
+    Path(run.report_path).parent.rename(tmp_path / "archived-report")
+
     def explode(*args, **kwargs):
         raise AssertionError("scanner should not run on a cache hit")
 
@@ -187,6 +190,7 @@ def test_inventory_only_never_runs_scanners(tmp_path):
     def explode(*args, **kwargs):
         raise AssertionError("inventory-only must not run a scanner")
 
+    adapter.probe = explode
     run = run_audit(
         options(tmp_path, root, inventory_only=True),
         run_fn=explode,
@@ -209,3 +213,15 @@ def test_inventory_only_never_runs_scanners(tmp_path):
     assert "— 未扫描" in page
     assert "data-risk=\"UNSCANNED\"" in page
     assert "待复核" not in page
+
+
+def test_refresh_replaces_evidence_for_same_key(tmp_path):
+    root = tmp_path / "root"
+    make_skill_tree(root, "demo")
+    for fixture in ("cisco_info.json", "cisco_clean.json"):
+        run_audit(options(tmp_path, root, refresh=True), run_fn=writer(fixture),
+                  adapters={"cisco": FakeAdapter("cisco", "test", fixture)})
+    cached = run_audit(options(tmp_path, root), run_fn=writer("cisco_info.json"),
+                       adapters={"cisco": FakeAdapter("cisco", "test", "cisco_clean.json")})
+    assert cached.cache_hits == 1
+    assert not cached.skills[0].engines["cisco"].findings

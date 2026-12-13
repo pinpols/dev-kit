@@ -46,7 +46,6 @@ function printWelcomeHeader(statusText: string, cwd: string): void {
     `   ${amber("╰─")}${sky("═══")}${amber("─╯")}    ${muted(cwd)}`,
     "",
     `  ${cream(statusText)}`,
-    `  ${slate("输入")} ${sky("/")} ${slate("浏览命令与实时候选 ·")} ${sky("/doctor")} ${slate("环境体检 ·")} ${sky("/tasks")} ${slate("任务管理")}`,
     "",
   ];
   process.stdout.write(`${lines.join("\n")}\n`);
@@ -617,7 +616,12 @@ function WorkbenchApp({
       )}
 
       {/* Clean borderless prompt aligned to 2-space left gutter */}
-      <Box width={cols} paddingLeft={2} paddingRight={1}>
+      <Box
+        width={cols}
+        paddingLeft={2}
+        paddingRight={1}
+        marginTop={runningTasks.length > 0 ? 1 : 0}
+      >
         <Text wrap="truncate-start">
           {modulePath.length > 0 && (
             <Text color="#F8FAFC" bold>
@@ -631,9 +635,7 @@ function WorkbenchApp({
             <>
               <Text inverse> </Text>
               <Text color="#64748B">
-                {runningTasks.length > 0
-                  ? "任务运行中 · 可继续输入其他命令"
-                  : "输入 / 选择命令 · Tab 补全 · /help 查看全部"}
+                {runningTasks.length > 0 ? "任务运行中，可继续输入命令…" : "输入 / 选择命令"}
               </Text>
             </>
           ) : (
@@ -677,54 +679,48 @@ function WorkbenchApp({
           </Box>
         </Box>
       ) : (
-        <Box paddingLeft={2} paddingRight={1}>
+        <Box paddingLeft={2} paddingRight={1} marginTop={1}>
           <Text wrap="truncate-end">
-            <Text color="#38BDF8">DevKit v{VERSION}</Text>
-            <Text color="#475569"> · </Text>
-            <Text color="#34D399">离线只读</Text>
             {runningTasks.length > 0 && (
               <>
-                <Text color="#475569"> · </Text>
-                <Text color="#FBBF24">{runningTasks.length} 个任务运行中</Text>
+                <Text color="#FBBF24">● {runningTasks.length} 个任务运行中</Text>
+                <Text color="#475569"> │ </Text>
               </>
             )}
             {modulePath.length > 0 && (
               <>
-                <Text color="#475569"> · </Text>
-                <Text color="#94A3B8">/{modulePath.join(" / ")}</Text>
+                <Text color="#38BDF8">/{modulePath.join(" / ")}</Text>
+                <Text color="#475569"> │ </Text>
               </>
             )}
-            {cols >= 68 && (
+            {runningTasks.length > 0 ? (
               <>
-                <Text color="#475569"> │ </Text>
-                {runningTasks.length > 0 ? (
-                  <>
-                    <Text color="#94A3B8">Ctrl-C</Text>
-                    <Text color="#64748B"> 取消 · </Text>
-                    <Text color="#94A3B8">/tasks</Text>
-                    <Text color="#64748B"> 任务 · </Text>
-                    <Text color="#94A3B8">/exit</Text>
-                    <Text color="#64748B"> 退出</Text>
-                  </>
-                ) : buf.startsWith("/") && buf.endsWith(" ") ? (
-                  <>
-                    <Text color="#94A3B8">Enter</Text>
-                    <Text color="#64748B"> 执行 · </Text>
-                    <Text color="#94A3B8">-</Text>
-                    <Text color="#64748B"> 参数 · </Text>
-                    <Text color="#94A3B8">Ctrl+U</Text>
-                    <Text color="#64748B"> 清空</Text>
-                  </>
-                ) : (
-                  <>
-                    <Text color="#94A3B8">Tab</Text>
-                    <Text color="#64748B"> 补全 · </Text>
-                    <Text color="#94A3B8">/tasks</Text>
-                    <Text color="#64748B"> 任务 · </Text>
-                    <Text color="#94A3B8">/exit</Text>
-                    <Text color="#64748B"> 退出</Text>
-                  </>
-                )}
+                <Text color="#94A3B8">Ctrl-C</Text>
+                <Text color="#64748B"> 取消 · </Text>
+                <Text color="#94A3B8">/tasks</Text>
+                <Text color="#64748B"> 任务 · </Text>
+                <Text color="#94A3B8">/exit</Text>
+                <Text color="#64748B"> 退出</Text>
+              </>
+            ) : buf.startsWith("/") && buf.endsWith(" ") ? (
+              <>
+                <Text color="#94A3B8">Enter</Text>
+                <Text color="#64748B"> 执行 · </Text>
+                <Text color="#94A3B8">-</Text>
+                <Text color="#64748B"> 参数 · </Text>
+                <Text color="#94A3B8">Ctrl+U</Text>
+                <Text color="#64748B"> 清空</Text>
+              </>
+            ) : (
+              <>
+                <Text color="#94A3B8">Tab</Text>
+                <Text color="#64748B"> 补全 · </Text>
+                <Text color="#94A3B8">/help</Text>
+                <Text color="#64748B"> 帮助 · </Text>
+                <Text color="#94A3B8">/tasks</Text>
+                <Text color="#64748B"> 任务 · </Text>
+                <Text color="#94A3B8">/exit</Text>
+                <Text color="#64748B"> 退出</Text>
               </>
             )}
           </Text>

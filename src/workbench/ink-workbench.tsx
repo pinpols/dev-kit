@@ -64,7 +64,9 @@ function WorkbenchApp({
   const { exit, suspendTerminal } = useApp();
   const { write: writeScrollback } = useStdout();
   const { columns } = useWindowSize();
-  const cols = Math.max(40, columns || 80);
+  // Keep 2-column safety margin so borders never trigger macOS Terminal auto-wrap
+  // (same SAFETY_MARGIN invariant as Claude Code's MarkdownTable.tsx).
+  const cols = Math.max(40, (columns || 80) - 2);
 
   const taskManagerRef = useRef<TaskManager>(new TaskManager());
   const [modulePath, setModulePath] = useState<string[]>([...session.module]);
@@ -551,7 +553,7 @@ function WorkbenchApp({
   const spin = SPINNER[tick % SPINNER.length]!;
 
   return (
-    <Box flexDirection="column" width="100%">
+    <Box flexDirection="column" width={cols}>
       {/* Live non-blocking background task bar (Claude-Code style) */}
       {runningTasks.length > 0 && (
         <Box flexDirection="column" width="100%" paddingX={1}>

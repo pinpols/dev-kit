@@ -1,0 +1,351 @@
+/** Skills commands (port of devkit/commands/skills.py): scan / review / isolate / reports. */
+import { readdirSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import type { Registry } from "../cli/registry.ts";
+import { append, type CommandSpec, flag, int, type OptionSpec, str } from "../cli/spec.ts";
+import { expandUser } from "../core/config.ts";
+import { Database } from "../core/db.ts";
+import type { Args } from "../core/policy.ts";
+import { type Result, result, UsageError } from "../core/result.ts";
+import { run as runCommand } from "../core/runner.ts";
+import { runAudit, scanOptions } from "../modules/skills/audit.ts";
+import { loadRoots } from "../modules/skills/inventory.ts";
+import {
+  applyPlan,
+  createPlan,
+  DEFAULT_PLANS,
+  DEFAULT_QUARANTINE,
+  IsolationError,
+  listRecords,
+  restore,
+} from "../modules/skills/isolation.ts";
+import { pyStr, type ReviewStatus } from "../modules/skills/models.ts";
+import {
+  exists,
+  isDir,
+  isFile,
+  isSymlink,
+  pyNormPath,
+  sortedUnique,
+} from "../modules/skills/pyutil.ts";
+import { findFinding, latestReviews, ReviewStore } from "../modules/skills/review.ts";
+import { showSummary, TerminalProgress } from "../ui/skills-terminal.ts";
+
+const positive = { positive: true };
+
+/** getpass.getuser(): environment first, then the password database. */
+function operatorName(value: string | undefined | null): string {
+  if (value) return value;
+  for (const name of ["LOGNAME", "USER", "LNAME", "USERNAME"]) {
+    const found = process.env[name];
+    if (found) return found;
+  }
+  try {
+    return userInfo().username;
+  } catch {
+    return "unknown";
+  }
+}
+
+/** `_database(args)`: read-only for list commands, otherwise the migrating writer. */
+async function withDatabase<T>(
+  args: Args,
+  fn: (db: Database | null) => T | Promise<T>,
+): Promise<T> {
+  if (args.reviewCommand === "list" || args.isolateCommand === "list") {
+    const path = expandUser(args.dbPath);
+    if (!exists(path)) return fn(null);
+    const db = Database.openReadonly(path, { busyTimeoutMs: args.busyTimeoutMs });
+    try {
+      return await fn(db);
+    } finally {
+      db.close();
+    }
+  }
+  const db = new Database(args.dbPath, { busyTimeoutMs: args.busyTimeoutMs }).open();
+  try {
+    return await fn(db);
+  } finally {
+    db.close();
+  }
+}
+
+/** webbrowser.open(file URL) on macOS; failures are ignored like Python's. */
+async function openReport(path: string): Promise<void> {
+  try {
+    await runCommand(["open", pathToFileURL(path).href], { timeoutMs: 10_000 });
+  } catch {
+    /* webbrowser.open never raises for a missing browser */
+  }
+}
+
+async function scanSkills(args: Args, ctx: { signal: AbortSignal; progress: (t: string) => void }) {
+  const roots = args.full ? loadRoots({ extra: args.extra, full: true }) : null;
+  const options = scanOptions({
+    roots,
+    full: args.full,
+    busy_timeout_ms: args.busyTimeoutMs,
+    output_dir: args.outputDir,
+    db_path: args.noDb ? null : args.dbPath,
+    extra: [...(args.extra ?? [])],
+    jobs: args.jobs,
+    timeout: args.timeout,
+    no_cache: args.noCache,
+    refresh: args.refresh,
+    cache_ttl_days: args.cacheTtlDays,
+    engines: args.engines?.length ? [...args.engines] : ["cisco", "nvidia"],
+    inventory_only: args.inventoryOnly,
+    limit: args.limit ?? null,
+    open_report: Boolean(args.open),
+    no_open: !args.open,
+  });
+  const progress = new TerminalProgress(ctx.progress, { plain: args.plain, quiet: args.json });
+  let run: Awaited<ReturnType<typeof runAudit>>;
+  try {
+    run = await runAudit(options, { progress: progress.call, signal: ctx.signal });
+  } finally {
+    progress.call("finish", {});
+  }
+  if (args.open && run.report_path) await openReport(run.report_path);
+  return result(
+    run.toDict(),
+    () => showSummary(run, { plain: args.plain, verbose: args.verbose }),
+    run.exitCode,
+  );
+}
+
+function reviewSkills(args: Args): Promise<Result> {
+  return withDatabase(args, (db) => {
+    if (args.reviewCommand === "list") {
+      const rows = latestReviews(db);
+      for (const row of rows) delete row.note;
+      const text = rows
+        .map(
+          (r) =>
+            `${String(r.status).padEnd(16)} ${String(r.finding_fingerprint).slice(0, 16)} ${r.engine}/${r.rule_id} ${r.finding_title || ""}`,
+        )
+        .join("\n");
+      return result(rows, text || "没有复核记录。");
+    }
+    const record = findFinding(db, args.fingerprint);
+    if (record === null) throw new UsageError("未找到该 finding fingerprint 的扫描记录");
+    const store = new ReviewStore(db);
+    const saved = store.setReview({
+      finding_fingerprint: args.fingerprint,
+      status: args.status as ReviewStatus,
+      note: args.note,
+      reviewer: operatorName(args.reviewer),
+      asset_id: record.asset_id,
+      content_hash: record.content_hash || "",
+      engine: record.engine,
+      rule_id: record.rule_id,
+      engine_version: record.engine_version,
+      rules_fingerprint: record.rules_fingerprint,
+      expires_days: args.expiresDays ?? null,
+    });
+    const { note: _note, ...data } = { ...saved };
+    return result(
+      data,
+      `已记录复核 ${saved.review_id}：${saved.status} ${saved.engine}/${saved.rule_id}`,
+    );
+  });
+}
+
+async function isolateSkills(args: Args): Promise<Result> {
+  try {
+    return await withDatabase(args, (db): Result => {
+      if (args.isolateCommand === "list") {
+        const rows = listRecords(db);
+        for (const row of rows) delete row.reason;
+        const text = rows
+          .map(
+            (r) =>
+              `${String(r.status).padEnd(10)} ${r.isolation_id}  ${r.real_path} -> ${r.quarantine_path || "(未执行)"}`,
+          )
+          .join("\n");
+        return result(rows, text || "没有隔离记录。");
+      }
+      if (args.isolateCommand === "plan") {
+        const plan = createPlan(db, {
+          asset_id: args.assetId,
+          reason: args.reason,
+          operator: operatorName(args.operator),
+          roots: loadRoots({ extra: args.extra }).map((r) => r.path),
+          quarantine_root: args.quarantineDir ? expandUser(args.quarantineDir) : DEFAULT_QUARANTINE,
+        });
+        const { reason: _reason, ...data } = plan.toDict();
+        return result(
+          data,
+          `隔离计划 ${plan.plan_id} · 尚未移动\n目标 ${plan.real_path} · ${plan.expected_hash}\n影响 ${plan.agents.join(", ")} · 别名 ${plan.aliases.length}\n隔离到 ${plan.quarantine_root}/${plan.isolation_id}\n执行 devctl skills isolate apply --plan ${plan.plan_id} --yes\n回滚 devctl skills isolate restore --id ${plan.isolation_id} --yes`,
+        );
+      }
+      let outcome: unknown;
+      if (args.isolateCommand === "apply") {
+        let candidate = expandUser(args.plan);
+        if (!isFile(candidate)) {
+          const name = String(args.plan);
+          candidate = join(
+            DEFAULT_PLANS,
+            `${name.endsWith(".json") ? name.slice(0, -5) : name}.json`,
+          );
+        }
+        outcome = applyPlan(db, candidate);
+      } else {
+        outcome = restore(db, args.isolationId, { operator: operatorName(args.operator) });
+      }
+      return result(outcome, pyStr(outcome));
+    });
+  } catch (exc) {
+    if (exc instanceof IsolationError) {
+      throw new UsageError("隔离或恢复校验失败，请检查计划、内容哈希、目标路径和记录状态");
+    }
+    throw exc;
+  }
+}
+
+function listReports(args: Args): Result {
+  const root = pyNormPath(expandUser(args.outputDir));
+  const roots = args.explicitOutput
+    ? [root]
+    : [root, pyNormPath(join(process.env.HOME || homedir(), "agent-security-reports"))];
+  const found: string[] = [];
+  for (const base of roots) {
+    let names: string[];
+    try {
+      names = readdirSync(base);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!(name.startsWith("devkit-skills-") || name.startsWith("agent-security-"))) continue;
+      const directory = join(base, name);
+      if (!isDir(directory) || isSymlink(directory)) continue;
+      for (const file of ["index.html", "inventory.json"]) {
+        const p = join(directory, file);
+        if (isFile(p) && !isSymlink(p)) found.push(p);
+      }
+    }
+  }
+  const paths = sortedUnique(found).reverse();
+  return result(paths, paths.join("\n") || "没有找到扫描报告");
+}
+
+const db = (): OptionSpec => str(["--db-path"], "dbPath");
+const jsonFlag = (help?: string): OptionSpec => flag(["--json"], "json", help);
+
+export function registerSkills(reg: Registry): void {
+  const groups = {
+    skills: "Skills 安全审计（双引擎、只读、可复核）",
+    "skills review": "人工复核与精确误报管理",
+    "skills isolate": "可恢复隔离（计划/执行/恢复，禁止删除）",
+  };
+  const add = (spec: CommandSpec) => reg.add(spec, "skills", groups);
+
+  add({
+    path: ["skills", "scan"],
+    summary: "发现并扫描 Skills，生成 MD/HTML/CSV 报告",
+    options: [
+      flag(["--plain"], "plain", "纯文本终端输出", { exclusive: "mode" }),
+      flag(["--json"], "json", "输出运行 JSON", { exclusive: "mode" }),
+      flag(["--inventory-only"], "inventoryOnly", "只盘点，不调用扫描器"),
+      flag(["--verbose", "-v"], "verbose", "显示规则、文件行号、复核 fingerprint 与证据路径"),
+      append(["--engine"], "engines", "cisco 行为分析 · nvidia 静态规则（可重复）", {
+        choices: ["cisco", "nvidia"],
+      }),
+      int(["--jobs"], "jobs", "并发任务数 1–32", positive),
+      int(["--timeout"], "timeout", "单个引擎超时秒数", positive),
+      int(["--cache-ttl-days"], "cacheTtlDays", "缓存有效天数", positive),
+      flag(["--no-cache"], "noCache", "不读也不写扫描缓存"),
+      flag(["--refresh"], "refresh", "忽略已有缓存并重扫"),
+      flag(["--no-db"], "noDb", "不使用 SQLite（无缓存/复核）"),
+      db(),
+      str(["--output-dir"], "outputDir"),
+      append(["--extra"], "extra", "额外 Skill 根目录", { default: [] }),
+      int(["--limit"], "limit", "仅扫描前 N 个内容唯一项", positive),
+      flag(["--open"], "open", "生成后打开 HTML", { exclusive: "open" }),
+      flag(["--no-open"], "noOpen", "不打开报告（默认）", { exclusive: "open" }),
+      flag(["--full"], "full", "额外纳入配置的插件目录"),
+      flag(["--incremental"], "incremental", "允许增量缓存"),
+    ],
+    handler: scanSkills,
+  });
+
+  add({
+    path: ["skills", "review", "list"],
+    summary: "列出复核记录",
+    options: [jsonFlag(), db()],
+    handler: reviewSkills,
+  });
+  add({
+    path: ["skills", "review", "set"],
+    summary: "按 finding fingerprint 写入复核",
+    options: [
+      str(["--fingerprint"], "fingerprint", undefined, { required: true }),
+      str(["--status"], "status", undefined, {
+        required: true,
+        choices: ["ACKNOWLEDGED", "CONFIRMED_RISK", "FALSE_POSITIVE", "ACCEPTED_RISK", "MITIGATED"],
+      }),
+      str(["--note"], "note", undefined, { required: true }),
+      str(["--reviewer"], "reviewer"),
+      int(["--expires-days"], "expiresDays", undefined, positive),
+      jsonFlag(),
+      db(),
+    ],
+    handler: reviewSkills,
+  });
+
+  add({
+    path: ["skills", "isolate", "plan"],
+    summary: "生成隔离计划（默认不执行）",
+    options: [
+      str(["--asset-id"], "assetId", undefined, { required: true }),
+      str(["--reason"], "reason", undefined, { required: true }),
+      str(["--operator"], "operator"),
+      str(["--quarantine-dir"], "quarantineDir"),
+      append(["--extra"], "extra", undefined, { default: [] }),
+      jsonFlag(),
+      db(),
+    ],
+    handler: isolateSkills,
+  });
+  add({
+    path: ["skills", "isolate", "apply"],
+    summary: "执行隔离计划",
+    requiresYes: true,
+    options: [
+      str(["--plan"], "plan", "计划 ID 或 plan JSON 路径", { required: true }),
+      flag(["--yes"], "yes", "确认移动；缺省拒绝执行"),
+      jsonFlag(),
+      db(),
+    ],
+    handler: isolateSkills,
+  });
+  add({
+    path: ["skills", "isolate", "restore"],
+    summary: "从隔离区恢复",
+    requiresYes: true,
+    options: [
+      str(["--id"], "isolationId", undefined, { required: true }),
+      str(["--operator"], "operator"),
+      flag(["--yes"], "yes", "确认恢复；缺省拒绝执行"),
+      jsonFlag(),
+      db(),
+    ],
+    handler: isolateSkills,
+  });
+  add({
+    path: ["skills", "isolate", "list"],
+    summary: "列出隔离记录",
+    options: [jsonFlag(), db()],
+    handler: isolateSkills,
+  });
+
+  add({
+    path: ["skills", "reports"],
+    summary: "列出新旧报告",
+    options: [str(["--output-dir"], "outputDir"), jsonFlag()],
+    handler: listReports,
+  });
+}

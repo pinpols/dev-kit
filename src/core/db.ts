@@ -8,7 +8,7 @@
 import { Database as BunDatabase } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import m001 from "../devkit/migrations/001_initial.sql" with { type: "text" };
 import m002 from "../devkit/migrations/002_security_audit.sql" with { type: "text" };
 
@@ -77,6 +77,24 @@ export class Database {
       throw e;
     }
     return this;
+  }
+
+  /**
+   * Read-only open for list commands (Python: sqlite3.connect(uri?mode=ro) +
+   * verify_schema). Never creates, migrates or writes.
+   */
+  static openReadonly(path: string, opts: { busyTimeoutMs?: number } = {}): Database {
+    const database = new Database(path, opts);
+    const conn = new BunDatabase(resolve(path), { readonly: true, strict: true });
+    database.db = conn;
+    try {
+      conn.run(`PRAGMA busy_timeout = ${Math.trunc(database.busyTimeoutMs)}`);
+      verifySchema(conn);
+    } catch (e) {
+      database.close();
+      throw e;
+    }
+    return database;
   }
 
   private applyMigrations(): void {
@@ -200,9 +218,12 @@ export function verifySchema(conn: BunDatabase): void {
 export function snapshot(source: BunDatabase, target: string): string {
   if (source.inTransaction) throw new Error("finish transaction before backup");
   mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
-  closeSync(openSync(target, "wx", 0o600));
+  // VACUUM INTO itself refuses an existing target (even an empty one), so the
+  // file cannot be reserved beforehand; it is tightened to 0600 right after.
+  if (existsSync(target)) throw new Error("snapshot target already exists");
   try {
     source.run("VACUUM INTO ?", [target]);
+    chmodSync(target, 0o600);
     const dest = new BunDatabase(target);
     try {
       const rows = dest.query("PRAGMA integrity_check").all() as any[];

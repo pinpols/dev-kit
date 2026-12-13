@@ -1,4 +1,4 @@
-import { padVisible, palette } from "../ui/theme.ts";
+import { commandIcon, padVisible, palette } from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
 import type { Node } from "./registry.ts";
 import type { OptionSpec } from "./spec.ts";
@@ -41,8 +41,9 @@ export function helpText(node: Node): string {
   if (node.children.size) {
     lines.push(p.dim("commands:"));
     for (const [name, child] of node.children) {
+      const icon = commandIcon(name, p.color);
       const badge = child.spec?.mutates ? ` ${p.warn("[需 --yes]")}` : "";
-      lines.push(`  ${p.accent(padVisible(name, 12))} ${child.summary}${badge}`);
+      lines.push(`  ${icon}${p.accent(padVisible(name, 12))} ${child.summary}${badge}`);
     }
     if (node.path.length === 0) {
       lines.push(

@@ -10,7 +10,16 @@ import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
 import type { Confirm } from "../core/policy.ts";
 import { describe, latest } from "../core/summary.ts";
-import { card, padVisible, palette } from "../ui/theme.ts";
+import {
+  commandIcon,
+  divider,
+  fitVisible,
+  logoLines,
+  padVisible,
+  palette,
+  splitCard,
+  termWidth,
+} from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
 import { suggestions } from "./candidates.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
@@ -37,11 +46,32 @@ export class Session {
       await writeOut("/help 帮助   /back 返回   /exit 退出\n");
       return;
     }
-    const items = entries.map(([n, child]) => {
+
+    const total = Math.max(60, termWidth() - 2);
+    const formatItem = ([n, child]: [string, import("../cli/registry.ts").Node], colW: number) => {
+      const icon = commandIcon(n, p.color);
       const badge = child.spec?.mutates ? ` ${p.warn("[需 --yes]")}` : "";
-      return `  ${p.accent(padVisible(`/${n}`, 12))} ${p.dim(child.summary)}${badge}`;
-    });
-    await writeOut(`${items.join("\n")}\n`);
+      const text = `${icon}${p.accent(padVisible(`/${n}`, 12))} ${p.dim(child.summary)}${badge}`;
+      return fitVisible(text, colW);
+    };
+
+    const lines: string[] = [];
+    if (total >= 86 && entries.length > 5) {
+      const half = Math.ceil(entries.length / 2);
+      const colW = Math.floor((total - 4) / 2);
+      for (let i = 0; i < half; i++) {
+        const left = formatItem(entries[i]!, colW);
+        const rightEntry = entries[i + half];
+        const right = rightEntry ? formatItem(rightEntry, colW) : "";
+        lines.push(`  ${left}  ${right}`.trimEnd());
+      }
+    } else {
+      for (const entry of entries) {
+        lines.push(`  ${formatItem(entry, total - 2)}`.trimEnd());
+      }
+    }
+    await writeOut(`${lines.join("\n")}\n`);
+    await writeOut(`${divider(total, p)}\n`);
     await writeOut(`${p.dim("  /help 帮助   /back 返回   /exit 退出   Tab 补全")}\n`);
   }
 
@@ -171,15 +201,23 @@ export async function runWorkbench(registry: Registry): Promise<number> {
     data = { state: "unavailable" };
   }
   if (p.color) {
-    const banner = card(
-      `DevKit v${VERSION}`,
-      [
-        `DevKit · 本地工作台   ${p.dim("|")}   ${p.dim("默认离线 · 未执行检查")}`,
-        p.dim(describe(data)),
-      ],
-      { minWidth: 52 },
-    );
-    await writeOut(`${banner}\n`);
+    const width = Math.max(60, termWidth() - 2);
+    const left = [
+      ...logoLines(p, VERSION),
+      "",
+      `DevKit · 本地工作台 ${p.dim("· 就绪")}`,
+      p.dim(describe(data)),
+    ];
+    const right = [
+      `${p.bold("✨ 快捷开始")}`,
+      `${p.accent("🔗 /skills unify check")}  ${p.dim("预演重复 Skill 整理")}`,
+      `${p.accent("🔍 /skills scan")}         ${p.dim("双引擎安全审计")}`,
+      `${p.accent("🩺 /doctor")}              ${p.dim("本地开发工具体检")}`,
+      `${p.accent("📊 /status")}              ${p.dim("最近任务摘要")}`,
+      `${p.warn("▲")} ${p.dim("写操作需显式 --yes 并在本页确认")}`,
+    ];
+    const banner = splitCard(`DevKit v${VERSION}`, left, right, { width });
+    await writeOut(`${banner}\n\n`);
   } else {
     await writeOut("DevKit · 本地工作台   |   默认离线 · 未执行检查\n");
     await writeOut(`${describe(data)}\n`);

@@ -1,5 +1,7 @@
 # DevKit 命令与工作台
 
+> 使用 `security secrets`、`skills unify apply` 或恢复入口前，请先查看[安全与可靠性整改计划](remediation-2026-12-14.md)。
+
 通过 `scripts/install.sh --build` 安装后直接使用 `devctl`（仓库内开发可用 `bun run dev -- ...`）。安装只注册 `devctl` 一个可执行文件，原来的 `skillsctl` 保持独立。
 
 ## 交互工作台
@@ -89,7 +91,7 @@ sleep_seconds = 8     # 无操作入睡秒数（1..600）
 | agent | `list`、`duplicates`、`mcp`、`rules` | 查 PATH 目标/重复安装，跨 Agent 盘点 MCP Server（断链/明文键）与全局指令、Hooks 及高权限放行策略 |
 | package | `list`、`duplicates` | 仅检查预设命令的 PATH 目标，按设备和 inode 去重。shim 单列，来源为路径线索 |
 | git | `status`、`worktrees`、`branches`、`overview`（均支持 `--root DIR`） | 统计 worktree 归属/失效状态、本地分支差异及多项目未提交/未推送总览，不 fetch，不修改仓库 |
-| security | `permissions`、`ports`、`secrets [--root DIR]` | 检查 DevKit 目录权限、本机监听 TCP 端口（识别 PG/Valkey/Kafka/MinIO 及全网卡暴露）与离线明文凭据扫描（脱敏） |
+| security | `permissions`、`ports`、`secrets [--root DIR]` | 检查 DevKit 目录权限、本机监听 TCP 端口（识别 PG/Valkey/Kafka/MinIO 及全网卡暴露）与离线明文凭据扫描（预览可能包含敏感字段，需核对扫描文件数） |
 | java | `doctor`、`jar-check FILE` | 工具路径、JDK/`JAVA_HOME`/Maven/`pom.xml` 版本一致性校验，JAR 类与清单统计，不运行 Java 或解压 |
 | mac | `doctor`、`disk`、`containers` | 系统架构与磁盘余量、开发缓存大户体积排行（只读不删）、本机 Docker 容器状态（PG/Valkey/Kafka/MinIO） |
 | network | `proxy` | 只显示代理变量是否设置，不输出值、不联网 |

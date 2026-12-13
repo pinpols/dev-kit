@@ -6,7 +6,9 @@
 
 **多 AI Coding Agent 本地工作站安全与环境治理中心 · 个人开发工作站统一中控台**
 
-> 纯 TypeScript + Bun 1.4.5 单文件原生编译 · Apache-2.0 开源协议 · 核心业务零第三方依赖 · 默认只读离线零遥测 · 全部变更预演 + 备份 + 原位授权确认 + 可回滚
+> 纯 TypeScript + Bun 1.4.5 单文件原生编译 · Apache-2.0 开源协议 · 核心业务零第三方依赖 · 默认只读离线零遥测
+
+> **已知风险**　凭据扫描可能显示同一行的其他敏感字段，Skills 合并中断后仍可能修改目录，入口恢复可能覆盖已修改文件。操作前请阅读[安全与可靠性整改计划](docs/remediation-2026-12-14.md)。
 
 ---
 
@@ -35,12 +37,12 @@
 |---|---|
 | `devctl doctor` | 一键总检本机开发基础环境（运行时、工具链、配置与数据库状态） |
 | `devctl security ports` | 只读列出本机监听 TCP 端口与进程，标出 `0.0.0.0` / `::` 全网卡暴露风险 |
-| `devctl security secrets` | 只读扫描工作区明文密钥/Token 泄露线索（输出强制脱敏，绝不回显明文） |
+| `devctl security secrets` | 只读扫描工作区明文密钥/Token 泄露线索，预览按敏感数据处理，需核对实际扫描文件数 |
 | `devctl mac containers` | 查看本机 Docker 容器状态，自动识别 PostgreSQL / Valkey / Kafka / MinIO 等常用中间件 |
 | `devctl mac disk` | 按体积排行盘点常见开发缓存大户（Maven / uv / Bun / Homebrew / Docker / Xcode 等） |
 | `devctl git overview / worktrees / branches` | 扫描多仓库未提交/未推送改动、失效 worktree 与已合并/陈旧分支 |
 | `devctl java doctor` | 检查 JDK / Maven / Gradle / `JAVA_HOME` 与构建工具链健康度 |
-| `devctl network` / `postgres` / `package` / `backup` / `project` / `storage` | 网络连通、数据库只读状态、包管理器、备份与 SQLite 快照管理 |
+| `devctl network` / `postgres` / `package` / `backup` / `project` / `storage` | 代理环境变量设置状态、PostgreSQL 客户端工具路径、包管理器、备份与 SQLite 快照管理 |
 
 ---
 
@@ -60,12 +62,11 @@ irm https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.ps1 
 
 安装完成后直接运行 `devctl` 即可进入工作台（若缺少 Bun / Git 或 `~/.local/bin` 不在 `PATH`，脚本会给出可直接复制的修复命令）。
 
-已克隆本仓库时本地编译安装或回滚：
+已克隆本仓库时，可在本地编译安装或预演卸载。
 
 ```sh
 scripts/install.sh --build       # 安装依赖、编译单文件并部署到 ~/.local/bin/devctl
 scripts/uninstall.sh --dry-run   # 预演将移除的文件（仅按 .devkit-manifest 校验哈希）
-scripts/uninstall.sh --restore   # 回滚到最近备份的旧入口
 ```
 
 ---
@@ -110,9 +111,8 @@ devctl skills scan --report-format html --report-format csv
 devctl security ports --json
 devctl skills scan --inventory-only --json
 
-# 可恢复写操作（干跑预览 → 显式 --yes；工作台内另需独立输入 yes）
+# 目前建议只预演 Skills 合并。隔离写操作在工作台内另需独立输入 yes
 devctl skills unify check
-devctl skills unify apply --yes
 devctl skills isolate plan --asset-id <asset_id> --reason "人工复核"
 devctl skills isolate apply --plan <plan_id> --yes
 devctl skills isolate restore --id <isolation_id> --yes
@@ -124,9 +124,9 @@ devctl skills isolate restore --id <isolation_id> --yes
 
 - **默认只读、离线、零遥测**：无联网上报、无 AI SDK、无后台服务；`config.toml` 硬性拒绝配置开启 `network_allowed` 与 `auto_open`。
 - **声明式写操作授权闸门（`src/core/policy.ts`）**：所有 `mutates: true` 命令必须声明 `requiresYes: true`、`--yes` 选项与 `describeMutation()`（由 `test/policy.test.ts` 自动审计），每次显式授权、绝不跨次缓存。
-- **符号链接感知路径围栏（`assertSafeWritePath`）**：写入/变更前递归 `realpathSync`，硬拦截系统目录（`/System`、`/usr`、`/etc`、`/Library` 等）、`$HOME` 根目录与凭据禁区（`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.kube`、`~/Library/Keychains`）以及符号链接越界。
+- **路径保护**。`assertSafeWritePath()` 检查已声明的目标，当前 `skills unify apply` 的备份目录未纳入校验。
 - **子进程隔离与环境清洗（`src/core/runner.ts`、`src/core/env.ts`）**：所有外部命令统一参数数组调用（禁止 `shell: true`），启动前自动剥离 `LD_PRELOAD`/`DYLD_INSERT_LIBRARIES`/`NODE_OPTIONS` 等注入变量及 `*_KEY`/`*_TOKEN`/`*_SECRET`/`DATABASE_URL`/`GH_TOKEN` 等凭据环境变量。
-- **全链路脱敏与最小权限**：`stdout` / `stderr` / 工作台捕获输出 / MD·HTML·CSV 报告均经 `redactSecrets()` 兜底清洗；SQLite、锁文件、备份、隔离清单与报告文件统一 `0700` 目录 + `0600` 原子写；历史仅记录规范化命令名，绝不落盘参数与密钥。
+- **输出与隐私**。终端输出经过模式脱敏，仍可能保留未识别的敏感内容。分享前请复核输出和报告，避免在参数、路径或备注中填写凭据。
 
 ---
 
@@ -148,10 +148,10 @@ bun run build                                 # 编译单文件至 dist/devctl
 
 ## 已知限制与回滚
 
-- **平台验收范围**：macOS 已全量实测验收；`src/core/platform.ts` 与 `scripts/bootstrap.ps1` 的 Windows / Linux 分支已过单测但尚未在真机跑端到端验证。
+- **平台验收范围**：macOS 已验证的场景见[本机验收](docs/cli-acceptance.md)；`src/core/platform.ts` 与 `scripts/bootstrap.ps1` 的 Windows / Linux 分支已过单测但尚未在真机跑端到端验证。
 - **扫描器契约边界**：Cisco / NVIDIA 引擎未安装时记为 `MISSING_ENGINE`，绝不把未检查标为安全；未知版本输出降级为 `SCHEMA_MISMATCH`。NVIDIA 默认 `--no-llm`，属静态/YARA/行为规则分析，不替代人工审计。
 - **回滚方案**：
-  - 入口回滚：`scripts/uninstall.sh --restore` 恢复最近备份入口；
+  - 入口已修改或归属不明确时，勿执行 `scripts/uninstall.sh --restore`，请先独立备份并核对入口和备份的哈希。
   - 历史基线：`v2.1.0` 保留 V2.1 经典基线；Python V1.4 归档保留在 `legacy-py` 分支与 `py-v1.4-final` 标签；
   - 数据回滚：SQLite 迁移失败保留原库；隔离与软链收敛均保留备份与清单，可按原路径还原。
 

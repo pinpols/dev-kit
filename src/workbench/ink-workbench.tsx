@@ -114,6 +114,7 @@ function WorkbenchApp({
   const [moodOverride, setMoodOverride] = useState<CatMood | null>(null);
   const [tick, setTick] = useState(0);
   const lastEscAtRef = useRef(0);
+  const lastActivityAtRef = useRef(Date.now());
   const lastFinishedTaskIdRef = useRef<string | null>(null);
   const moodTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -157,6 +158,7 @@ function WorkbenchApp({
     const unsub = tm.subscribe((task, event) => {
       setRunningTasks([...tm.running()]);
       if (event === "finish") {
+        lastActivityAtRef.current = Date.now();
         lastFinishedTaskIdRef.current = task.id;
         flashMood(
           task.state === "done"
@@ -511,6 +513,7 @@ function WorkbenchApp({
   useInput(
     (input, key) => {
       if (syncBusy) return;
+      lastActivityAtRef.current = Date.now();
 
       if (key.ctrl && input === "c") {
         if (buf.length > 0 || histPos >= 0) {
@@ -757,8 +760,15 @@ function WorkbenchApp({
   const belowCount = Math.max(0, items.length - (windowStart + visibleItems.length));
   const spin = SPINNER[tick % SPINNER.length]!;
 
+  const isSleeping =
+    runningTasks.length === 0 &&
+    buf.length === 0 &&
+    !moodOverride &&
+    Date.now() - lastActivityAtRef.current >= 8000;
   const catMood: CatMood =
-    runningTasks.length > 0 ? "working" : (moodOverride ?? (buf.length > 0 ? "typing" : "idle"));
+    runningTasks.length > 0
+      ? "working"
+      : (moodOverride ?? (buf.length > 0 ? "typing" : isSleeping ? "resting" : "idle"));
   const catBoxW = CAT_STAGE_WIDTH + 2;
   const showCat = cols >= 78 && visibleItems.length === 0;
   const mainWidth = showCat ? cols - catBoxW : cols;

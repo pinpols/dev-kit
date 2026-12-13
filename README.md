@@ -1,20 +1,30 @@
 # DevKit
 
-V1.3 工程骨架上的 V1.4 Skills 安全审计实现（macOS 优先，Python 3.11+，uv）。
+V1.3 工程骨架上的 V1.4 Skills 安全审计实现。运行时已迁移到 TypeScript + Bun（macOS 优先），Python V1.4 保留为只读参照。
 
-> 迁移提案：计划迁移到 TypeScript + Bun，见[设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20)。T0–T6 代码已落地并通过本机门禁（见[验收记录](docs/cli-acceptance.md#typescript--bun-迁移t3t6)），但**本机入口尚未切换，Python 仍是正式实现**；切换需用户确认。
+> 迁移方案见[设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20)。T0–T6 已落地，本机入口 `~/.local/bin/devctl` 已于 2026-12-13 切换到编译后的 TS 版本（见[验收记录](docs/cli-acceptance.md#typescript--bun-迁移t3t6)）。`py-v1.4-final` 与 `src/devkit` 保留用于回滚；归档到 `legacy-py/` 仍需另行批准。
 
-## TypeScript + Bun 开发（迁移中）
+## 安装（编译单文件）
+
+```sh
+bun install --frozen-lockfile
+scripts/install.sh --build                 # 默认安装到 ~/.local/bin/devctl
+scripts/uninstall.sh --dry-run             # 看将删除哪些本项目文件
+scripts/uninstall.sh --restore             # 回滚到最近备份的旧入口
+```
+
+脚本幂等，遇到同名第三方命令默认拒绝覆盖；`--force` 会先备份为 `devctl.bak.<时间>`。只删除清单 `.devkit-manifest` 中哈希一致的文件。
+
+## TypeScript + Bun 开发
 
 ```sh
 bun install --frozen-lockfile
 bun run typecheck && bun run lint && bun test
+GOLDEN_ALL=1 bun test test/golden.test.ts
 bun run build            # dist/devctl（单文件）
-scripts/install.sh --prefix /tmp/devkit-prefix   # 安装演练，默认 ~/.local/bin
-scripts/uninstall.sh --prefix /tmp/devkit-prefix --restore
 ```
 
-运行时零第三方依赖，`bun:sqlite`、`node:readline`、`Bun.spawn` 均为内置能力。迁移期间 Python 只接受正确性与安全修复，黄金语料由 `GOLDEN_ALL=1 bun test test/golden.test.ts` 对拍。入口切换与 Python 归档须用户另行确认。
+运行时零第三方依赖，`bun:sqlite`、`node:readline`、`Bun.spawn` 均为内置能力。迁移期间 Python 只接受正确性与安全修复，黄金语料由 `GOLDEN_ALL=1 bun test test/golden.test.ts` 对拍。Python 归档须用户另行确认。
 
 开发前请阅读 [AGENTS.md](AGENTS.md) 和 [Shell 与 Python 编码边界](docs/design.md#1411-shell-与-python-编码边界)。
 

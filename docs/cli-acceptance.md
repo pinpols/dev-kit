@@ -109,3 +109,15 @@ CI（[ci.yml](../.github/workflows/ci.yml)）保留 Python 矩阵（ubuntu/macos
 - 远端 GitHub Actions 结果需以实际运行日志为准；本机未在 ubuntu 上复跑伪终端用例。
 - 未做真实用户资产的全量扫描、报表视觉走查或断电级隔离原子性验收；不将未测项标为通过。
 - 回滚：未切换入口时丢弃本地提交即可，用户环境不受影响；`py-v1.4-final` tag 与 `src/devkit` 保证 Python 版可重新安装。切换后（需用户确认）用 `git checkout py-v1.4-final` 与旧 wrapper 备份恢复；不删除任何 Python 文件，`legacy-py/` 归档须另行批准。
+
+### T6 本机入口切换（2026-12-13，经用户确认）
+
+| 项目 | 结果 |
+|---|---|
+| 安装 | `scripts/install.sh --build` → `~/.local/bin/devctl`，SHA-256 `08e75963aa5eae2882add1e9eb7ab244317ceca4ff64bd94e1f86a265555463c` |
+| PATH | `~/.local/bin` 位于 PATH 首位；`which -a devctl` 仅解析到该项目入口 |
+| 冒烟 | `devctl --version` = `0.1.0`；`devctl modules` 列出 11 个模块；`doctor --json` 9 项检查；临时 HOME 内 `skills scan --inventory-only` 退出 0 并生成报告 |
+| 旧入口 | `~/bin/skillsctl` 未修改，SHA-256 仍为 `69c249380fb17d63abb4b05f9b2538b60b4210ce288707cf75c7e40d0e28ca65` |
+| Python 归档 | 未执行；`src/devkit` 与 `tests` 原位保留，`py-v1.4-final` 可回滚 |
+
+回滚：`scripts/uninstall.sh --restore` 恢复备份入口；需要回到 Python 时 `git checkout py-v1.4-final` 后按旧流程安装。卸载只删除 manifest 中哈希一致的文件，不触碰 `~/bin/skillsctl`、Skills 或用户数据。

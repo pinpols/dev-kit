@@ -22,7 +22,7 @@ import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
 import { isDir } from "../core/fs.ts";
 import { describe, latest } from "../core/summary.ts";
-import { loadUsageScores, recordCommandUsage } from "../core/usage.ts";
+import { loadRecentCommands, loadUsageScores, recordCommandUsage } from "../core/usage.ts";
 import { fitVisible, stripAnsi, tildePath } from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
 import { workbenchSuggestions } from "./candidates.ts";
@@ -98,6 +98,7 @@ function WorkbenchApp({
   cwd,
   dbPath,
   initialUsage,
+  initialHistory,
 }: {
   registry: Registry;
   session: Session;
@@ -105,6 +106,7 @@ function WorkbenchApp({
   cwd: string;
   dbPath: string;
   initialUsage: Map<string, number>;
+  initialHistory: string[];
 }) {
   const { exit, suspendTerminal } = useApp();
   const { write: writeScrollback } = useStdout();
@@ -146,7 +148,7 @@ function WorkbenchApp({
   );
 
   const prevSelectedKeyRef = useRef<string | null>(null);
-  const historyRef = useRef<string[]>([]);
+  const historyRef = useRef<string[]>([...initialHistory]);
   const [histPos, setHistPos] = useState(-1);
   const savedBufRef = useRef("");
 
@@ -601,10 +603,12 @@ function WorkbenchApp({
       if (syncBusy) return;
 
       if (key.ctrl && input === "c") {
-        if (buf.length > 0) {
+        if (buf.length > 0 || histPos >= 0) {
           setBuf("");
           setCursor(0);
           setSelected(0);
+          setHistPos(-1);
+          setQuickIdx(-1);
           prevSelectedKeyRef.current = null;
           setNavigated(false);
           setDismissed(false);
@@ -788,6 +792,7 @@ function WorkbenchApp({
       if (key.ctrl && input === "u") {
         setBuf((b) => b.slice(cursor));
         setCursor(0);
+        setHistPos(-1);
         setDismissed(false);
         setNavigated(false);
         return;
@@ -800,6 +805,7 @@ function WorkbenchApp({
           const nb = before.join("");
           setBuf(nb + buf.slice(cursor));
           setCursor(nb.length);
+          setHistPos(-1);
           setDismissed(false);
           setNavigated(false);
         }
@@ -872,7 +878,7 @@ function WorkbenchApp({
             <Text color="#94A3B8">
               History {historyRef.current.length - histPos}/{historyRef.current.length}
             </Text>{" "}
-            {"─".repeat(Math.max(8, Math.min(48, cols - 22)))}
+            {"─".repeat(Math.max(12, Math.min(84, cols - 22)))}
           </Text>
         </Box>
       )}
@@ -1059,6 +1065,7 @@ export async function runInkWorkbench(registry: Registry, session: Session): Pro
     data = { state: "unavailable" };
   }
   const initialUsage = loadUsageScores(dbPath);
+  const initialHistory = loadRecentCommands(dbPath);
   // Only show a calm summary line on the landing screen when a real scan exists;
   // omit noisy WAL/empty-DB notices (still available via `/status`).
   const statusText = data.state === "ok" ? describe(data) : null;
@@ -1072,6 +1079,7 @@ export async function runInkWorkbench(registry: Registry, session: Session): Pro
       cwd={cwd}
       dbPath={dbPath}
       initialUsage={initialUsage}
+      initialHistory={initialHistory}
     />,
     { exitOnCtrlC: false, interactive: true, maxFps: 15 },
   );

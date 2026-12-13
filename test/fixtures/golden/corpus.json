@@ -405,7 +405,7 @@
    "exit": 0,
    "mode": "exact",
    "stderr": "",
-   "stdout": "{\n  \"schema\": 2,\n  \"bytes\": 122880,\n  \"last_backup\": null,\n  \"status\": \"ok\"\n}\n"
+   "stdout": "{\n  \"schema\": 3,\n  \"bytes\": 131072,\n  \"last_backup\": null,\n  \"status\": \"ok\"\n}\n"
   },
   "version": {
    "argv": [

@@ -170,6 +170,7 @@ export function workbenchSuggestions(
   registry: Registry,
   module: string[],
   rawLine: string,
+  usageScores?: ReadonlyMap<string, number>,
 ): [number, Map<string, string>] {
   const trimmed = rawLine.trimStart();
   if (!trimmed.startsWith("/") || trimmed.startsWith("/ ")) return [0, new Map()];
@@ -232,10 +233,12 @@ export function workbenchSuggestions(
   flat.push(["/tasks", "查看/取消后台运行中的任务"]);
   flat.push(["/open", "用系统默认应用打开最新报告（/open [html|md|csv|dir|路径]）"]);
 
+  const scoreOf = (cmd: string) => usageScores?.get(cmd) ?? 0;
+
   const query = trimmed.toLowerCase();
   const replaceLen = [...trimmed].length;
   if (query === "/") {
-    flat.sort((a, b) => priorityRank(a[0]) - priorityRank(b[0]));
+    flat.sort((a, b) => scoreOf(b[0]) - scoreOf(a[0]) || priorityRank(a[0]) - priorityRank(b[0]));
     return [replaceLen, new Map(flat)];
   }
 
@@ -273,6 +276,11 @@ export function workbenchSuggestions(
       }
     }
   }
-  scored.sort((a, b) => a.rank - b.rank || priorityRank(a.entry[0]) - priorityRank(b.entry[0]));
+  scored.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      scoreOf(b.entry[0]) - scoreOf(a.entry[0]) ||
+      priorityRank(a.entry[0]) - priorityRank(b.entry[0]),
+  );
   return [replaceLen, new Map(scored.map((s) => s.entry))];
 }

@@ -11,8 +11,9 @@ import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync } from
 import { dirname, resolve } from "node:path";
 import m001 from "../migrations/001_initial.sql" with { type: "text" };
 import m002 from "../migrations/002_security_audit.sql" with { type: "text" };
+import m003 from "../migrations/003_command_usage.sql" with { type: "text" };
 
-export const MIGRATIONS: readonly string[] = [m001, m002];
+export const MIGRATIONS: readonly string[] = [m001, m002, m003];
 
 export class DatabaseError extends Error {}
 

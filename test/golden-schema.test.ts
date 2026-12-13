@@ -56,7 +56,14 @@ test("skills scan creates the same schema as Python", async () => {
     ...rows.map((r) => [r.type, r.name, String(r.sql)]),
     ...mig.map((m) => ["migration", String(m.version), m.checksum]),
   ];
-  expect(dump).toEqual(corpus.schema);
+  // V3+ migrations are additive: every baseline V1/V2 schema row must remain intact.
+  const dumpSet = new Set(dump.map((r) => JSON.stringify(r)));
+  for (const row of corpus.schema) {
+    expect(dumpSet.has(JSON.stringify(row)), `missing baseline row ${JSON.stringify(row)}`).toBe(
+      true,
+    );
+  }
+  expect(rows.some((r) => r.type === "table" && r.name === "command_usage")).toBe(true);
   expect(
     readdirSync(join(home, "rep")).map((n) =>
       n.replace(/\d{8}-\d{6}(?:-[0-9a-f]{4,8})?/, "<STAMP>"),
@@ -77,5 +84,8 @@ test("embedded migrations match the corpus checksums", () => {
           .digest("hex"),
       ]),
   );
-  expect(actual).toEqual(corpus.migration_sha256);
+  for (const [name, sha] of Object.entries(corpus.migration_sha256)) {
+    expect(actual[name], name).toBe(sha);
+  }
+  expect(actual["003_command_usage.sql"]).toBeTruthy();
 });

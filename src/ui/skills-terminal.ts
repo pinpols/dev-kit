@@ -8,9 +8,11 @@
 import {
   type AuditRun,
   Disposition,
+  type EngineResult,
   ReviewStatus,
   type SkillAudit,
 } from "../modules/skills/models.ts";
+import { fitVisible, palette, termWidth } from "./theme.ts";
 
 const ANSI: Record<string, string> = {
   red: "31",
@@ -230,12 +232,17 @@ function asInt(value: unknown): number {
  * rewritten in place. `quiet` suppresses everything, and becomes true after
  * the `finish` event, like the Python original.
  */
+const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+
 export class TerminalProgress {
   plain: boolean;
   quiet: boolean;
   private sink: Sink;
+  private skills = 0;
   private total: number | null = null;
   private completed = 0;
+  private cached = 0;
+  private latest = "";
   private startedAt = 0;
   private active = false;
 
@@ -246,13 +253,21 @@ export class TerminalProgress {
   }
 
   private render(): void {
+    const p = palette(this.plain);
     const total = this.total as number;
-    const slots = 20;
+    const pct = Math.min(100, Math.floor((this.completed / total) * 100));
+    const slots = 16;
     const filled = Math.min(slots, Math.floor((this.completed / total) * slots));
-    const bar = "━".repeat(filled) + " ".repeat(slots - filled);
+    const bar = p.accent("━".repeat(filled)) + p.border("─".repeat(slots - filled));
     const secs = Math.floor((Date.now() - this.startedAt) / 1000);
     const clock = `${Math.floor(secs / 3600)}:${String(Math.floor((secs % 3600) / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
-    this.sink(`\r\x1b[2K${paint("扫描中", "bold")} ${bar} ${this.completed}/${total} ${clock}`);
+    const spin = p.accent(SPINNER[this.completed % SPINNER.length]!);
+    const scope = this.skills > 0 ? p.dim(`(${this.skills} Skills)`) : "";
+    const cachePart = this.cached > 0 ? ` · ${p.ok(`缓存 ${this.cached}`)}` : "";
+    const tail = this.latest ? ` · ${p.dim(this.latest)}` : "";
+    const line = `${spin} ${p.bold("扫描中")}${scope ? ` ${scope}` : ""} ${bar} ${p.white(`${this.completed}/${total}`)} ${p.dim(`(${pct}%)`)}${cachePart} ${p.dim(clock)}${tail}`;
+    const cols = Math.max(40, termWidth() - 1);
+    this.sink(`\r\x1b[2K${fitVisible(line, cols)}`);
   }
 
   readonly call = (event: string, data: Record<string, unknown> = {}): void => {
@@ -264,8 +279,11 @@ export class TerminalProgress {
         return;
       }
       if (this.quiet) return;
+      this.skills = asInt(data.skills);
       this.total = asInt(data.total_tasks) || 1;
       this.completed = 0;
+      this.cached = 0;
+      this.latest = "";
       this.startedAt = Date.now();
       this.active = true;
       this.render();
@@ -274,6 +292,16 @@ export class TerminalProgress {
     if (event === "engine_done") {
       if (this.active && this.total !== null) {
         this.completed += 1;
+        const res = data.result as EngineResult | undefined;
+        if (res?.cache_hit) this.cached += 1;
+        const skillName = typeof data.skill === "string" ? data.skill : "";
+        const engineName = typeof data.engine === "string" ? data.engine.toUpperCase() : "";
+        if (skillName) {
+          const tag = res
+            ? `${engineName} ${res.riskLevel === "NONE" ? "✓" : res.riskLevel}`
+            : engineName;
+          this.latest = tag ? `${skillName} [${tag}]` : skillName;
+        }
         this.render();
       }
       return;

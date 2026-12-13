@@ -430,8 +430,8 @@ describe("pseudo-terminal", () => {
     await p.waitFor("❯");
     let m = p.mark;
     await p.type("/skls");
-    await p.waitFor("↑↓ 选择", m);
-    expect(p.output.slice(m)).toContain("/skills");
+    await p.waitFor("/skills", m);
+    expect(p.output.slice(m)).toContain("↑↓ 选择");
 
     // Tab fills candidate WITHOUT executing
     m = p.mark;

@@ -83,19 +83,24 @@ export class Session {
   async execute(
     rawLine: string,
     remember?: (line: string) => void,
-    opts: { confirm?: Confirm } = {},
+    opts: { confirm?: Confirm; quietExitCode?: boolean; compactNav?: boolean } = {},
   ): Promise<boolean> {
     const line = rawLine.trim();
     if (!line) return true;
     if (line === "/exit") return false;
     if (line === "/back") {
       this.module = [];
-      await this.menu();
+      if (opts.compactNav) {
+        const p = palette();
+        await writeOut(`${p.dim("← 已返回根层")}\n`);
+      } else {
+        await this.menu();
+      }
       return true;
     }
     if (line === "/" || line === "/help") {
       await dispatch(this.registry, [...this.module, "--help"]);
-      await this.menu();
+      if (!opts.compactNav) await this.menu();
       return true;
     }
     if (!line.startsWith("/") || line.startsWith("/ ")) {
@@ -118,7 +123,14 @@ export class Session {
       const child = this.registry.root.children.get(words[0]!);
       if (child?.children.size) {
         this.module = words;
-        await this.menu();
+        if (opts.compactNav) {
+          const p = palette();
+          await writeOut(
+            `${p.accent(`→ 已进入 /${words[0]}`)} ${p.dim("（输入 / 查看子命令，/back 返回）")}\n`,
+          );
+        } else {
+          await this.menu();
+        }
         return true;
       }
     }
@@ -140,7 +152,12 @@ export class Session {
     if (code === 0 && remember && words.length === 1 && REMEMBERED.has(argv[0]!)) {
       remember(`/${words[0]}`);
     }
-    await writeErr(`[退出码 ${code}]\n`);
+    if (!opts.quietExitCode) {
+      await writeErr(`[退出码 ${code}]\n`);
+    } else if (code !== 0) {
+      const p = palette();
+      await writeErr(`${p.err(`✖ 退出码 ${code}`)}\n`);
+    }
     return true;
   }
 }

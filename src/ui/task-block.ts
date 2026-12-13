@@ -1,0 +1,127 @@
+/**
+ * Pure terminal renderers for completed task blocks (with Claude-Code `⎿`
+ * tree connector and smart collapse), task tables, and report path extraction.
+ *
+ * Shared across workbench UI and tests; zero stdout/stderr I/O.
+ */
+import { extname } from "node:path";
+import { expandUser } from "../core/config.ts";
+import { formatElapsed, type TaskRecord } from "../workbench/tasks.ts";
+import { stripAnsi } from "./theme.ts";
+
+export const COLLAPSE_THRESHOLD = 16;
+export const COLLAPSE_HEAD = 10;
+export const COLLAPSE_TAIL = 4;
+
+export interface SessionReport {
+  taskId: string;
+  command: string;
+  path: string;
+  format: string;
+}
+
+export function formatFromPath(path: string): string {
+  const ext = extname(path).toLowerCase();
+  if (ext === ".html") return "HTML";
+  if (ext === ".md") return "MD";
+  if (ext === ".csv") return "CSV";
+  return "FILE";
+}
+
+/** Extract report paths emitted via `📄 <path>` in any command's output. */
+export function extractReportPaths(stdout: string): string[] {
+  const found: string[] = [];
+  for (const rawLine of stripAnsi(stdout).split(/\r?\n/)) {
+    const m = rawLine.match(/📄\s+(\S+)/);
+    if (m?.[1]) found.push(expandUser(m[1]));
+  }
+  return found;
+}
+
+/** Format a completed task block with status badge, `⎿` tree connector, and optional smart collapse. */
+export function formatTaskBlock(task: TaskRecord, opts: { collapse?: boolean } = {}): string {
+  const collapse = opts.collapse ?? true;
+  const dot =
+    task.state === "done"
+      ? "\x1b[38;2;52;211;153m●\x1b[0m"
+      : task.state === "cancelled" || task.exitCode === 1 || task.exitCode === 3
+        ? "\x1b[38;2;251;191;36m●\x1b[0m"
+        : "\x1b[38;2;244;63;94m●\x1b[0m";
+  const statusBadge =
+    task.state === "done"
+      ? "\x1b[38;2;52;211;153m✓ 完成\x1b[0m"
+      : task.state === "cancelled"
+        ? "\x1b[38;2;251;191;36m⊘ 已取消\x1b[0m"
+        : task.exitCode === 1
+          ? "\x1b[38;2;251;191;36m▲ 发现风险\x1b[0m"
+          : task.exitCode === 3
+            ? "\x1b[38;2;251;191;36m▲ 部分不完整\x1b[0m"
+            : `\x1b[38;2;244;63;94m✕ 失败 (${task.exitCode ?? 2})\x1b[0m`;
+  const elapsed = `\x1b[38;2;100;116;139m(${formatElapsed(task.startedAt, task.finishedAt)})\x1b[0m`;
+  const header = `  ${dot} \x1b[1;38;2;248;250;252m${task.command}\x1b[0m  ${statusBadge}  ${elapsed}`;
+  const parts = [header];
+
+  const bodyRaw = [
+    task.stdout.trimEnd(),
+    task.stderr.trimEnd() ? `\x1b[38;2;244;63;94m${task.stderr.trimEnd()}\x1b[0m` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  if (bodyRaw) {
+    const bodyLines = bodyRaw.split("\n");
+    const connector = "\x1b[38;2;71;85;105m⎿\x1b[0m";
+    const renderBodyLine = (line: string, first: boolean) =>
+      first
+        ? `  ${connector} ${line.trimStart()}`
+        : `    ${line.startsWith("  ") ? line.slice(2) : line}`;
+
+    if (collapse && bodyLines.length > COLLAPSE_THRESHOLD) {
+      const hidden = bodyLines.length - COLLAPSE_HEAD - COLLAPSE_TAIL;
+      bodyLines.slice(0, COLLAPSE_HEAD).forEach((l, idx) => {
+        parts.push(renderBodyLine(l, idx === 0));
+      });
+      parts.push(
+        `    \x1b[38;2;100;116;139m… 已折叠 ${hidden} 行 · 按 Ctrl+O 展开全部（或 tasks show ${task.id}）\x1b[0m`,
+      );
+      for (const l of bodyLines.slice(-COLLAPSE_TAIL)) {
+        parts.push(renderBodyLine(l, false));
+      }
+    } else {
+      bodyLines.forEach((l, idx) => {
+        parts.push(renderBodyLine(l, idx === 0));
+      });
+    }
+  }
+  return parts.join("\n");
+}
+
+/** Format the `/tasks` session overview table with semantic exit-code badges. */
+export function formatTaskList(tasks: readonly TaskRecord[]): string {
+  const rows = tasks.map((t) => {
+    const badge =
+      t.state === "running"
+        ? "\x1b[38;2;56;189;248m● RUNNING  \x1b[0m"
+        : t.state === "done"
+          ? "\x1b[38;2;52;211;153m✓ DONE     \x1b[0m"
+          : t.state === "cancelled"
+            ? "\x1b[38;2;251;191;36m⊘ CANCELLED\x1b[0m"
+            : t.exitCode === 1
+              ? "\x1b[38;2;251;191;36m▲ RISK     \x1b[0m"
+              : t.exitCode === 3
+                ? "\x1b[38;2;251;191;36m▲ PARTIAL  \x1b[0m"
+                : "\x1b[38;2;244;63;94m✕ FAILED   \x1b[0m";
+    const detail =
+      t.state === "running"
+        ? t.progress.replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/, "")
+        : t.exitCode === 0
+          ? "正常完成"
+          : t.exitCode === 1
+            ? "发现风险或警告"
+            : t.exitCode === 3
+              ? "部分不完整"
+              : `退出码 ${t.exitCode ?? 2}`;
+    return `  ${t.id.padEnd(4)} ${badge} ${t.command.padEnd(22)} ${formatElapsed(t.startedAt, t.finishedAt).padEnd(6)} \x1b[38;2;148;163;184m${detail}\x1b[0m`;
+  });
+  return `  \x1b[1;38;2;248;250;252m会话任务列表\x1b[0m \x1b[38;2;100;116;139m(tasks cancel [id] · tasks show <id>)\x1b[0m\n${rows.join("\n")}`;
+}

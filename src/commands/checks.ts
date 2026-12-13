@@ -1,6 +1,6 @@
 /** Static registration of read-only diagnostics (port of commands/checks.py). */
 import type { Registry } from "../cli/registry.ts";
-import { append, type CommandSpec, flag, modeOptions, str } from "../cli/spec.ts";
+import { type CommandSpec, modeOptions, reportOptions, str } from "../cli/spec.ts";
 import type { Args } from "../core/policy.ts";
 import type { Check } from "../core/status.ts";
 import { inspectAgents, inspectMcp, inspectRules } from "../modules/agent/inspect.ts";
@@ -115,14 +115,7 @@ export function registerChecks(reg: Registry): void {
             ? [str(["--root"], "root", undefined, { default: "." })]
             : []),
           ...modeOptions(),
-          flag(["--report"], "report", "输出全部报告（MD/HTML/CSV）"),
-          append(
-            ["--report-format"],
-            "reportFormats",
-            "按需输出报告格式：md · html · csv（可重复）",
-            { choices: ["md", "html", "csv"] },
-          ),
-          str(["--output-dir"], "outputDir"),
+          ...reportOptions(),
         ],
         positionals: operation === "jar-check" || operation === "verify" ? [{ dest: "path" }] : [],
         handler: async (args) => present(args, await fn(args)),

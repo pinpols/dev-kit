@@ -1,7 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Registry } from "../cli/registry.ts";
-import { append, type CommandSpec, flag, modeOptions, str } from "../cli/spec.ts";
+import { type CommandSpec, flag, modeOptions, reportOptions, str } from "../cli/spec.ts";
 import { expandUser } from "../core/config.ts";
 import { openRawReadonly } from "../core/db.ts";
 import type { Args } from "../core/policy.ts";
@@ -133,14 +133,7 @@ export function registerSystem(reg: Registry, modules: () => string[]): void {
   add({
     path: ["doctor"],
     summary: "轻量只读环境探测",
-    options: [
-      ...modeOptions(),
-      flag(["--report"], "report", "输出全部报告（MD/HTML/CSV）"),
-      append(["--report-format"], "reportFormats", "按需输出报告格式：md · html · csv（可重复）", {
-        choices: ["md", "html", "csv"],
-      }),
-      str(["--output-dir"], "outputDir"),
-    ],
+    options: [...modeOptions(), ...reportOptions()],
     handler: diagnose,
   });
   add({

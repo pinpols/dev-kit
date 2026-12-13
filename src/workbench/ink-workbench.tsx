@@ -13,9 +13,8 @@
  */
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { extname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { Box, render, Text, useApp, useInput, useStdout, useWindowSize } from "ink";
-import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { executeCaptured } from "../cli/dispatch.ts";
 import { parse } from "../cli/parse.ts";
@@ -24,160 +23,24 @@ import { expandUser, loadConfig } from "../core/config.ts";
 import { isDir } from "../core/fs.ts";
 import { describe, latest } from "../core/summary.ts";
 import { loadRecentCommands, loadUsageScores, recordCommandUsage } from "../core/usage.ts";
-import { fitVisible, stripAnsi, tildePath } from "../ui/theme.ts";
+import {
+  extractReportPaths,
+  formatFromPath,
+  formatTaskBlock,
+  formatTaskList,
+  type SessionReport,
+} from "../ui/task-block.ts";
+import { fitVisible, tildePath } from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
 import { workbenchSuggestions } from "./candidates.ts";
+import { CatMascot, type CatMood } from "./cat-mascot.tsx";
+import { askYesConfirmation } from "./confirm.ts";
 import type { Session } from "./session.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
 import { formatElapsed, TaskManager, type TaskRecord } from "./tasks.ts";
 
-interface SessionReport {
-  taskId: string;
-  command: string;
-  path: string;
-  format: string;
-}
-
-function extractReportPaths(stdout: string): string[] {
-  const found: string[] = [];
-  for (const rawLine of stripAnsi(stdout).split(/\r?\n/)) {
-    const m = rawLine.match(/📄\s+(\S+)/);
-    if (m?.[1]) {
-      found.push(expandUser(m[1]));
-    }
-  }
-  return found;
-}
-
-function formatFromPath(path: string): string {
-  const ext = extname(path).toLowerCase();
-  if (ext === ".html") return "HTML";
-  if (ext === ".md") return "MD";
-  if (ext === ".csv") return "CSV";
-  return "FILE";
-}
-
 const PAGE_SIZE = 8;
-const COLLAPSE_THRESHOLD = 16;
-const COLLAPSE_HEAD = 10;
-const COLLAPSE_TAIL = 4;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
-// Claude-Code Buddy style idle sequence: calm rest, occasional ear wiggle, rare blink.
-const IDLE_SEQ = [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0] as const;
-
-type CatMood = "idle" | "working" | "happy" | "warn" | "error";
-
-function CatMascot({ mood, tick }: { mood: CatMood; tick: number }) {
-  let ears = " /\\___/\\ ";
-  let face: React.ReactNode = (
-    <Text>
-      <Text color="#F59E0B">(</Text> <Text color="#FEF3C7">◕</Text> <Text color="#FB7185">ᴥ</Text>{" "}
-      <Text color="#FEF3C7">◕</Text> <Text color="#F59E0B">)</Text>
-    </Text>
-  );
-  let paws: React.ReactNode = (
-    <Text>
-      <Text color="#F59E0B"> ╰─</Text>
-      <Text color="#38BDF8">═══</Text>
-      <Text color="#F59E0B">─╯ </Text>
-    </Text>
-  );
-  let earColor = "#F59E0B";
-
-  if (mood === "working") {
-    const step = tick % 4;
-    ears = step % 2 === 0 ? " /\\___/\\ " : " ╱\\___/╲ ";
-    const eyeL = step === 1 ? "◐" : step === 3 ? "◑" : "◕";
-    const eyeR = step === 1 ? "◐" : step === 3 ? "◑" : "◕";
-    face = (
-      <Text>
-        <Text color="#F59E0B">(</Text> <Text color="#38BDF8">{eyeL}</Text>{" "}
-        <Text color="#FB7185">ᴥ</Text> <Text color="#38BDF8">{eyeR}</Text>{" "}
-        <Text color="#F59E0B">)</Text>
-      </Text>
-    );
-    const keys = step % 2 === 0 ? "▪═▪" : "═▪═";
-    paws = (
-      <Text>
-        <Text color="#F59E0B"> ╰─</Text>
-        <Text color="#38BDF8" bold>
-          {keys}
-        </Text>
-        <Text color="#F59E0B">─╯ </Text>
-      </Text>
-    );
-  } else if (mood === "happy") {
-    earColor = "#34D399";
-    ears = " /\\___/\\ ";
-    face = (
-      <Text>
-        <Text color="#34D399">(</Text> <Text color="#FEF3C7">^</Text> <Text color="#FB7185">ᴥ</Text>{" "}
-        <Text color="#FEF3C7">^</Text> <Text color="#34D399">)</Text>
-      </Text>
-    );
-    paws = (
-      <Text>
-        <Text color="#34D399"> ╰─</Text>
-        <Text color="#34D399">✦✓✦</Text>
-        <Text color="#34D399">─╯ </Text>
-      </Text>
-    );
-  } else if (mood === "warn") {
-    earColor = "#FBBF24";
-    ears = " ╱\\___/╲ ";
-    face = (
-      <Text>
-        <Text color="#FBBF24">(</Text> <Text color="#FBBF24">◉</Text> <Text color="#FB7185">ᴥ</Text>{" "}
-        <Text color="#FBBF24">◉</Text> <Text color="#FBBF24">)</Text>
-      </Text>
-    );
-    paws = (
-      <Text>
-        <Text color="#FBBF24"> ╰─</Text>
-        <Text color="#FBBF24">═!═</Text>
-        <Text color="#FBBF24">─╯ </Text>
-      </Text>
-    );
-  } else if (mood === "error") {
-    earColor = "#F43F5E";
-    ears = " /\\___/\\ ";
-    face = (
-      <Text>
-        <Text color="#F43F5E">(</Text> <Text color="#F43F5E">×</Text> <Text color="#FB7185">ᴥ</Text>{" "}
-        <Text color="#F43F5E">×</Text> <Text color="#F43F5E">)</Text>
-      </Text>
-    );
-    paws = (
-      <Text>
-        <Text color="#F43F5E"> ╰─</Text>
-        <Text color="#F43F5E">═✕═</Text>
-        <Text color="#F43F5E">─╯ </Text>
-      </Text>
-    );
-  } else {
-    const frame = IDLE_SEQ[tick % IDLE_SEQ.length]!;
-    if (frame === 1) ears = " ╱\\___/╲ ";
-    if (frame === 2) {
-      face = (
-        <Text>
-          <Text color="#F59E0B">(</Text> <Text color="#FEF3C7">-</Text>{" "}
-          <Text color="#FB7185">ᴥ</Text> <Text color="#FEF3C7">-</Text>{" "}
-          <Text color="#F59E0B">)</Text>
-        </Text>
-      );
-    }
-  }
-
-  return (
-    <Box flexDirection="column" alignItems="flex-end">
-      <Text color={earColor} bold>
-        {ears}
-      </Text>
-      {face}
-      {paws}
-    </Box>
-  );
-}
 const QUICK_BAR_CMDS: readonly { cmd: string; label: string }[] = [
   { cmd: "skills scan", label: "skills scan" },
   { cmd: "skills unify check", label: "unify" },
@@ -311,57 +174,7 @@ function WorkbenchApp({
             return dedup.slice(0, 20);
           });
         }
-        const dot =
-          task.state === "done"
-            ? "\x1b[38;2;52;211;153m●\x1b[0m"
-            : task.state === "cancelled" || task.exitCode === 1 || task.exitCode === 3
-              ? "\x1b[38;2;251;191;36m●\x1b[0m"
-              : "\x1b[38;2;244;63;94m●\x1b[0m";
-        const statusBadge =
-          task.state === "done"
-            ? "\x1b[38;2;52;211;153m✓ 完成\x1b[0m"
-            : task.state === "cancelled"
-              ? "\x1b[38;2;251;191;36m⊘ 已取消\x1b[0m"
-              : task.exitCode === 1
-                ? "\x1b[38;2;251;191;36m▲ 发现风险\x1b[0m"
-                : task.exitCode === 3
-                  ? "\x1b[38;2;251;191;36m▲ 部分不完整\x1b[0m"
-                  : `\x1b[38;2;244;63;94m✕ 失败 (${task.exitCode ?? 2})\x1b[0m`;
-        const elapsed = `\x1b[38;2;100;116;139m(${formatElapsed(task.startedAt, task.finishedAt)})\x1b[0m`;
-        const header = `  ${dot} \x1b[1;38;2;248;250;252m${task.command}\x1b[0m  ${statusBadge}  ${elapsed}`;
-        const parts = [header];
-        const bodyRaw = [
-          task.stdout.trimEnd(),
-          task.stderr.trimEnd() ? `\x1b[38;2;244;63;94m${task.stderr.trimEnd()}\x1b[0m` : "",
-        ]
-          .filter(Boolean)
-          .join("\n");
-        if (bodyRaw) {
-          const bodyLines = bodyRaw.split("\n");
-          const connector = "\x1b[38;2;71;85;105m⎿\x1b[0m";
-          const renderBodyLine = (line: string, first: boolean) =>
-            first
-              ? `  ${connector} ${line.trimStart()}`
-              : `    ${line.startsWith("  ") ? line.slice(2) : line}`;
-
-          if (bodyLines.length > COLLAPSE_THRESHOLD) {
-            const hidden = bodyLines.length - COLLAPSE_HEAD - COLLAPSE_TAIL;
-            bodyLines.slice(0, COLLAPSE_HEAD).forEach((l, idx) => {
-              parts.push(renderBodyLine(l, idx === 0));
-            });
-            parts.push(
-              `    \x1b[38;2;100;116;139m… 已折叠 ${hidden} 行 · 按 Ctrl+O 展开全部（或 tasks show ${task.id}）\x1b[0m`,
-            );
-            for (const l of bodyLines.slice(-COLLAPSE_TAIL)) {
-              parts.push(renderBodyLine(l, false));
-            }
-          } else {
-            bodyLines.forEach((l, idx) => {
-              parts.push(renderBodyLine(l, idx === 0));
-            });
-          }
-        }
-        writeScrollback(`${parts.join("\n")}\n\n`);
+        writeScrollback(`${formatTaskBlock(task, { collapse: true })}\n\n`);
       }
     });
     return () => {
@@ -484,14 +297,7 @@ function WorkbenchApp({
         showNotice("err", targetId ? `未找到任务 ${targetId}` : "尚无已完成的任务可展开");
         return;
       }
-      const body = [
-        `  \x1b[1;38;2;248;250;252m展开任务 ${t.id}\x1b[0m · ${t.command} · ${t.state} · ${formatElapsed(t.startedAt, t.finishedAt)}`,
-        t.stdout.trimEnd() || "  (无输出)",
-        t.stderr.trimEnd(),
-      ]
-        .filter(Boolean)
-        .join("\n");
-      writeScrollback(`${body}\n\n`);
+      writeScrollback(`${formatTaskBlock(t, { collapse: false })}\n\n`);
       return;
     }
     const all = tm.list();
@@ -499,34 +305,7 @@ function WorkbenchApp({
       showNotice("warn", "本次会话暂无后台任务记录");
       return;
     }
-    const rows = all.map((t) => {
-      const badge =
-        t.state === "running"
-          ? "\x1b[38;2;56;189;248m● RUNNING  \x1b[0m"
-          : t.state === "done"
-            ? "\x1b[38;2;52;211;153m✓ DONE     \x1b[0m"
-            : t.state === "cancelled"
-              ? "\x1b[38;2;251;191;36m⊘ CANCELLED\x1b[0m"
-              : t.exitCode === 1
-                ? "\x1b[38;2;251;191;36m▲ RISK     \x1b[0m"
-                : t.exitCode === 3
-                  ? "\x1b[38;2;251;191;36m▲ PARTIAL  \x1b[0m"
-                  : "\x1b[38;2;244;63;94m✕ FAILED   \x1b[0m";
-      const detail =
-        t.state === "running"
-          ? t.progress.replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/, "")
-          : t.exitCode === 0
-            ? "正常完成"
-            : t.exitCode === 1
-              ? "发现风险或警告"
-              : t.exitCode === 3
-                ? "部分不完整"
-                : `退出码 ${t.exitCode ?? 2}`;
-      return `  ${t.id.padEnd(4)} ${badge} ${t.command.padEnd(22)} ${formatElapsed(t.startedAt, t.finishedAt).padEnd(6)} \x1b[38;2;148;163;184m${detail}\x1b[0m`;
-    });
-    writeScrollback(
-      `  \x1b[1;38;2;248;250;252m会话任务列表\x1b[0m \x1b[38;2;100;116;139m(tasks cancel [id] · tasks show <id>)\x1b[0m\n${rows.join("\n")}\n\n`,
-    );
+    writeScrollback(`${formatTaskList(all)}\n\n`);
   };
 
   const submitCommand = async (rawLine: string) => {
@@ -684,45 +463,7 @@ function WorkbenchApp({
           await session.execute(slashNormalized, remember, {
             quietExitCode: true,
             compactNav: true,
-            confirm: async (operation) => {
-              const { createInterface } = await import("node:readline");
-              const rl = createInterface({
-                input: process.stdin,
-                output: process.stdout,
-                terminal: true,
-                historySize: 0,
-              });
-              try {
-                const answer = await new Promise<string>((res) => {
-                  let done = false;
-                  rl.on("SIGINT", () => {
-                    if (!done) {
-                      done = true;
-                      process.stderr.write("\n");
-                      res("");
-                    }
-                  });
-                  rl.on("close", () => {
-                    if (!done) {
-                      done = true;
-                      res("");
-                    }
-                  });
-                  rl.question(
-                    `\x1b[38;2;251;191;36m▲\x1b[0m ${operation} · 输入 yes 确认 [默认取消] `,
-                    (ans) => {
-                      if (!done) {
-                        done = true;
-                        res(ans);
-                      }
-                    },
-                  );
-                });
-                return answer.trim() === "yes";
-              } finally {
-                rl.close();
-              }
-            },
+            confirm: askYesConfirmation,
           });
           process.stdout.write("\n");
         });

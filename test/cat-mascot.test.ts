@@ -9,7 +9,7 @@ test("all 3 rows of CatMascot across all moods and ticks stay within CAT_STAGE_W
       const pad = " ".repeat(f.leftPad);
       const top = `${pad}${f.topPrefix ?? ""}${f.ears}${f.topSuffix ?? ""}`;
       const mid = `${pad}${f.midPrefix ?? ""}${f.faceLeft}${f.eyeL}${f.nose}${f.eyeR}${f.faceRight}${f.midSuffix ?? ""}`;
-      const bot = `${pad}${f.botPrefix ?? ""}${f.paws}${f.botSuffix ?? ""}`;
+      const bot = `${pad}${f.botPrefix ?? ""}${f.pawsLeft}${f.pawsCenter}${f.pawsRight}${f.botSuffix ?? ""}`;
       expect(Bun.stringWidth(top), `${mood}@${tick} top: ${top}`).toBeLessThanOrEqual(
         CAT_STAGE_WIDTH,
       );

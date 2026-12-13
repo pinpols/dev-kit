@@ -37,6 +37,18 @@ const RULES: readonly SecretRule[] = [
 
 const SKIP_DIRS = new Set([
   ".git",
+  ".cache",
+  ".local",
+  ".m2",
+  ".gradle",
+  ".npm",
+  ".bun",
+  ".Trash",
+  "Library",
+  "Applications",
+  "Movies",
+  "Music",
+  "Pictures",
   "node_modules",
   "dist",
   "build",
@@ -77,6 +89,10 @@ function isPlaceholderLine(line: string): boolean {
   return (
     line.includes("REDACTED") ||
     line.includes("example.com") ||
+    line.includes("foo.com") ||
+    line.includes("bar.com") ||
+    line.includes("host:port") ||
+    /\/\/(?:user|username|foo):(?:pass|password|bar|secret)@/i.test(line) ||
     line.includes("your_") ||
     line.includes("YOUR_") ||
     line.includes("<token>") ||

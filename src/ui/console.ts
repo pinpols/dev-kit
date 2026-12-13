@@ -36,13 +36,24 @@ export function showChecks(rows: Check[], plain: boolean): string {
   };
 
   const statusW = 8;
-  const nameW = Math.min(22, Math.max(8, ...rows.map((r) => visibleWidth(r.name))) + 2);
-  const detailW = Math.max(12, cols - statusW - nameW - 6);
+  const nameW = Math.min(28, Math.max(8, ...rows.map((r) => visibleWidth(r.name))) + 2);
+  const detailW = Math.max(12, cols - statusW - nameW - 8);
 
   const lines: string[] = [
     `  ${p.brand("DevKit")} ${p.dim("· 环境检查")}`,
     `  ${divider(Math.max(38, cols - 2), p)}`,
   ];
+
+  // Count hint frequency: unique per-row hints render inline; repeated hints
+  // collapse into a single shared legend at the bottom (no 100× duplicate noise).
+  const hintFreq = new Map<string, number>();
+  for (const r of rows) {
+    if (r.hint && (r.status === "WARN" || r.status === "ERROR")) {
+      hintFreq.set(r.hint, (hintFreq.get(r.hint) ?? 0) + 1);
+    }
+  }
+  const sharedHints: string[] = [];
+  const seenShared = new Set<string>();
 
   const counts = { OK: 0, WARN: 0, ERROR: 0, OTHER: 0 };
   for (const r of rows) {
@@ -52,11 +63,18 @@ export function showChecks(rows: Check[], plain: boolean): string {
     else counts.OTHER++;
 
     const statusCol = padVisible(fmtStatus(r.status), statusW);
-    const nameCol = p.bold(padVisible(r.name, nameW));
+    const nameCol = p.bold(fitVisible(r.name, nameW));
     const detailCol = p.dim(fitVisible(tildePath(r.detail), detailW));
     lines.push(`  ${statusCol}  ${nameCol} ${detailCol}`);
     if (r.hint && (r.status === "WARN" || r.status === "ERROR")) {
-      lines.push(`  ${p.border("↳")} ${p.muted(`建议: ${r.hint}`)}`);
+      if ((hintFreq.get(r.hint) ?? 0) > 1) {
+        if (!seenShared.has(r.hint)) {
+          seenShared.add(r.hint);
+          sharedHints.push(r.hint);
+        }
+      } else {
+        lines.push(`  ${p.border("↳")} ${p.muted(`建议: ${r.hint}`)}`);
+      }
     }
   }
 
@@ -68,5 +86,8 @@ export function showChecks(rows: Check[], plain: boolean): string {
 
   lines.push(`  ${divider(Math.max(38, cols - 2), p)}`);
   if (summaryParts.length) lines.push(`  ${summaryParts.join(p.dim(" · "))}`);
+  for (const h of sharedHints) {
+    lines.push(`  ${p.border("↳")} ${p.muted(`图例/建议: ${h}`)}`);
+  }
   return lines.join("\n");
 }

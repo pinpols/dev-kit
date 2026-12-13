@@ -65,3 +65,11 @@ Software Signing, Certificate & Security Statement
    "AS IS" under Section 7 of the Apache License 2.0. Unchecked, missing-engine,
    or unknown findings are never reported as safe and do not constitute formal
    security certification or compliance attestation.
+
+4. Trademarks:
+   Product names, logos, and brands referenced for compatibility or local
+   diagnostics (including Anthropic/Claude Code, OpenAI/Codex, Cursor,
+   Windsurf, Google/Gemini CLI, Cisco, NVIDIA, Docker, PostgreSQL, Apple/macOS,
+   and Microsoft/Windows) are the property of their respective owners. DevKit
+   is an independent open-source project and is not affiliated with, sponsored
+   by, or endorsed by any of these entities.

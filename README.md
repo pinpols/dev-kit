@@ -10,11 +10,19 @@
 
 ## 一键安装
 
+**macOS / Linux**：
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.sh | bash
 ```
 
-安装完成后直接运行 `devctl` 即可进入工作台（若缺少 Bun / Git 或 `~/.local/bin` 不在 `PATH`，安装过程会直接给出对应修复命令）。
+**Windows (PowerShell)**：
+
+```powershell
+irm https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.ps1 | iex
+```
+
+安装完成后直接运行 `devctl` 即可进入工作台（若缺少 Bun / Git 或安装目录不在 `PATH`，安装过程会直接给出可复制执行的修复命令）。
 
 已克隆本仓库时本地一条命令安装或更新：
 

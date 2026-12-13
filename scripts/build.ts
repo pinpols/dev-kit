@@ -3,10 +3,11 @@
  * Stubs ink's optional dev-only `react-devtools-core` import so the compiled
  * binary runs offline with zero external package lookups.
  */
+const outfile = process.platform === "win32" ? "dist/devctl.exe" : "dist/devctl";
 const result = await Bun.build({
   entrypoints: ["src/main.ts"],
   minify: true,
-  compile: { outfile: "dist/devctl" },
+  compile: { outfile },
   plugins: [
     {
       name: "stub-react-devtools-core",

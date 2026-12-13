@@ -6,7 +6,7 @@
 行为等价，不是重写。同样输入得到同样的 JSON 字段、退出码、SQLite 内容（表、列、值格式）、缓存键、报告文件名与内容（规范化后）。语料：`tests/golden/corpus/corpus.json`，回放：`bun test test/golden.test.ts`（在 `PORTED` 里登记已移植用例；`GOLDEN_ALL=1` 回放全部）。
 
 ## 命名与风格
-- 文件 `snake_case.py` → `kebab-case.ts`/同名 `camelCase`？统一为**小写短横线**，如 `modules/skills/models.ts`。
+- 文件名沿用 Python 的单词名，改后缀为 `.ts`，如 `modules/skills/models.py` → `modules/skills/models.ts`；多词用短横线。
 - 函数、变量、参数用 camelCase；类型/类用 PascalCase。**序列化到 JSON/SQLite/CLI 输出的字段名保持 Python 原样（snake_case）**，不要改名。
 - Python `dataclass` → TS `interface` + 工厂函数（需要默认值/校验时），或 `class`；`to_dict()` 必须输出与 Python 一致的键序（语料对比对象键是排序后的，但仍应保持）。
 - Python `Enum(str)` → `as const` 对象 + 联合类型，值与 Python 的 `.value` 完全一致。

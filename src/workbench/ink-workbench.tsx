@@ -62,7 +62,8 @@ function WorkbenchApp({
 }) {
   const { exit, suspendTerminal } = useApp();
   const { columns } = useWindowSize();
-  const cols = Math.max(40, columns || 80);
+  // Leave 1 column margin so full-width borders never trigger terminal auto-wrap.
+  const cols = Math.max(40, (columns || 80) - 1);
 
   const [staticItems] = useState<StaticEntry[]>([
     { id: "banner", kind: "banner", cwd, statusText: initialStatus },
@@ -424,30 +425,31 @@ function WorkbenchApp({
           borderRight={false}
           borderColor="#475569"
           paddingX={1}
-          flexDirection="row"
         >
-          {modulePath.length > 0 && (
-            <Text color="#F8FAFC" bold>
-              {modulePath.join(" / ")}{" "}
-            </Text>
-          )}
-          <Text color="#38BDF8" bold>
-            ❯{" "}
-          </Text>
-          {buf.length === 0 ? (
-            <Box flexDirection="row">
-              <Text inverse> </Text>
-              <Text color="#64748B">输入 / 查看候选，/help 帮助，/exit 退出</Text>
-            </Box>
-          ) : (
-            <Box flexDirection="row">
-              <Text color="#F8FAFC">{beforeCursor}</Text>
-              <Text inverse color="#F8FAFC">
-                {atCursor}
+          <Text wrap="truncate-start">
+            {modulePath.length > 0 && (
+              <Text color="#F8FAFC" bold>
+                {modulePath.join(" / ")}{" "}
               </Text>
-              <Text color="#F8FAFC">{afterCursor}</Text>
-            </Box>
-          )}
+            )}
+            <Text color="#38BDF8" bold>
+              ❯{" "}
+            </Text>
+            {buf.length === 0 ? (
+              <>
+                <Text inverse> </Text>
+                <Text color="#64748B">输入 / 查看候选，/help 帮助，/exit 退出</Text>
+              </>
+            ) : (
+              <>
+                <Text color="#F8FAFC">{beforeCursor}</Text>
+                <Text inverse color="#F8FAFC">
+                  {atCursor}
+                </Text>
+                <Text color="#F8FAFC">{afterCursor}</Text>
+              </>
+            )}
+          </Text>
         </Box>
 
         {/* Live candidate dropdown OR bottom status bar */}
@@ -510,7 +512,7 @@ export async function runInkWorkbench(registry: Registry, session: Session): Pro
       initialStatus={describe(data)}
       cwd={process.cwd()}
     />,
-    { exitOnCtrlC: false, interactive: true, incrementalRendering: true },
+    { exitOnCtrlC: false, interactive: true },
   );
   await instance.waitUntilExit();
   return 0;

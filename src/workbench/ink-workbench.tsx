@@ -84,7 +84,21 @@ function WorkbenchApp({
   const [dismissed, setDismissed] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [runningTasks, setRunningTasks] = useState<TaskRecord[]>([]);
+  const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const [tick, setTick] = useState(0);
+
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showNotice = (tone: "ok" | "warn" | "err", text: string) => {
+    setNotice({ tone, text });
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setNotice(null), 4500);
+  };
+  useEffect(
+    () => () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    },
+    [],
+  );
 
   const prevSelectedKeyRef = useRef<string | null>(null);
   const historyRef = useRef<string[]>([]);
@@ -193,22 +207,21 @@ function WorkbenchApp({
     const sub = words[1];
     if (sub === "cancel") {
       const target = tm.cancel(words[2]);
-      writeScrollback(
-        target
-          ? `\x1b[38;2;251;191;36m▲ 已请求取消任务 ${target.id} (${target.command})\x1b[0m\n\n`
-          : `\x1b[38;2;148;163;184m当前没有运行中的任务\x1b[0m\n\n`,
+      showNotice(
+        "warn",
+        target ? `已请求取消任务 ${target.id} (${target.command})` : "当前没有运行中的任务",
       );
       return;
     }
     if (sub === "show" && words[2]) {
       const t = tm.get(words[2]);
       if (!t) {
-        writeScrollback(`\x1b[38;2;251;113;133m未找到任务 ${words[2]}\x1b[0m\n\n`);
+        showNotice("err", `未找到任务 ${words[2]}`);
         return;
       }
       const body = [
-        `\x1b[1;38;2;248;250;252m任务 ${t.id}\x1b[0m · ${t.command} · ${t.state} · ${formatElapsed(t.startedAt, t.finishedAt)}`,
-        t.stdout.trimEnd() || "(无输出)",
+        `  \x1b[1;38;2;248;250;252m任务 ${t.id}\x1b[0m · ${t.command} · ${t.state} · ${formatElapsed(t.startedAt, t.finishedAt)}`,
+        t.stdout.trimEnd() || "  (无输出)",
         t.stderr.trimEnd(),
       ]
         .filter(Boolean)
@@ -218,7 +231,7 @@ function WorkbenchApp({
     }
     const all = tm.list();
     if (all.length === 0) {
-      writeScrollback(`\x1b[38;2;148;163;184m本次会话暂无后台任务记录\x1b[0m\n\n`);
+      showNotice("warn", "本次会话暂无后台任务记录");
       return;
     }
     const rows = all.map((t) => {
@@ -234,7 +247,7 @@ function WorkbenchApp({
       return `  ${t.id.padEnd(4)} ${badge} ${t.command.padEnd(24)} ${formatElapsed(t.startedAt, t.finishedAt).padEnd(6)} \x1b[38;2;148;163;184m${detail}\x1b[0m`;
     });
     writeScrollback(
-      `\x1b[1;38;2;248;250;252m会话任务列表\x1b[0m \x1b[38;2;100;116;139m(/tasks cancel [id] · /tasks show <id>)\x1b[0m\n${rows.join("\n")}\n\n`,
+      `  \x1b[1;38;2;248;250;252m会话任务列表\x1b[0m \x1b[38;2;100;116;139m(/tasks cancel [id] · /tasks show <id>)\x1b[0m\n${rows.join("\n")}\n\n`,
     );
   };
 
@@ -256,7 +269,7 @@ function WorkbenchApp({
     }
 
     if (!trimmed.startsWith("/") || trimmed.startsWith("/ ")) {
-      writeScrollback(`\x1b[38;2;251;191;36m请输入 /help 查看命令\x1b[0m\n\n`);
+      showNotice("warn", "请以 / 开头输入命令（输入 / 浏览候选）");
       return;
     }
 
@@ -265,7 +278,7 @@ function WorkbenchApp({
       words = shlexSplit(trimmed.slice(1));
     } catch (e) {
       if (e instanceof ShlexError) {
-        writeScrollback(`\x1b[38;2;251;113;133m引号或转义未完成\x1b[0m\n\n`);
+        showNotice("err", "引号或转义未完成");
         return;
       }
       throw e;
@@ -285,13 +298,9 @@ function WorkbenchApp({
         openArgv.push("--path", arg);
       }
       const res = await executeCaptured(registry, openArgv);
-      const msg = res.stdout.trimEnd() || res.stderr.trimEnd();
-      if (msg) {
-        writeScrollback(
-          res.code === 0
-            ? `\x1b[38;2;52;211;153m${msg}\x1b[0m\n\n`
-            : `\x1b[38;2;251;113;133m${msg}\x1b[0m\n\n`,
-        );
+      const raw = (res.stdout.trimEnd() || res.stderr.trimEnd()).replace(/^ERROR:\s*/, "");
+      if (raw) {
+        showNotice(res.code === 0 ? "ok" : "warn", raw);
       }
       return;
     }
@@ -299,7 +308,7 @@ function WorkbenchApp({
     if (trimmed === "/back") {
       session.module = [];
       setModulePath([]);
-      writeScrollback(`\x1b[38;2;148;163;184m← 已返回根层\x1b[0m\n\n`);
+      showNotice("ok", "已返回根层");
       return;
     }
 
@@ -310,7 +319,7 @@ function WorkbenchApp({
     }
 
     if (!words.length || words[0]!.startsWith("-")) {
-      writeScrollback(`\x1b[38;2;251;191;36m请输入完整命令\x1b[0m\n\n`);
+      showNotice("warn", "请输入完整命令");
       return;
     }
 
@@ -320,9 +329,7 @@ function WorkbenchApp({
       if (child?.children.size) {
         session.module = words;
         setModulePath([...words]);
-        writeScrollback(
-          `\x1b[38;2;56;189;248m→ 已进入 /${words[0]}\x1b[0m \x1b[38;2;148;163;184m（输入 / 查看子命令，/back 返回）\x1b[0m\n\n`,
-        );
+        showNotice("ok", `已进入 /${words[0]}（输入 / 查看子命令，/back 返回）`);
         return;
       }
     }
@@ -337,9 +344,7 @@ function WorkbenchApp({
         if (parsed.spec.requiresYes) isMutating = true;
       }
     } catch {
-      writeScrollback(
-        `\x1b[38;2;251;113;133m✖ 无效命令或参数:\x1b[0m ${trimmed} \x1b[38;2;148;163;184m（输入 / 查看可用命令）\x1b[0m\n\n`,
-      );
+      showNotice("err", `无效命令或参数: ${trimmed}（输入 / 查看候选）`);
       return;
     }
 
@@ -565,6 +570,7 @@ function WorkbenchApp({
       }
 
       if (input && !key.ctrl && !key.meta) {
+        setNotice(null);
         setBuf((b) => b.slice(0, cursor) + input + b.slice(cursor));
         setCursor((c) => c + input.length);
         setDismissed(false);
@@ -681,50 +687,63 @@ function WorkbenchApp({
         </Box>
       ) : (
         <Box paddingLeft={2} paddingRight={1} marginTop={1}>
-          <Text wrap="truncate-end">
-            {runningTasks.length > 0 && (
-              <>
-                <Text color="#FBBF24">● {runningTasks.length} 个任务运行中</Text>
-                <Text color="#475569"> │ </Text>
-              </>
-            )}
-            {modulePath.length > 0 && (
-              <>
-                <Text color="#38BDF8">/{modulePath.join(" / ")}</Text>
-                <Text color="#475569"> │ </Text>
-              </>
-            )}
-            {runningTasks.length > 0 ? (
-              <>
-                <Text color="#94A3B8">Ctrl-C</Text>
-                <Text color="#64748B"> 取消 · </Text>
-                <Text color="#94A3B8">/tasks</Text>
-                <Text color="#64748B"> 任务 · </Text>
-                <Text color="#94A3B8">/exit</Text>
-                <Text color="#64748B"> 退出</Text>
-              </>
-            ) : buf.startsWith("/") && buf.endsWith(" ") ? (
-              <>
-                <Text color="#94A3B8">Enter</Text>
-                <Text color="#64748B"> 执行 · </Text>
-                <Text color="#94A3B8">-</Text>
-                <Text color="#64748B"> 参数 · </Text>
-                <Text color="#94A3B8">Ctrl+U</Text>
-                <Text color="#64748B"> 清空</Text>
-              </>
-            ) : (
-              <>
-                <Text color="#94A3B8">Tab</Text>
-                <Text color="#64748B"> 补全 · </Text>
-                <Text color="#94A3B8">/help</Text>
-                <Text color="#64748B"> 帮助 · </Text>
-                <Text color="#94A3B8">/tasks</Text>
-                <Text color="#64748B"> 任务 · </Text>
-                <Text color="#94A3B8">/exit</Text>
-                <Text color="#64748B"> 退出</Text>
-              </>
-            )}
-          </Text>
+          {notice ? (
+            <Text wrap="truncate-end">
+              <Text
+                color={
+                  notice.tone === "ok" ? "#34D399" : notice.tone === "warn" ? "#FBBF24" : "#FB7185"
+                }
+              >
+                {notice.tone === "ok" ? "✓ " : notice.tone === "warn" ? "▲ " : "✖ "}
+                {notice.text}
+              </Text>
+            </Text>
+          ) : (
+            <Text wrap="truncate-end">
+              {runningTasks.length > 0 && (
+                <>
+                  <Text color="#FBBF24">● {runningTasks.length} 个任务运行中</Text>
+                  <Text color="#475569"> │ </Text>
+                </>
+              )}
+              {modulePath.length > 0 && (
+                <>
+                  <Text color="#38BDF8">/{modulePath.join(" / ")}</Text>
+                  <Text color="#475569"> │ </Text>
+                </>
+              )}
+              {runningTasks.length > 0 ? (
+                <>
+                  <Text color="#94A3B8">Ctrl-C</Text>
+                  <Text color="#64748B"> 取消 · </Text>
+                  <Text color="#94A3B8">/tasks</Text>
+                  <Text color="#64748B"> 任务 · </Text>
+                  <Text color="#94A3B8">/exit</Text>
+                  <Text color="#64748B"> 退出</Text>
+                </>
+              ) : buf.startsWith("/") && buf.endsWith(" ") ? (
+                <>
+                  <Text color="#94A3B8">Enter</Text>
+                  <Text color="#64748B"> 执行 · </Text>
+                  <Text color="#94A3B8">-</Text>
+                  <Text color="#64748B"> 参数 · </Text>
+                  <Text color="#94A3B8">Ctrl+U</Text>
+                  <Text color="#64748B"> 清空</Text>
+                </>
+              ) : (
+                <>
+                  <Text color="#94A3B8">Tab</Text>
+                  <Text color="#64748B"> 补全 · </Text>
+                  <Text color="#94A3B8">/help</Text>
+                  <Text color="#64748B"> 帮助 · </Text>
+                  <Text color="#94A3B8">/tasks</Text>
+                  <Text color="#64748B"> 任务 · </Text>
+                  <Text color="#94A3B8">/exit</Text>
+                  <Text color="#64748B"> 退出</Text>
+                </>
+              )}
+            </Text>
+          )}
         </Box>
       )}
     </Box>

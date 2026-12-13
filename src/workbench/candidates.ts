@@ -206,6 +206,7 @@ export function workbenchSuggestions(
   for (const [nav, desc] of Object.entries(NAV_HELP)) {
     flat.push([`/${nav}`, desc]);
   }
+  flat.push(["/tasks", "查看/取消后台运行中的任务"]);
 
   const query = trimmed.toLowerCase();
   const replaceLen = [...trimmed].length;

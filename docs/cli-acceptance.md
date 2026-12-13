@@ -106,7 +106,7 @@ CI（[ci.yml](../.github/workflows/ci.yml)）保留 Python 矩阵（ubuntu/macos
 ### 已知限制与回滚
 
 - 增强输入层未迁移；全屏 TUI、联网、遥测均未引入，运行时依赖保持 0。
-- 远端 GitHub Actions 结果需以实际运行日志为准；本机未在 ubuntu 上复跑伪终端用例。
+- 远端 GitHub Actions 已通过 `main` 提交 `10adbb9` 的 6 个任务：Python（ubuntu/macos × 3.11/3.14，ruff、pytest、增强工作台、wheel 安装回滚）与 TS（ubuntu/macos，frozen install、typecheck、lint、bun test、build、二进制验证、安装回滚演练）。CI 中的 Python 只跳过 `test_corpus_is_current`：该语料绑定生成环境（argparse 换行、JSONDecodeError 文案、磁盘 WARN 状态），跨语言一致性由 TS 黄金回放保障。`py-v1.4-final` 标签当时的旧工作流运行失败属于历史记录，不改动标签。
 - 未做真实用户资产的全量扫描、报表视觉走查或断电级隔离原子性验收；不将未测项标为通过。
 - 回滚：未切换入口时丢弃本地提交即可，用户环境不受影响；`py-v1.4-final` tag 与 `src/devkit` 保证 Python 版可重新安装。切换后（需用户确认）用 `git checkout py-v1.4-final` 与旧 wrapper 备份恢复；不删除任何 Python 文件，`legacy-py/` 归档须另行批准。
 

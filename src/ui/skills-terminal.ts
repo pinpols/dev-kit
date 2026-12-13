@@ -134,9 +134,33 @@ export function showSummary(
   const p = palette(false);
   const cols = Math.max(50, termWidth() - 1);
 
-  out.push(p.bold(head[0] as string));
-  for (const line of head.slice(1)) out.push(p.dim(line));
-  out.push(divider(cols, p));
+  const counts = run.riskCounts;
+  const riskLine = [
+    (counts.CRITICAL ?? 0) > 0 ? p.err(`CRITICAL ${counts.CRITICAL}`) : p.muted("CRITICAL 0"),
+    (counts.HIGH ?? 0) > 0 ? p.err(`HIGH ${counts.HIGH}`) : p.muted("HIGH 0"),
+    (counts.MEDIUM ?? 0) > 0 ? p.warn(`MEDIUM ${counts.MEDIUM}`) : p.muted("MEDIUM 0"),
+    (counts.LOW ?? 0) > 0 ? p.warn(`LOW ${counts.LOW}`) : p.muted("LOW 0"),
+    p.info(`INFO ${run.advisoryCount}`),
+  ].join(p.border(" · "));
+
+  const healthLine = [
+    p.ok(`审计完整 ${run.completeCount}/${run.skills.length}`),
+    run.reviewCount > 0 ? p.warn(`待复核 ${run.reviewCount}`) : p.muted("待复核 0"),
+    run.failedCount > 0 ? p.err(`不完整 ${run.failedCount}`) : p.muted("不完整 0"),
+  ].join(p.border(" · "));
+
+  out.push(`  ${p.bold(head[0] as string)}`);
+  if (head[1]) out.push(`  ${p.dim(head[1])}`);
+  if (!run.inventory_only) {
+    out.push(`  ${riskLine}`);
+    out.push(`  ${healthLine}`);
+    out.push(
+      `  ${p.muted("提示：风险等级不是恶意判定；INFO 不计入风险；审计不完整不得当作通过。")}`,
+    );
+  } else {
+    for (const line of head.slice(2)) out.push(`  ${p.dim(line)}`);
+  }
+  out.push(`  ${divider(Math.max(40, cols - 2), p)}`);
 
   const fmtRisk = (level: string): string => {
     const label = padVisible(level, 8);
@@ -182,7 +206,7 @@ export function showSummary(
     const tailText = `${p.dim(fitVisible(enginePlain, engW))} ${p.border("·")} ${reviewCol} ${p.border("·")} ${p.dim(fitVisible(agentsPlain, agentW))}`;
     out.push(`  ${left} ${tailText}`);
   }
-  out.push(divider(cols, p));
+  out.push(`  ${divider(Math.max(40, cols - 2), p)}`);
 
   if (verbose) {
     let detailCount = 0;
@@ -200,12 +224,15 @@ export function showSummary(
       }
     }
   }
-  if (run.skills.length > maxRows) {
-    out.push(p.dim(`  其余 ${run.skills.length - maxRows} 个 Skill 见报告`));
-  }
   if (run.report_path) {
+    const more =
+      run.skills.length > maxRows
+        ? `${p.dim(`其余 ${run.skills.length - maxRows} 个见报告`)} ${p.border("·")} `
+        : "";
     out.push(`  📄 ${p.accent(tildePath(run.report_path))}`);
-    out.push(p.dim("  下一步: 输入 /open 直接查看报告（也支持 /open md · /open csv）"));
+    out.push(`  ${more}${p.dim("输入")} ${p.accent("/open")} ${p.dim("打开报告")}`);
+  } else if (run.skills.length > maxRows) {
+    out.push(p.dim(`  其余 ${run.skills.length - maxRows} 个 Skill 见报告`));
   }
   return out.join("\n");
 }

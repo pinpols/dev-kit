@@ -249,12 +249,25 @@ function WorkbenchApp({
             ? "\x1b[38;2;52;211;153m✓ DONE     \x1b[0m"
             : t.state === "cancelled"
               ? "\x1b[38;2;251;191;36m⊘ CANCELLED\x1b[0m"
-              : "\x1b[38;2;251;113;133m✕ FAILED   \x1b[0m";
-      const detail = t.state === "running" ? t.progress : `退出码 ${t.exitCode ?? 0}`;
-      return `  ${t.id.padEnd(4)} ${badge} ${t.command.padEnd(24)} ${formatElapsed(t.startedAt, t.finishedAt).padEnd(6)} \x1b[38;2;148;163;184m${detail}\x1b[0m`;
+              : t.exitCode === 1
+                ? "\x1b[38;2;251;191;36m▲ RISK     \x1b[0m"
+                : t.exitCode === 3
+                  ? "\x1b[38;2;251;191;36m▲ PARTIAL  \x1b[0m"
+                  : "\x1b[38;2;244;63;94m✕ FAILED   \x1b[0m";
+      const detail =
+        t.state === "running"
+          ? t.progress.replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/, "")
+          : t.exitCode === 0
+            ? "正常完成"
+            : t.exitCode === 1
+              ? "发现风险或警告"
+              : t.exitCode === 3
+                ? "部分不完整"
+                : `退出码 ${t.exitCode ?? 2}`;
+      return `  ${t.id.padEnd(4)} ${badge} ${t.command.padEnd(22)} ${formatElapsed(t.startedAt, t.finishedAt).padEnd(6)} \x1b[38;2;148;163;184m${detail}\x1b[0m`;
     });
     writeScrollback(
-      `  \x1b[1;38;2;248;250;252m会话任务列表\x1b[0m \x1b[38;2;100;116;139m(/tasks cancel [id] · /tasks show <id>)\x1b[0m\n${rows.join("\n")}\n\n`,
+      `  \x1b[1;38;2;248;250;252m会话任务列表\x1b[0m \x1b[38;2;100;116;139m(tasks cancel [id] · tasks show <id>)\x1b[0m\n${rows.join("\n")}\n\n`,
     );
   };
 

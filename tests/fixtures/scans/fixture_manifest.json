@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "captured_at": "2026-12-13T13:15:00Z",
+  "host": "macOS Apple Silicon (local)",
+  "engines": {
+    "cisco": {"command": "skill-scanner", "version": "2.3.3"},
+    "nvidia": {"command": "skillspector", "version": "SkillSpector v2.13.9"}
+  },
+  "sanitization": [
+    "仅将本机用户主目录 /Users/dengchao 替换为 /Users/localuser",
+    "不修改 JSON 键、严重度、分数、发现内容、退出码或引擎版本"
+  ],
+  "fixtures": [
+    {
+      "file": "cisco_info.json",
+      "engine": "cisco",
+      "skill": "java-junit",
+      "command": "skill-scanner scan ~/.cc-switch/skills/java-junit --use-behavioral --format json --output cisco-java-junit.json --compact",
+      "real_exit_code": 0,
+      "derived": false,
+      "purpose": "唯一发现为 INFO（MANIFEST_MISSING_LICENSE），is_safe=true，用于验证 INFO 不计风险",
+      "raw_sha256": "823d07d8fb4fc6967bfb08b77ad5007d3cea3ef844de802994e6ea48e0ec3aa2",
+      "sanitized_sha256": "ba2f5ebe595f402431e79ad5d8de3b3c6f8d4d26df2c7c8a4527de225be8ef18"
+    },
+    {
+      "file": "cisco_low_info.json",
+      "engine": "cisco",
+      "skill": "apple-hig",
+      "command": "skill-scanner scan ~/.cc-switch/skills/apple-hig --use-behavioral --format json --output cs-apple-hig.json --compact",
+      "real_exit_code": 0,
+      "derived": false,
+      "purpose": "LOW + INFO 混合，max_severity=LOW，用于提示与风险分离",
+      "raw_sha256": "542f3d47c094196c0fba73604445bd5b2d0b6ccbc3ce3bc3d7e035f89271dd10",
+      "sanitized_sha256": "bff708988260f93669f7f558e6ce7b88fbe88b5c4d1d77ea5a95547c3919f71d"
+    },
+    {
+      "file": "cisco_clean.json",
+      "engine": "cisco",
+      "skill": "frontend-design",
+      "command": "skill-scanner scan ~/.cc-switch/skills/frontend-design --use-behavioral --format json --output cs-frontend-design.json --compact",
+      "real_exit_code": 0,
+      "derived": false,
+      "purpose": "零发现，max_severity=SAFE",
+      "raw_sha256": "4cc8ea446112191dce934662a6f7b7ae206755cd77ae30139d3f6c09aa1d0880",
+      "sanitized_sha256": "1d8c849f93f32ffd4e18dcc9366e7f2f5755e4909a4cf93c5d2b4367cf5d96f0"
+    },
+    {
+      "file": "nvidia_critical_partial.json",
+      "engine": "nvidia",
+      "skill": "apple-hig",
+      "command": "skillspector scan ~/.cc-switch/skills/apple-hig --no-llm --format json --output nv-apple-hig.json",
+      "real_exit_code": 1,
+      "derived": false,
+      "purpose": "退出码 1 但报告完整可解析；score=100/CRITICAL/DO_NOT_INSTALL；is_complete=false/status=partial；max_issue_severity=HIGH",
+      "raw_sha256": "9bfc0adb720eacb6b2d26fb06995ae8d4c3be6faa9c974ae1d2e274a3570d944",
+      "sanitized_sha256": "1c23980615896b8d44f6f7ae24d2605ebb794e342bef53162a49f7074de44edf"
+    },
+    {
+      "file": "nvidia_medium_high.json",
+      "engine": "nvidia",
+      "skill": "arkcli-auth",
+      "command": "skillspector scan ~/.cc-switch/skills/arkcli-auth --no-llm --format json --output nv-arkcli-auth.json",
+      "real_exit_code": 0,
+      "derived": false,
+      "purpose": "score=26/MEDIUM/CAUTION，逐条发现含 HIGH；验证总分与逐条级别不互相覆盖",
+      "raw_sha256": "97d0d79516a1d2bf83f845c9f21f9599748d1176751c5f61e12cba67ab452766",
+      "sanitized_sha256": "6a4eed13f18445d29264d42f431c5559656192fbea48e4299fd3970500baaf37"
+    },
+    {
+      "file": "nvidia_low_high.json",
+      "engine": "nvidia",
+      "skill": "frontend-design",
+      "command": "skillspector scan ~/.cc-switch/skills/frontend-design --no-llm --format json --output nv-frontend-design.json",
+      "real_exit_code": 0,
+      "derived": false,
+      "purpose": "逐条 HIGH 但总分 13/LOW/SAFE；验证风险等级不由单条最高级别简单替代",
+      "raw_sha256": "3baafbe94fa8ea65460e8bd2586f680480b37a8de14496e1462eed5088a4f996",
+      "sanitized_sha256": "0a9c70f08342c9c24ac9a6977a7729a9e462c912c8bf6a426332393fb84dcd61"
+    },
+    {
+      "file": "nvidia_clean.json",
+      "engine": "nvidia",
+      "skill": "agent-browser",
+      "command": "skillspector scan ~/.cc-switch/skills/agent-browser --no-llm --format json --output nv-agent-browser.json",
+      "real_exit_code": 0,
+      "derived": false,
+      "purpose": "零发现，execution_successful=true",
+      "raw_sha256": "ff686228eb2c97575aeb19579b035aabadfa9fc51201acc160bae301d6dca6ed",
+      "sanitized_sha256": "613a0f97a8a679a56ef133db53593edf805a8ec516e5d23b255e9d62afc69499"
+    },
+    {
+      "file": "cisco_truncated.json",
+      "engine": "cisco",
+      "skill": "java-junit",
+      "command": "由 cisco_info.json 前 900 字节截断生成",
+      "real_exit_code": 0,
+      "derived": true,
+      "purpose": "JSON 截断/解析异常；必须保留证据、标记 PARSE_ERROR、不得缓存为成功",
+      "sanitized_sha256": null
+    }
+  ]
+}

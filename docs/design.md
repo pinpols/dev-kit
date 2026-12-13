@@ -1,8 +1,10 @@
 # DevKit — 本地开发与环境维护工具集
 
-版本：v1.3 架构基线 | 2026-12-13
+版本：v1.4 Skills 安全审计专项基线 | 2026-12-13
 
-本版变更：统一正式报告为 Markdown、HTML、CSV，强化零第三方渲染依赖和视觉规范。继承 v1.2：采用标准库 SQLite 管理本地状态、扫描缓存和历史索引；保留 TOML 配置、离线静态报告、Rich CLI 与所有既有模块。禁止独立数据库服务及重型框架。
+本版变更：在 v1.3 报告与轻量架构基线上，新增第 16 章 Skills 安全审计专项设计，重构双引擎适配、判定模型、证据、复核、误报、来源校验、跨 Agent 影响、可恢复隔离与缓存失效规则，并更新 W1 任务。继承 v1.3：正式报告仍只有 Markdown、HTML、CSV，原始 JSON 仅作证据附件；技术基线仍为 Python 3.11+、argparse、Rich、原生 SQLite、TOML，不新增报告渲染依赖。禁止独立数据库服务及重型框架。
+
+> 安全结论优先级：第 16 章关于扫描状态、风险等级、审计完整性、误报与隔离的规则高于历史章节中的简化描述。
 
 ## 1. 背景与目标
 
@@ -214,7 +216,7 @@ network_allowed = false
 | 阶段 | 交付 | 验收标准 |
 |---|---|---|
 | W0 | 仓库、核心 CLI、配置、SQLite 存储与迁移、报告、测试框架 | help/version、Rich 输出、plain/JSON、静态报告模板可用；SQLite 事务、迁移、锁竞争、备份恢复测试通过；临时 HOME 测试，安装回滚可用 |
-| W1 | skillsctl 原样接入并逐步迁移 | 旧命令可用；同样目录对照旧版清单；85 为历史参考非硬编码；报告在 Downloads；真实双引擎 smoke test |
+| W1 | skillsctl 原样接入并逐步迁移；V1.4 安全审计核心 | 旧命令可用；同样目录对照旧版清单；85 为历史参考非硬编码；报告在 Downloads；真实双引擎 smoke test；执行状态/完整性/风险/人工判定四轴分离；真实样本回归通过（见 16.12） |
 | W2 | agentctl + pkgctl | 能识别真实安装来源及重复 CLI；不误判 shim；只读检查不改配置 |
 | W3 | gitctl + secctl | worktree/未推送/敏感信息测试通过；不执行默认删除或泄漏秘密 |
 | W4 | javactl、macctl、netctl | JAR 检查、环境诊断、网络显式授权；报告统一 |
@@ -432,3 +434,319 @@ devctl storage prune --dry-run         # 仅列出过期缓存及用户选择的
 ### 15.3 验收
 
 W0 建立三种格式的共用模板和测试；W1 迁移 Skills 结果。使用 0、85、1000 条记录及中英文、长路径、恶意文本、失败、中断等样例，检查三种报告数量、风险、覆盖、耗时一致，CSV 可读，MD 原文及常见 GFM 阅读器效果清晰，HTML 在 Safari/Chromium 离线、深浅色、窄屏及打印环境下可阅读。检查禁用 JS 的核心信息、无外部请求、无新增第三方渲染依赖及转义安全。上述为实施验收目标，尚非已实现或实测结果。
+
+
+## 16. Skills 安全审计专项设计（v1.4 强制规范）
+
+### 16.1 问题、根因与修订目标
+
+V1.3 的双引擎扫描能产出报告，但报告可信度不足以支撑处置决策。V1.4 不通过减少检测项或放宽规则来“降低告警”，而是把“扫描是否完成”“风险有多高”“是否恶意”“是否已人工复核”拆成独立事实，并为每条结论保留可复查证据。
+
+| 现存问题 | 根因 | V1.4 决策 |
+|---|---|---|
+| 安全报告可信度不足 | 状态、风险、结论混在一个 verdict；证据链不完整 | 四轴模型（16.3）；原始 JSON + SHA-256 + 命令/版本/退出码入证据清单；报告 headline 同时展示风险与完整性 |
+| 扫描状态与风险等级混淆 | 把 `TIMEOUT/NONZERO` 与 `HIGH` 共用颜色/字段 | 任务状态与风险等级分列；`UNKNOWN` 永不映射为 `NONE`；未完成不得显示为通过 |
+| NVIDIA 风险解析不完整 | 只读取 `severity`，忽略 `risk_score`、`recommendation`、`max_issue_severity`、`analysis_completeness`、`execution_successful` | 专用解析器读取完整契约；退出码 1 在存在有效报告时按“完成但高风险”处理 |
+| INFO 被误计为安全风险 | 把所有非零严重度都当作风险 | `INFO` 只进入“提示与建议”，不计入风险数，不影响风险等级；仍完整展示，不隐藏 |
+| 缓存失效条件不足 | 仅以内容 + 路径 + 引擎版本粗粒度缓存 | 键包含 schema、引擎版本、二进制摘要、规则/策略指纹、参数、内容、路径上下文、扫描深度与工具版本；失败/超时/解析异常/不完整不缓存 |
+| 只有“风险/安全”二元结论 | 没有来源、影响、复核与处置层 | 新增来源校验、跨 Agent 影响、人工复核、精确误报、可恢复隔离；风险等级不等于恶意判定 |
+
+不可违背的约束：
+
+1. 不为了减少告警暂停、降级或跳过任何已启用的扫描器分析器；不删除 `--use-behavioral` / `--no-llm` 等既定深度参数来换速度。
+2. 风险等级是“检查结果”，不是“恶意判定”。系统自动结论只能是 `NO_RISK_REPORTED / ADVISORY_ONLY / RISK_REPORTED / REVIEW_REQUIRED / AUDIT_INCOMPLETE`，`CONFIRMED_MALICIOUS` 只能由人工复核写入。
+3. 禁止自动删除 Skills、插件或个人文件。隔离必须是显式计划、显式确认、可恢复、有清单的操作。
+4. 原始引擎输出必须保留为证据附件；报告只引用，不覆盖、不篡改。原始证据与报告同权限保护（目录 0700、文件 0600）。
+5. 未报告风险不代表安全；审计不完整不得显示为通过。
+
+### 16.2 真实版本与契约核查（2026-12-13 本机）
+
+核查对象为当前 Mac 的实际安装，不以历史附件或训练记忆为准。
+
+| 引擎 | 本机版本 | 可执行文件 | 规则/策略来源 |
+|---|---|---|---|
+| Cisco Skill Scanner | `skill-scanner 2.3.3` | `~/.local/bin/skill-scanner` | 包内 `data/packs/**/*.yaml|*.yar`、`data/*_policy.yaml`、YARA 与 Python analyzer |
+| NVIDIA SkillSpector | `SkillSpector v2.13.9` | `~/.local/bin/skillspector` | 包内 `yara_rules/*.yar`、`nodes/analyzers/*.py` 规则常量与评分策略 |
+
+#### 16.2.1 退出码协议
+
+Cisco `skill-scanner scan`（2.3.3）：
+
+| 退出码 | 含义 | DevKit 解释 |
+|---|---|---|
+| 0 | 扫描流程完成并写出报告 | 解析报告；0 不代表无风险 |
+| 1 | `--fail-on-findings` / `--fail-on-severity` 命中，或扫描过程异常 | DevKit 不传 gate 参数；若存在可解析 JSON 且有 `findings` 结构，按完成处理并记录 `exit=1`；否则 `EXIT_ERROR` |
+| 2 | 参数/策略/分析器配置错误 | `CONFIG_ERROR`，审计不完整 |
+| 130 | 用户中断 | `INTERRUPTED`，保留已完成结果 |
+
+NVIDIA `skillspector scan`（2.13.9）：
+
+| 退出码 | 含义 | DevKit 解释 |
+|---|---|---|
+| 0 | 扫描完成 | 解析报告；0 不代表无风险 |
+| 1 | 默认 `risk_score > 50`，或 `--fail-on-findings` / `--fail-on-incomplete` / `--min-coverage` 命中 | 若 JSON 完整且 `execution_successful=true`，按“完成但高风险/不完整”处理；不得当作执行失败 |
+| 2 | 输入/配置/执行异常（包括 `execution_successful=false`） | `EXECUTION_ERROR`，审计不完整 |
+| 130 | 用户中断 | `INTERRUPTED` |
+
+实测：`skillspector scan ~/.cc-switch/skills/apple-hig --no-llm --format json` 返回 1，同时生成完整 JSON（`risk_assessment.score=100`）。旧逻辑把退出码 1 当作 `NONZERO` 并标记“未完成审计”，这是必须修复的核心误判。
+
+#### 16.2.2 输出 JSON 契约
+
+Cisco 单 Skill JSON（`scan`，非 `scan-all`）：
+
+```text
+skill_name, skill_path, is_safe, max_severity, findings_count, findings[],
+scan_duration_seconds, duration_ms, analyzers_used, timestamp, scan_metadata,
+[analyzers_failed], [llm_usage], [suppressed_findings]
+```
+
+- `findings[]`：`id, rule_id, category, severity, title, description, file_path, line_number, snippet, remediation, analyzer, metadata`。
+- `is_safe` 仅在不存在 `CRITICAL/HIGH` 时为真；`MEDIUM/LOW/INFO` 仍可 `is_safe=true`。因此 `is_safe` 不能替代风险等级。
+- `scan_metadata` 含策略名/版本、`policy_fingerprint_sha256`、CEL 模式、规则契约状态、taxonomy 版本，可作为缓存与审计证据。
+
+NVIDIA 单 Skill JSON：
+
+```text
+skill{name,source,scanned_at,origin}, risk_assessment{score,severity,recommendation,max_issue_severity},
+components[], structured_summaries[], issues[], suppressed_count, suppressed[],
+metadata{has_executable_scripts,skillspector_version,llm_requested,llm_available,meta_analysis_applied,inference_usage,llm_provenance,filtering_mode},
+execution_successful, analysis_completeness{total_components,scanned_components,coverage_percent,is_complete,status,execution_successful,fully_inspected_files,partially_inspected_files,entirely_uninspected_files,ledger_exceptions[]}
+```
+
+- `issues[]`：`id, finding_id, category, pattern, severity, confidence, location{file,start_line,end_line,start_column}, finding, explanation, remediation, code_snippet, intent, tags, evidence, match_fingerprint, occurrences[], surface`。
+- 风险分档：`>=81 CRITICAL`、`>=51 HIGH`、`>=21 MEDIUM`、`>=0 LOW`；`recommendation` 为 `SAFE / CAUTION / DO_NOT_INSTALL`，是建议不是恶意判定。
+- `max_issue_severity` 与 `risk_assessment.severity` 可以不同（例如单条 `HIGH` 但总分 `LOW`）；报告必须同时展示，不得互相覆盖。
+- `analysis_completeness.is_complete=false` 或 `status=partial` 表示覆盖不完整；即使 `execution_successful=true`，也只能标 `PARTIAL`，不能标“通过”。
+
+两个引擎的 JSON 都可能出现未知新增字段。解析器必须容错：已知字段缺失要降级为 `SCHEMA_MISMATCH` 而不是猜测；未知字段原样保留在证据中，不据此臆造严重度。
+
+#### 16.2.3 规则指纹
+
+`rules_fingerprint(engine)` 由以下内容计算 SHA-256，并在扫描前一次性求值：
+
+- Cisco：`<exe> --version` 输出、`data/*_policy.yaml`、`data/packs/**/pack.yaml`、`data/packs/**/signatures/**`、YARA 文件；若报告给出 `policy_fingerprint_sha256`，再与其交叉校验。
+- NVIDIA：`<exe> --version` 输出、`yara_rules/**`、`nodes/analyzers/**/*.py` 的摘要（只读，不执行）。
+- 无法读取规则文件时记录 `rules_fingerprint=UNKNOWN`，并且该次结果禁止写入长期缓存。
+
+### 16.3 判定模型：执行状态、完整性、风险、人工结论四轴分离
+
+每个 Skill 的审计结果至少包含以下独立字段：
+
+| 轴 | 取值 | 规则 |
+|---|---|---|
+| 执行状态 `task_status` | `OK / PARTIAL / TIMEOUT / EXIT_ERROR / CONFIG_ERROR / PARSE_ERROR / SCHEMA_MISMATCH / MISSING_ENGINE / SKIPPED / INTERRUPTED` | 描述“扫描跑得怎么样”，不得携带风险含义 |
+| 审计完整性 `completeness` | `COMPLETE / PARTIAL / FAILED / NOT_RUN` | 由引擎是否全部完成、证据是否可解析、覆盖是否 100%、来源是否可确认综合得出 |
+| 风险等级 `risk_level` | `NONE / INFO / LOW / MEDIUM / HIGH / CRITICAL / UNKNOWN` | 只由有效发现计算；`INFO` 为提示，不计入风险 |
+| 人工结论 `review_status` | `UNREVIEWED / ACKNOWLEDGED / CONFIRMED_RISK / FALSE_POSITIVE / ACCEPTED_RISK / MITIGATED` | 只由人工写入；未复核不得推断为安全或恶意 |
+
+派生显示结论 `verdict`：
+
+- `AUDIT_INCOMPLETE`：任一必需引擎失败、超时、解析异常、缺失或完整性 `FAILED`。
+- `REVIEW_REQUIRED`：完整但双引擎分歧、HIGH/CRITICAL、来源可疑、或影响面涉及多个 Agent 且存在 MEDIUM 以上风险。
+- `RISK_REPORTED`：完整、存在 LOW/MEDIUM/HIGH/CRITICAL 且无需强制复核。
+- `ADVISORY_ONLY`：只有 INFO/提示，没有风险级发现。
+- `NO_RISK_REPORTED`：完整且没有任何发现。
+
+`verdict` 不等于恶意。报告和终端必须同时显示 `risk_level`、`completeness`、`review_status`，禁止只显示一个图标就下结论。
+
+严重度映射：
+
+| 来源 | 映射 |
+|---|---|
+| Cisco `CRITICAL/HIGH/MEDIUM/LOW/INFO` | 同名映射；`SAFE` → `NONE` |
+| NVIDIA `issues[].severity` | 同名映射；无 issue → `NONE` |
+| NVIDIA `risk_assessment.severity` | 仅作为引擎汇总，不覆盖逐条发现；与逐条最高级别不同时标 `DIVERGENT_WITHIN_ENGINE` |
+| 未知字符串 | `UNKNOWN`，审计完整性降级；不得当作 `NONE` 或 `INFO` |
+
+`INFO` 处理：单独字段 `advisory_count` 与 `advisories[]`；`findings.csv` 中 `disposition=ADVISORY`；风险汇总不计入。提示仍然完整展示规则、文件、行号和修复建议，不得为了“少告警”删除。
+
+### 16.4 引擎适配器与专用解析器
+
+统一接口（Python 标准库）：
+
+```text
+EngineAdapter
+  id / display_name
+  probe() -> EngineProbe(installed, version, exe_path, rules_fingerprint, error)
+  build_argv(skill_path, artifact_path) -> list[str]   # 参数数组，绝不 shell=True
+  parse(artifact_bytes, exit_code, stderr_text) -> EngineResult
+  describe_depth() -> dict   # 已启用/未启用的分析器，用于报告审计深度
+```
+
+硬性规则：
+
+- 命令固定为 `skill-scanner scan <path> --use-behavioral --format json --output <artifact> --compact` 与 `skillspector scan <path> --no-llm --format json --output <artifact>`。
+- DevKit 不添加 `--fail-on-*` 门禁参数，避免把“策略门禁”与“扫描失败”混为一谈；退出码含义由适配器解释。
+- 每次执行写独立 `artifacts/raw/<skill-id>/<engine>.json`，同目录记录 `<engine>.meta.json`（argv、cwd、退出码、耗时、stderr 摘要、stdout 摘要、文件 SHA-256、引擎版本、规则指纹）。
+- stderr/stdout 只保留截断后的诊断摘要；完整原文进日志附件。禁止把凭据、Cookie、Authorization 写入报告。
+- 解析器只读证据，不重新扫描。解析失败必须给出可定位原因：空文件、非 UTF-8、JSON 截断、顶层类型错误、必填字段缺失、发现项类型错误。
+- `analyzers_failed` / `suppressed_findings` / `ledger_exceptions` 不丢弃；分别进入“引擎自述异常”“被策略抑制（仍记录）”“覆盖例外”。
+- 不把引擎的 `safe`/`SAFE` 字段直接当作 DevKit 风险结论。
+
+Cisco 解析要点：单 Skill 顶层是 `ScanResult`；若收到 `scan-all` 的 `Report` 形状（`scan_results[]`），只取与目标路径匹配的结果；多结果或路径不匹配 → `SCHEMA_MISMATCH`。`findings_count` 与 `len(findings)` 不一致时记录不一致，不擅自补齐。
+
+NVIDIA 解析要点：`risk_assessment` 缺失 → `SCHEMA_MISMATCH`；`execution_successful=false` → `EXIT_ERROR`；`analysis_completeness` 缺失 → `PARTIAL`；`issues[].severity` 未知 → 该条 `UNKNOWN` 并使完整性降级；`suppressed_count != len(suppressed)` → 记录证据告警。
+
+### 16.5 来源校验（离线）
+
+对每个内容唯一项生成 `SourceAssessment`：
+
+- `canonical_path` 必须能 `resolve(strict=True)`；解析失败 → `BROKEN_LINK`，不缓存。
+- 路径必须位于声明根目录（配置的 Agent roots 或 `--extra`）内；越界软链接 → `OUT_OF_SCOPE_LINK`，标 `SUSPICIOUS`。
+- 所有者必须是当前用户；组可写/其他可写、setuid/setgid、设备文件、FIFO → `SUSPICIOUS` 并给出原因。
+- SKILL.md frontmatter 使用标准库做最小解析：`name`、`version`、`license`、`allowed-tools`、外部 URL。目录名与 `name` 不一致、缺少 license、声明 `allowed-tools` 过宽 → `ADVISORY`，不直接判恶意。
+- 记录文件数量、可执行文件数量、隐藏文件数量、符号链接数量、总字节；超过合理上限时标 `LARGE_ASSET` 提示，但不跳过扫描。
+- 签名/发布者：本机无代码签名验证能力时固定为 `UNSIGNED_UNVERIFIED`；不得显示“已验证发布者”。
+- 若目录内存在 `.git`，只读记录 HEAD commit 与是否存在 remote（不读取 URL 中的凭据、不联网）。
+
+来源状态：`VERIFIED_LOCAL / ADVISORY / SUSPICIOUS / BROKEN / UNKNOWN`。只有 `VERIFIED_LOCAL` 可用于“来源无异常”的文字；其他状态在报告中显示为待确认。
+
+### 16.6 跨 Agent 影响分析
+
+- 以内容指纹聚合 `skill_assets`，以 `skill_sources` 保留全部 Agent、别名路径、类别与观察时间。
+- 影响面 = 所有引用该内容的 Agent 集合（包括软链接、共享目录、CC Switch 同步副本）。同内容不等于所有运行上下文同等安全；报告注明“内容相同，运行上下文未逐一验证”。
+- 任一风险发现产生 `ImpactAssessment`：受影响 Agent 列表、别名数量、是否跨 Agent 共享、是否存在插件/内置/缓存来源、是否仅盘点未审计的配置候选。
+- 影响面不参与风险等级计算，只影响复核优先级与处置建议。禁止用 Agent 数量阈值自动判定高危。
+- 报告提供 `impact.csv`：asset_id、content_hash、engine、rule_id、risk_level、impacted_agents、alias_count、source_status、review_status。
+
+### 16.7 人工复核与精确误报管理
+
+复核记录存 SQLite（`skill_reviews`），字段至少包含：`review_id`、`asset_id`、`content_hash`、`engine`、`rule_id`、`finding_fingerprint`、`status`、`reviewer`、`note`、`created_at`、`engine_version`、`rules_fingerprint`、`expires_at`。
+
+- `finding_fingerprint` 由 `engine + rule_id + 规范化文件相对路径 + 起始行 + 归一化匹配文本/证据摘要 + content_hash` 计算；不使用 Skill 名称或报告序号。
+- 误报必须是“单条发现级”标注；默认不支持按规则全局抑制。确需规则级豁免时，必须单独记录作用域、理由、审批人，并在报告中显著标注“范围豁免”，且不降低扫描深度。
+- 内容、引擎版本或规则指纹变化时，旧误报自动失效并回到 `UNREVIEWED`；不得跨版本继承。
+- 误报只影响“有效风险/待复核队列”，不影响原始发现数量、证据和审计完整性；`findings.csv` 同时保留 `raw_disposition` 与 `review_status`。
+- 复核状态变更写审计日志（追加式），不物理删除历史记录。
+- 终端 `skills review list/set` 与报告中的复核队列共享同一数据源。
+
+### 16.8 可恢复隔离（禁止删除）
+
+隔离是处置建议的执行方式，不是扫描器的自动动作。
+
+流程：
+
+1. `skills isolate plan --asset-id ... --reason ...` 默认只读，输出目标、真实路径、内容哈希、受影响 Agent、将移动到的隔离目录、回滚命令。
+2. `skills isolate apply --plan <id> --yes` 才执行；无 `--yes` 一律不动作。
+3. 隔离目录为 `~/.local/share/devkit/quarantine/<UTC时间戳>-<随机后缀>/`，`manifest.json` 记录原始路径、真实路径、类型、权限、内容哈希、Agent、发现指纹、操作者、时间、计划 ID。
+4. 仅允许移动配置根目录内的对象；跨文件系统、路径越界、目标已存在、哈希变化时拒绝执行。
+5. 不删除隔离内容；不递归删除符号链接目标；对共享内容移动真实目录后，所有别名会失效，计划中必须列出。
+6. `skills isolate restore --id ... --yes`：校验清单与哈希，原路径必须为空；恢复后重新计算哈希；冲突时保留隔离件并要求人工处理。
+7. 所有隔离/恢复事件写入 SQLite 与追加日志；报告中显示“已隔离/已恢复/待处理”，但不把隔离当作风险等级。
+
+### 16.9 缓存失效矩阵
+
+缓存键（SHA-256，canonical JSON）：
+
+```text
+cache_schema_version, devkit_version, engine_id, engine_version, exe_sha256,
+rules_fingerprint, argv, scan_depth, content_hash, canonical_path,
+source_context_hash, timeout_seconds
+```
+
+| 变化 | 是否失效 | 说明 |
+|---|---|---|
+| 文件内容/权限/相对路径变化 | 是 | 指纹包含完整字节与权限 |
+| 引擎版本或二进制变化 | 是 | 防止规则/行为变化复用旧结果 |
+| 规则/策略/YARA 指纹变化 | 是 | 规则更新必须重扫 |
+| 参数或扫描深度变化 | 是 | 含分析器开关、超时 |
+| 路径/Agent 来源上下文变化 | 是 | 绝对路径依赖与加载上下文可能不同 |
+| cache schema 或 DevKit 版本变化 | 是 | 解析语义可能变化 |
+| TTL 过期（默认 7 天） | 是 | 过期即重扫 |
+| 证据附件缺失或哈希不符 | 是 | 不允许引用已删除旧报告 |
+| 任务状态非 `OK`/`PARTIAL` | 不写入 | 超时、解析异常、执行失败不得缓存为成功 |
+| 完整性 `FAILED` | 不写入 | 只缓存可解释、证据完整的规范化结果 |
+| 人工误报/复核变化 | 否 | 复核是独立层，不改变扫描缓存 |
+
+命中缓存时仍生成当前报告、复制证据校验信息、标注“缓存命中”；不得引用旧报告路径宣称完整。缓存只存规范化结果与证据摘要，原始 JSON 仍在报告 artifacts 中。
+
+### 16.10 证据、报告与终端交互
+
+报告目录：
+
+```text
+devkit-skills-<timestamp>-<suffix>/
+  index.html
+  summary.md
+  results.csv
+  findings.csv        # 含 INFO(ADVISORY)、复核状态、影响 Agent、证据哈希
+  coverage.csv        # 目录/引擎覆盖、退出码、耗时、缓存、失败原因
+  impact.csv
+  reviews.csv
+  evidence.csv        # 每个引擎原始附件、SHA-256、命令、版本、规则指纹
+  artifacts/raw/<skill-id>/<engine>.json
+  artifacts/meta/<skill-id>/<engine>.meta.json
+  logs/
+```
+
+报告首屏必须同时出现：运行范围、引擎与版本、风险汇总（不含 INFO）、提示数量、审计完整性（完成/部分/失败）、待复核数、缓存命中、未检查项。风险表默认按 `CRITICAL → HIGH → MEDIUM → LOW` 排序，INFO 单独分区。每行展示：Skill、风险、完整性、引擎状态、双引擎是否分歧、影响 Agent、来源状态、复核状态、证据链接。
+
+终端输出示例（模拟，非实测）：
+
+```text
+DevKit / Skills · 双引擎安全审计
+Cisco 2.3.3 (behavioral) · NVIDIA 2.13.9 (no-llm) · 并发 4 · 增量开启
+[████████████░░░░░░░░] 60%  51/85
+风险 HIGH 2 · 提示 INFO 7 · 审计完整 78/85 · 待复核 4 · 缓存命中 23
+
+⛔ apple-hig          CRITICAL  PARTIAL   Cisco LOW/OK  NVIDIA CRITICAL/exit1  ⚠️分歧  👥 3 Agents  🔎待复核
+⚠️ arkcli-auth       MEDIUM    COMPLETE  Cisco INFO/OK NVIDIA MEDIUM/OK      👥 2 Agents
+✅ frontend-design   NONE      COMPLETE  Cisco NONE/OK NVIDIA LOW/OK(提示 1)
+⏭️ example-skill     UNKNOWN   FAILED    Cisco TIMEOUT NVIDIA PARSE_ERROR     审计不完整
+📄 ~/Downloads/devkit-skills-<timestamp>/index.html
+```
+
+- 状态词与风险词分开：`OK/PARTIAL/TIMEOUT/FAILED` 不与 `HIGH/CRITICAL` 共用同一语义。
+- 颜色只做辅助，必须有文字；`INFO` 不使用红色风险图标。
+- 详情默认折叠；`--verbose` 显示规则、文件、行号、证据摘要、退出码与复核入口。
+- HTML 增加筛选：风险、完整性、引擎状态、复核状态、来源状态、影响 Agent；详情展开显示证据与处置建议。无 JS 时核心表格仍可读。
+- 报告不提供“一键删除/一键隔离”按钮；隔离只能通过带确认的 CLI 计划执行。
+
+### 16.11 真实样本回归基线
+
+`tests/fixtures/scans/` 保存脱敏后的真实输出及来源说明：
+
+| 样本 | 来源/命令 | 覆盖点 |
+|---|---|---|
+| `cisco_info.json` | `skill-scanner scan .../java-junit --use-behavioral --format json` | INFO 误报、`is_safe=true`、Cisco 0 退出 |
+| `cisco_low_info.json` | `.../apple-hig` | LOW + INFO 混合，风险与提示分离 |
+| `cisco_clean.json` | `.../frontend-design` | 无发现、`max_severity=SAFE` |
+| `nvidia_critical_partial.json` | `skillspector scan .../apple-hig --no-llm`，退出码 1 | 非零退出 + 有效报告、`score=100`、`is_complete=false`、`max_issue_severity=HIGH` |
+| `nvidia_medium_high.json` | `.../arkcli-auth`，退出码 0 | `score=26`、`MEDIUM/CAUTION`、逐条 HIGH |
+| `nvidia_low_high.json` | `.../frontend-design`，退出码 0 | 逐条 HIGH 但总分 LOW/SAFE，风险等级不叠加 |
+| `nvidia_clean.json` | `.../agent-browser` | 零发现 |
+| `cisco_truncated.json` | 由真实样本截断 | 解析异常，证据保留，不缓存 |
+
+每个 fixture 附 `fixture_manifest.json`：原始命令、引擎版本、捕获时间、原始 SHA-256、脱敏规则（仅替换本机用户目录，不改结构/严重度）、真实退出码。派生样本必须显式标注 `derived=true`，不能伪装为真实完整输出。
+
+回归测试至少覆盖：非零退出码、超时、解析异常、INFO 提示、双引擎分歧、缓存失效、隔离恢复、来源可疑、跨 Agent 影响、报告转义、复核/误报失效。
+
+### 16.12 W1 实施任务更新（V1.4）
+
+W1 拆为三个可独立验收的提交序列，先设计/样本，再代码：
+
+| 任务 | 交付 | 验收 |
+|---|---|---|
+| W1-D1 设计与取证 | 本章、真实样本、fixture manifest、退出码/契约记录 | 文档与真实 JSON 一致；样本可复现命令与版本；不把派生样本标为真实 |
+| W1-D2 引擎与解析 | `EngineAdapter`、Cisco/NVIDIA 专用解析器、规范化模型、证据清单、缓存键 | 单测覆盖 6 类状态；INFO 不计风险；NVIDIA rc=1 有报告时按完成；未知字段/缺字段降级；失败不缓存 |
+| W1-D3 审计编排 | 库存/指纹、来源校验、影响分析、SQLite 复核与缓存、隔离计划/恢复、MD/HTML/CSV、终端 | CLI 可跑；报告四轴分离；误报失效；隔离可恢复；真实样本端到端；无自动删除 |
+
+W1 必测（在 v1.3 基础上追加）：
+
+- 同一真实样本重复解析结果稳定；缓存命中与重扫结果一致。
+- 修改内容/权限/引擎版本/规则指纹/参数/路径/TTL 分别使缓存失效；超时/解析失败不写入。
+- 双引擎一方 0 发现、另一方 CRITICAL 时标 `REVIEW_REQUIRED`，不标 `NO_RISK_REPORTED`。
+- INFO 只进入提示区；`findings.csv` 的 `disposition` 与风险汇总一致。
+- 误报标注后原始发现仍在、证据仍可打开、内容变化后误报失效。
+- 隔离计划默认不执行；`--yes` 后原路径消失、隔离清单可读、恢复后哈希一致；不存在自动删除入口。
+- 报告在断网、禁用 JS、深浅色、窄屏下可读；MD/HTML/CSV 计数一致；无新增第三方渲染依赖。
+- 性能测试不关闭任何分析器；记录各阶段耗时、CPU/内存与缓存收益。
+
+### 16.13 已知限制与回滚
+
+- 两个扫描器都可能更新 JSON 字段、退出码或规则；适配器必须按版本探测并在未知契约时降级为 `SCHEMA_MISMATCH`，不得猜测。
+- 本机未验证代码签名、发布者身份或网络信誉；来源校验只覆盖本地文件系统与清单事实。
+- `--no-llm` 的 NVIDIA 扫描覆盖静态/YARA/行为规则，不等同 LLM 语义审计；报告必须标注 `llm_requested=false`。
+- 行为分析器不执行不可信 Skill 的真实业务脚本；扫描器自身的网络/上传能力默认不启用。
+- 隔离只保证“可恢复移动”，不保证运行中的 Agent 已卸载；恢复前仍需人工确认 Agent 状态。
+- 回滚：代码通过 Git tag/commit 回退；数据库迁移失败保留旧库；隔离通过 manifest 恢复；报告目录不自动删除。

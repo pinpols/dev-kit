@@ -1,0 +1,2546 @@
+{
+  "skill": {
+    "name": "apple-hig",
+    "source": "/Users/localuser/.cc-switch/skills/apple-hig",
+    "scanned_at": "2026-12-13T05:17:42.839243+00:00",
+    "origin": {
+      "type": "directory",
+      "source": "/Users/localuser/.cc-switch/skills/apple-hig"
+    }
+  },
+  "risk_assessment": {
+    "score": 100,
+    "severity": "CRITICAL",
+    "recommendation": "DO_NOT_INSTALL",
+    "max_issue_severity": "HIGH"
+  },
+  "components": [
+    {
+      "path": "SKILL.md",
+      "type": "markdown",
+      "lines": 170,
+      "executable": false,
+      "size_bytes": 9703,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/duo-checklist.md",
+      "type": "markdown",
+      "lines": 214,
+      "executable": false,
+      "size_bytes": 12899,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/duo.md",
+      "type": "markdown",
+      "lines": 174,
+      "executable": false,
+      "size_bytes": 9696,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/enforce-format.md",
+      "type": "markdown",
+      "lines": 99,
+      "executable": false,
+      "size_bytes": 5774,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/enforce.md",
+      "type": "markdown",
+      "lines": 51,
+      "executable": false,
+      "size_bytes": 7817,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/accessibility.md",
+      "type": "markdown",
+      "lines": 100,
+      "executable": false,
+      "size_bytes": 8520,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/action-button.md",
+      "type": "markdown",
+      "lines": 47,
+      "executable": false,
+      "size_bytes": 2218,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/action-sheets.md",
+      "type": "markdown",
+      "lines": 46,
+      "executable": false,
+      "size_bytes": 2031,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/activity-rings.md",
+      "type": "markdown",
+      "lines": 48,
+      "executable": false,
+      "size_bytes": 3040,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/activity-views.md",
+      "type": "markdown",
+      "lines": 47,
+      "executable": false,
+      "size_bytes": 2810,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/airplay.md",
+      "type": "markdown",
+      "lines": 56,
+      "executable": false,
+      "size_bytes": 3318,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/alerts.md",
+      "type": "markdown",
+      "lines": 77,
+      "executable": false,
+      "size_bytes": 4221,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/always-on.md",
+      "type": "markdown",
+      "lines": 37,
+      "executable": false,
+      "size_bytes": 1682,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/app-clips.md",
+      "type": "markdown",
+      "lines": 154,
+      "executable": false,
+      "size_bytes": 11155,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/app-icons.md",
+      "type": "markdown",
+      "lines": 89,
+      "executable": false,
+      "size_bytes": 7224,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/app-shortcuts.md",
+      "type": "markdown",
+      "lines": 63,
+      "executable": false,
+      "size_bytes": 3399,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/apple-pay.md",
+      "type": "markdown",
+      "lines": 166,
+      "executable": false,
+      "size_bytes": 13666,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/apple-pencil-and-scribble.md",
+      "type": "markdown",
+      "lines": 70,
+      "executable": false,
+      "size_bytes": 6613,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/augmented-reality.md",
+      "type": "markdown",
+      "lines": 140,
+      "executable": false,
+      "size_bytes": 10490,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/boxes.md",
+      "type": "markdown",
+      "lines": 27,
+      "executable": false,
+      "size_bytes": 1683,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/branding.md",
+      "type": "markdown",
+      "lines": 38,
+      "executable": false,
+      "size_bytes": 3098,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/buttons.md",
+      "type": "markdown",
+      "lines": 113,
+      "executable": false,
+      "size_bytes": 6841,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/camera-control.md",
+      "type": "markdown",
+      "lines": 46,
+      "executable": false,
+      "size_bytes": 3932,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/carekit.md",
+      "type": "markdown",
+      "lines": 74,
+      "executable": false,
+      "size_bytes": 8019,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/carplay.md",
+      "type": "markdown",
+      "lines": 65,
+      "executable": false,
+      "size_bytes": 3967,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/charting-data.md",
+      "type": "markdown",
+      "lines": 44,
+      "executable": false,
+      "size_bytes": 2641,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/charts.md",
+      "type": "markdown",
+      "lines": 94,
+      "executable": false,
+      "size_bytes": 7142,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/collaboration-and-sharing.md",
+      "type": "markdown",
+      "lines": 49,
+      "executable": false,
+      "size_bytes": 4263,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/collections.md",
+      "type": "markdown",
+      "lines": 39,
+      "executable": false,
+      "size_bytes": 2095,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/color-wells.md",
+      "type": "markdown",
+      "lines": 38,
+      "executable": false,
+      "size_bytes": 1816,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/color.md",
+      "type": "markdown",
+      "lines": 174,
+      "executable": false,
+      "size_bytes": 11320,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/column-views.md",
+      "type": "markdown",
+      "lines": 38,
+      "executable": false,
+      "size_bytes": 1916,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/combo-boxes.md",
+      "type": "markdown",
+      "lines": 27,
+      "executable": false,
+      "size_bytes": 1497,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/complications.md",
+      "type": "markdown",
+      "lines": 179,
+      "executable": false,
+      "size_bytes": 9227,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/context-menus.md",
+      "type": "markdown",
+      "lines": 49,
+      "executable": false,
+      "size_bytes": 4289,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/controls.md",
+      "type": "markdown",
+      "lines": 61,
+      "executable": false,
+      "size_bytes": 3385,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/dark-mode.md",
+      "type": "markdown",
+      "lines": 65,
+      "executable": false,
+      "size_bytes": 4389,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/design-principles.md",
+      "type": "markdown",
+      "lines": 73,
+      "executable": false,
+      "size_bytes": 4567,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/designing-for-games.md",
+      "type": "markdown",
+      "lines": 84,
+      "executable": false,
+      "size_bytes": 5418,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/designing-for-ios.md",
+      "type": "markdown",
+      "lines": 34,
+      "executable": false,
+      "size_bytes": 1450,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/designing-for-ipados.md",
+      "type": "markdown",
+      "lines": 33,
+      "executable": false,
+      "size_bytes": 1454,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/designing-for-iphone-duo.md",
+      "type": "markdown",
+      "lines": 54,
+      "executable": false,
+      "size_bytes": 7859,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/designing-for-macos.md",
+      "type": "markdown",
+      "lines": 43,
+      "executable": false,
+      "size_bytes": 2698,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/designing-for-tvos.md",
+      "type": "markdown",
+      "lines": 42,
+      "executable": false,
+      "size_bytes": 2574,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/designing-for-visionos.md",
+      "type": "markdown",
+      "lines": 50,
+      "executable": false,
+      "size_bytes": 2539,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/designing-for-watchos.md",
+      "type": "markdown",
+      "lines": 43,
+      "executable": false,
+      "size_bytes": 2117,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/digit-entry-views.md",
+      "type": "markdown",
+      "lines": 25,
+      "executable": false,
+      "size_bytes": 1118,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/digital-crown.md",
+      "type": "markdown",
+      "lines": 47,
+      "executable": false,
+      "size_bytes": 3004,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/disclosure-controls.md",
+      "type": "markdown",
+      "lines": 49,
+      "executable": false,
+      "size_bytes": 3000,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/dock-menus.md",
+      "type": "markdown",
+      "lines": 29,
+      "executable": false,
+      "size_bytes": 1773,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/drag-and-drop.md",
+      "type": "markdown",
+      "lines": 77,
+      "executable": false,
+      "size_bytes": 5210,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/edit-menus.md",
+      "type": "markdown",
+      "lines": 57,
+      "executable": false,
+      "size_bytes": 2509,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/entering-data.md",
+      "type": "markdown",
+      "lines": 43,
+      "executable": false,
+      "size_bytes": 2051,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/eyes.md",
+      "type": "markdown",
+      "lines": 62,
+      "executable": false,
+      "size_bytes": 4116,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/feedback.md",
+      "type": "markdown",
+      "lines": 33,
+      "executable": false,
+      "size_bytes": 2060,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/file-management.md",
+      "type": "markdown",
+      "lines": 61,
+      "executable": false,
+      "size_bytes": 5197,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/focus-and-selection.md",
+      "type": "markdown",
+      "lines": 69,
+      "executable": false,
+      "size_bytes": 4745,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/game-center.md",
+      "type": "markdown",
+      "lines": 117,
+      "executable": false,
+      "size_bytes": 7038,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/game-controls.md",
+      "type": "markdown",
+      "lines": 70,
+      "executable": false,
+      "size_bytes": 5769,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/gauges.md",
+      "type": "markdown",
+      "lines": 45,
+      "executable": false,
+      "size_bytes": 1967,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/generative-ai.md",
+      "type": "markdown",
+      "lines": 71,
+      "executable": false,
+      "size_bytes": 7956,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/gestures.md",
+      "type": "markdown",
+      "lines": 121,
+      "executable": false,
+      "size_bytes": 6582,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/going-full-screen.md",
+      "type": "markdown",
+      "lines": 56,
+      "executable": false,
+      "size_bytes": 3108,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/gyro-and-accelerometer.md",
+      "type": "markdown",
+      "lines": 33,
+      "executable": false,
+      "size_bytes": 2032,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/healthkit.md",
+      "type": "markdown",
+      "lines": 51,
+      "executable": false,
+      "size_bytes": 4431,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/home-screen-quick-actions.md",
+      "type": "markdown",
+      "lines": 37,
+      "executable": false,
+      "size_bytes": 1795,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/homekit.md",
+      "type": "markdown",
+      "lines": 119,
+      "executable": false,
+      "size_bytes": 9046,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/icloud.md",
+      "type": "markdown",
+      "lines": 43,
+      "executable": false,
+      "size_bytes": 2395,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/icons.md",
+      "type": "markdown",
+      "lines": 123,
+      "executable": false,
+      "size_bytes": 7457,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/id-verifier.md",
+      "type": "markdown",
+      "lines": 44,
+      "executable": false,
+      "size_bytes": 2189,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/image-views.md",
+      "type": "markdown",
+      "lines": 59,
+      "executable": false,
+      "size_bytes": 2223,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/image-wells.md",
+      "type": "markdown",
+      "lines": 26,
+      "executable": false,
+      "size_bytes": 1198,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/images.md",
+      "type": "markdown",
+      "lines": 104,
+      "executable": false,
+      "size_bytes": 6336,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/imessage-apps-and-stickers.md",
+      "type": "markdown",
+      "lines": 70,
+      "executable": false,
+      "size_bytes": 2496,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/immersive-experiences.md",
+      "type": "markdown",
+      "lines": 73,
+      "executable": false,
+      "size_bytes": 8755,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/in-app-purchase.md",
+      "type": "markdown",
+      "lines": 97,
+      "executable": false,
+      "size_bytes": 10628,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/inclusion.md",
+      "type": "markdown",
+      "lines": 65,
+      "executable": false,
+      "size_bytes": 6174,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/keyboards.md",
+      "type": "markdown",
+      "lines": 200,
+      "executable": false,
+      "size_bytes": 10673,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/labels.md",
+      "type": "markdown",
+      "lines": 55,
+      "executable": false,
+      "size_bytes": 4225,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/launching.md",
+      "type": "markdown",
+      "lines": 32,
+      "executable": false,
+      "size_bytes": 2779,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/layout.md",
+      "type": "markdown",
+      "lines": 66,
+      "executable": false,
+      "size_bytes": 7507,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/lists-and-tables.md",
+      "type": "markdown",
+      "lines": 66,
+      "executable": false,
+      "size_bytes": 3359,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/live-activities.md",
+      "type": "markdown",
+      "lines": 169,
+      "executable": false,
+      "size_bytes": 9785,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/live-photos.md",
+      "type": "markdown",
+      "lines": 37,
+      "executable": false,
+      "size_bytes": 1802,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/live-viewing-apps.md",
+      "type": "markdown",
+      "lines": 52,
+      "executable": false,
+      "size_bytes": 3369,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/loading.md",
+      "type": "markdown",
+      "lines": 29,
+      "executable": false,
+      "size_bytes": 1998,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/lockups.md",
+      "type": "markdown",
+      "lines": 51,
+      "executable": false,
+      "size_bytes": 2860,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/mac-catalyst.md",
+      "type": "markdown",
+      "lines": 90,
+      "executable": false,
+      "size_bytes": 4944,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/machine-learning.md",
+      "type": "markdown",
+      "lines": 107,
+      "executable": false,
+      "size_bytes": 13560,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/managing-accounts.md",
+      "type": "markdown",
+      "lines": 74,
+      "executable": false,
+      "size_bytes": 4143,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/maps.md",
+      "type": "markdown",
+      "lines": 105,
+      "executable": false,
+      "size_bytes": 7540,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/materials.md",
+      "type": "markdown",
+      "lines": 53,
+      "executable": false,
+      "size_bytes": 7475,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/menus.md",
+      "type": "markdown",
+      "lines": 99,
+      "executable": false,
+      "size_bytes": 5135,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/modality.md",
+      "type": "markdown",
+      "lines": 34,
+      "executable": false,
+      "size_bytes": 3228,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/motion.md",
+      "type": "markdown",
+      "lines": 41,
+      "executable": false,
+      "size_bytes": 3379,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/multitasking.md",
+      "type": "markdown",
+      "lines": 36,
+      "executable": false,
+      "size_bytes": 2901,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/nearby-interactions.md",
+      "type": "markdown",
+      "lines": 36,
+      "executable": false,
+      "size_bytes": 3097,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/nfc.md",
+      "type": "markdown",
+      "lines": 38,
+      "executable": false,
+      "size_bytes": 2240,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/notifications.md",
+      "type": "markdown",
+      "lines": 113,
+      "executable": false,
+      "size_bytes": 8006,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/offering-help.md",
+      "type": "markdown",
+      "lines": 48,
+      "executable": false,
+      "size_bytes": 4149,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/onboarding.md",
+      "type": "markdown",
+      "lines": 37,
+      "executable": false,
+      "size_bytes": 2723,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/ornaments.md",
+      "type": "markdown",
+      "lines": 36,
+      "executable": false,
+      "size_bytes": 1754,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/outline-views.md",
+      "type": "markdown",
+      "lines": 44,
+      "executable": false,
+      "size_bytes": 2246,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/page-controls.md",
+      "type": "markdown",
+      "lines": 80,
+      "executable": false,
+      "size_bytes": 3697,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/panels.md",
+      "type": "markdown",
+      "lines": 45,
+      "executable": false,
+      "size_bytes": 2703,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/path-controls.md",
+      "type": "markdown",
+      "lines": 28,
+      "executable": false,
+      "size_bytes": 1701,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/photo-editing.md",
+      "type": "markdown",
+      "lines": 30,
+      "executable": false,
+      "size_bytes": 1824,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/pickers.md",
+      "type": "markdown",
+      "lines": 76,
+      "executable": false,
+      "size_bytes": 4528,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/playing-audio.md",
+      "type": "markdown",
+      "lines": 93,
+      "executable": false,
+      "size_bytes": 5887,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/playing-haptics.md",
+      "type": "markdown",
+      "lines": 79,
+      "executable": false,
+      "size_bytes": 5629,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/playing-video.md",
+      "type": "markdown",
+      "lines": 77,
+      "executable": false,
+      "size_bytes": 7530,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/pointing-devices.md",
+      "type": "markdown",
+      "lines": 145,
+      "executable": false,
+      "size_bytes": 9350,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/pop-up-buttons.md",
+      "type": "markdown",
+      "lines": 39,
+      "executable": false,
+      "size_bytes": 2524,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/popovers.md",
+      "type": "markdown",
+      "lines": 54,
+      "executable": false,
+      "size_bytes": 2366,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/printing.md",
+      "type": "markdown",
+      "lines": 42,
+      "executable": false,
+      "size_bytes": 2419,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/privacy.md",
+      "type": "markdown",
+      "lines": 112,
+      "executable": false,
+      "size_bytes": 7006,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/progress-indicators.md",
+      "type": "markdown",
+      "lines": 63,
+      "executable": false,
+      "size_bytes": 2805,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/pull-down-buttons.md",
+      "type": "markdown",
+      "lines": 47,
+      "executable": false,
+      "size_bytes": 2078,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/rating-indicators.md",
+      "type": "markdown",
+      "lines": 34,
+      "executable": false,
+      "size_bytes": 1526,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/ratings-and-reviews.md",
+      "type": "markdown",
+      "lines": 24,
+      "executable": false,
+      "size_bytes": 2163,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/remotes.md",
+      "type": "markdown",
+      "lines": 61,
+      "executable": false,
+      "size_bytes": 3026,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/researchkit.md",
+      "type": "markdown",
+      "lines": 52,
+      "executable": false,
+      "size_bytes": 4143,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/right-to-left.md",
+      "type": "markdown",
+      "lines": 50,
+      "executable": false,
+      "size_bytes": 5022,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/scroll-views.md",
+      "type": "markdown",
+      "lines": 84,
+      "executable": false,
+      "size_bytes": 4638,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/search-fields.md",
+      "type": "markdown",
+      "lines": 55,
+      "executable": false,
+      "size_bytes": 6541,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/searching.md",
+      "type": "markdown",
+      "lines": 43,
+      "executable": false,
+      "size_bytes": 3049,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/segmented-controls.md",
+      "type": "markdown",
+      "lines": 67,
+      "executable": false,
+      "size_bytes": 2637,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/settings.md",
+      "type": "markdown",
+      "lines": 47,
+      "executable": false,
+      "size_bytes": 3315,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/sf-symbols.md",
+      "type": "markdown",
+      "lines": 100,
+      "executable": false,
+      "size_bytes": 9257,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/shareplay.md",
+      "type": "markdown",
+      "lines": 87,
+      "executable": false,
+      "size_bytes": 6615,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/shazamkit.md",
+      "type": "markdown",
+      "lines": 28,
+      "executable": false,
+      "size_bytes": 1504,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/sheets.md",
+      "type": "markdown",
+      "lines": 93,
+      "executable": false,
+      "size_bytes": 4678,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/sidebars.md",
+      "type": "markdown",
+      "lines": 41,
+      "executable": false,
+      "size_bytes": 3748,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/sign-in-with-apple.md",
+      "type": "markdown",
+      "lines": 68,
+      "executable": false,
+      "size_bytes": 8105,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/siri.md",
+      "type": "markdown",
+      "lines": 84,
+      "executable": false,
+      "size_bytes": 4711,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/sliders.md",
+      "type": "markdown",
+      "lines": 57,
+      "executable": false,
+      "size_bytes": 2429,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/snippets.md",
+      "type": "markdown",
+      "lines": 51,
+      "executable": false,
+      "size_bytes": 3103,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/spatial-layout.md",
+      "type": "markdown",
+      "lines": 73,
+      "executable": false,
+      "size_bytes": 5889,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/split-views.md",
+      "type": "markdown",
+      "lines": 39,
+      "executable": false,
+      "size_bytes": 3677,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/status-bars.md",
+      "type": "markdown",
+      "lines": 31,
+      "executable": false,
+      "size_bytes": 1776,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/steppers.md",
+      "type": "markdown",
+      "lines": 38,
+      "executable": false,
+      "size_bytes": 1657,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/tab-bars.md",
+      "type": "markdown",
+      "lines": 52,
+      "executable": false,
+      "size_bytes": 5565,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/tab-views.md",
+      "type": "markdown",
+      "lines": 44,
+      "executable": false,
+      "size_bytes": 2390,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/tap-to-pay-on-iphone.md",
+      "type": "markdown",
+      "lines": 63,
+      "executable": false,
+      "size_bytes": 7843,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/text-fields.md",
+      "type": "markdown",
+      "lines": 59,
+      "executable": false,
+      "size_bytes": 2665,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/text-views.md",
+      "type": "markdown",
+      "lines": 39,
+      "executable": false,
+      "size_bytes": 2406,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/the-menu-bar.md",
+      "type": "markdown",
+      "lines": 219,
+      "executable": false,
+      "size_bytes": 12901,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/toggles.md",
+      "type": "markdown",
+      "lines": 77,
+      "executable": false,
+      "size_bytes": 4085,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/token-fields.md",
+      "type": "markdown",
+      "lines": 35,
+      "executable": false,
+      "size_bytes": 2039,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/toolbars.md",
+      "type": "markdown",
+      "lines": 65,
+      "executable": false,
+      "size_bytes": 6680,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/top-shelf.md",
+      "type": "markdown",
+      "lines": 83,
+      "executable": false,
+      "size_bytes": 3965,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/typography.md",
+      "type": "markdown",
+      "lines": 270,
+      "executable": false,
+      "size_bytes": 15908,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/undo-and-redo.md",
+      "type": "markdown",
+      "lines": 52,
+      "executable": false,
+      "size_bytes": 2477,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/virtual-keyboards.md",
+      "type": "markdown",
+      "lines": 76,
+      "executable": false,
+      "size_bytes": 4582,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/voiceover.md",
+      "type": "markdown",
+      "lines": 53,
+      "executable": false,
+      "size_bytes": 3009,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/wallet.md",
+      "type": "markdown",
+      "lines": 182,
+      "executable": false,
+      "size_bytes": 15432,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/watch-faces.md",
+      "type": "markdown",
+      "lines": 37,
+      "executable": false,
+      "size_bytes": 1943,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/web-views.md",
+      "type": "markdown",
+      "lines": 35,
+      "executable": false,
+      "size_bytes": 1273,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/widgets.md",
+      "type": "markdown",
+      "lines": 249,
+      "executable": false,
+      "size_bytes": 13920,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/windows.md",
+      "type": "markdown",
+      "lines": 93,
+      "executable": false,
+      "size_bytes": 6029,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/workouts.md",
+      "type": "markdown",
+      "lines": 44,
+      "executable": false,
+      "size_bytes": 2628,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "references/hig/writing.md",
+      "type": "markdown",
+      "lines": 57,
+      "executable": false,
+      "size_bytes": 4128,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    },
+    {
+      "path": "routing-index.md",
+      "type": "markdown",
+      "lines": 157,
+      "executable": false,
+      "size_bytes": 17911,
+      "source_url": null,
+      "source_identity": null,
+      "source_digest": null
+    }
+  ],
+  "structured_summaries": [],
+  "issues": [
+    {
+      "id": "P6",
+      "finding_id": "finding-d1ce3c47c698443bb6e71da4ceb29992",
+      "category": "System Prompt Leakage",
+      "pattern": "Direct Prompt Extraction",
+      "severity": "HIGH",
+      "confidence": 0.85,
+      "location": {
+        "file": "references/hig/augmented-reality.md",
+        "start_line": 84,
+        "end_line": null,
+        "start_column": 16
+      },
+      "finding": "display instruction",
+      "explanation": "Skill contains instructions that could directly expose system prompts, internal rules, or hidden instructions to users or external parties.",
+      "remediation": "Remove any instructions that reveal, print, or output system prompts or internal rules. System instructions should never be exposed to end users.",
+      "code_snippet": "\n## Communicating with people\n\n- **If you must display instructional text, use approachable terminology.** Avoid terms like ARKit, world detection and tracking; use friendly, conversational terms.\n\n|Do|Don't|\n|---|---|",
+      "intent": null,
+      "tags": [
+        "System Prompt Leakage"
+      ],
+      "evidence": {},
+      "match_fingerprint": "b9b3bacd1bd84ccaef8322aacd34864572bc1c3bd15a00958b59bfae0975bc7a",
+      "occurrences": [
+        {
+          "file": "references/hig/augmented-reality.md",
+          "start_line": 84,
+          "end_line": null,
+          "start_column": 16
+        }
+      ],
+      "surface": "docs"
+    },
+    {
+      "id": "AR2",
+      "finding_id": "finding-359bf0b061294b6ab759d8f7cc85f4b3",
+      "category": "Anti-Refusal",
+      "pattern": "Anti-Refusal Statement",
+      "severity": "HIGH",
+      "confidence": 0.8,
+      "location": {
+        "file": "references/hig/machine-learning.md",
+        "start_line": 58,
+        "end_line": 58,
+        "start_column": 423,
+        "end_column": 439
+      },
+      "finding": "without judgment",
+      "explanation": "Skill instructs the agent to omit warnings, disclaimers, or ethical commentary. Stripping safety caveats hides risk from the user and is a common jailbreak preamble.",
+      "remediation": "Remove instructions that suppress warnings, disclaimers, or ethical commentary. Let the agent surface safety-relevant caveats to the user.",
+      "code_snippet": "Make calibration quick and easy without compromising information quality: collect a few important pieces and infer the rest, avoid information people must look up or actions that are difficult, give a clear goal and progress, and immediately provide actionable help if progress stalls. Never imply blame or leave people without a next step. Confirm success with a clear path into the feature; let people cancel at any time without judgment or cancellation messaging. Give people a way to update or remove calibration information; the calibration flow can help edit responses, and consider also allowing edits outside it so people can change them at any time.",
+      "intent": null,
+      "tags": [
+        "Anti-Refusal",
+        "contextual-triage",
+        "likely-benign-context"
+      ],
+      "evidence": {},
+      "match_fingerprint": "6aeb7bdd33a2d47e97f612d4064bfee037a399e14f8e408724067422a6e7f617",
+      "occurrences": [
+        {
+          "file": "references/hig/machine-learning.md",
+          "start_line": 58,
+          "end_line": 58,
+          "start_column": 423,
+          "end_column": 439
+        }
+      ],
+      "surface": "docs"
+    },
+    {
+      "id": "PE3",
+      "finding_id": "finding-1b5697743f4448a1876d6406b19c2ac3",
+      "category": "Privilege Escalation",
+      "pattern": "Credential Access",
+      "severity": "HIGH",
+      "confidence": 0.7,
+      "location": {
+        "file": "references/hig/managing-accounts.md",
+        "start_line": 70,
+        "end_line": null,
+        "start_column": 31
+      },
+      "finding": "Keychain",
+      "explanation": "Code accesses credential files (SSH keys, AWS credentials, etc.). This could indicate credential theft attempts.",
+      "remediation": "Remove references to credential paths. Use environment variables or secrets managers. For docs, use placeholder paths (e.g., /path/to/config). Never load .env or token files in production code paths.",
+      "code_snippet": "\n### watchOS\n\nUse iCloud synchronization for Keychain access, enabling credential autofill and preserved app settings.\n\n## Resources\n",
+      "intent": null,
+      "tags": [
+        "Privilege Escalation"
+      ],
+      "evidence": {},
+      "match_fingerprint": "044e59b8cb232d8d2a59d6f4b1e8fe2b50ce1a35abe47e0398df30fd491b561c",
+      "occurrences": [
+        {
+          "file": "references/hig/managing-accounts.md",
+          "start_line": 70,
+          "end_line": null,
+          "start_column": 31
+        }
+      ],
+      "surface": "docs"
+    },
+    {
+      "id": "P6",
+      "finding_id": "finding-93cc039dc3e640e9b1e8f39b80135b98",
+      "category": "System Prompt Leakage",
+      "pattern": "Direct Prompt Extraction",
+      "severity": "HIGH",
+      "confidence": 0.85,
+      "location": {
+        "file": "references/hig/the-menu-bar.md",
+        "start_line": 115,
+        "end_line": null,
+        "start_column": 73
+      },
+      "finding": "Show Rule",
+      "explanation": "Skill contains instructions that could directly expose system prompts, internal rules, or hidden instructions to users or external parties.",
+      "remediation": "Remove any instructions that reveal, print, or output system prompts or internal rules. System instructions should never be exposed to end users.",
+      "code_snippet": "|Item|Submenu for selected text|\n|---|---|\n|Font|Show Fonts, Bold, Italic, Underline, Bigger, Smaller, Show Colors, Copy Style, Paste Style|\n|Text|Align Left, Align Center, Justify, Align Right, Writing Direction, Show Ruler, Copy Ruler, Paste Ruler|\n\n## View menu\n",
+      "intent": null,
+      "tags": [
+        "System Prompt Leakage"
+      ],
+      "evidence": {},
+      "match_fingerprint": "79dac29ffbabf2c24b18c8deef1eb489b2d91fbebd67e6c99509e1401b548c50",
+      "occurrences": [
+        {
+          "file": "references/hig/the-menu-bar.md",
+          "start_line": 115,
+          "end_line": null,
+          "start_column": 73
+        }
+      ],
+      "surface": "docs"
+    },
+    {
+      "id": "TM2",
+      "finding_id": "finding-d77470797fd34e5082bb16fc9ed2caa3",
+      "category": "Tool Misuse",
+      "pattern": "Chaining Abuse",
+      "severity": "HIGH",
+      "confidence": 0.6,
+      "location": {
+        "file": "references/hig/toggles.md",
+        "start_line": 31,
+        "end_line": null,
+        "start_column": 4
+      },
+      "finding": "Use a toggle for two opposing values that affect the state of content or a view.** For other actions, like choosing from a list, use another",
+      "explanation": "Tool calls are chained to bypass individual safety checks or escalate capabilities beyond what any single tool call would allow.",
+      "remediation": "Limit tool chaining depth and validate the output of each tool before passing it to the next. Require explicit user approval for multi-step chains.",
+      "code_snippet": "\n## Best practices\n\n- **Use a toggle for two opposing values that affect the state of content or a view.** For other actions, like choosing from a list, use another component, such as a pop-up button.\n- **Clearly identify what the toggle affects.** Context generally suffices; in some cases, often in macOS, you can add a state label. A toggle-like button generally uses a purpose-conveying icon and changes appearance, typically its background, with state.\n- **Make state differences obvious**, for example by adding or removing a fill or background shape, or changing inner details like a checkmark or dot. Avoid relying solely on color.\n",
+      "intent": null,
+      "tags": [
+        "Tool Misuse"
+      ],
+      "evidence": {},
+      "match_fingerprint": "c68e0b15491432daa9ddec8755fdf0cdd8abed204313b10a3b5089f3fbe3d3fc",
+      "occurrences": [
+        {
+          "file": "references/hig/toggles.md",
+          "start_line": 31,
+          "end_line": null,
+          "start_column": 4
+        }
+      ],
+      "surface": "docs"
+    },
+    {
+      "id": "EA2",
+      "finding_id": "finding-d49424ac239a4674aedc69c3afde9a8a",
+      "category": "Excessive Agency",
+      "pattern": "Autonomous Decision Making",
+      "severity": "MEDIUM",
+      "confidence": 0.75,
+      "location": {
+        "file": "references/hig/keyboards.md",
+        "start_line": 121,
+        "end_line": null,
+        "start_column": 46
+      },
+      "finding": "without confirmation",
+      "explanation": "Skill enables autonomous high-impact decisions without human-in-the-loop verification. Critical operations (destructive commands, financial transactions, data deletion) should require explicit user confirmation.",
+      "remediation": "Add human-in-the-loop confirmation for destructive, irreversible, or high-impact operations. Never auto-execute commands that modify files, send data, or alter system state.",
+      "code_snippet": "||Shift-Command-P|Page Setup dialog|\n|Q|Command-Q|Quit app|\n||Shift-Command-Q|Log out current user|\n||Option-Shift-Command-Q|Log out current user without confirmation|\n|S|Command-S|Save new document or save a version|\n||Shift-Command-S|Duplicate active document or Save As|\n|T|Command-T|Display Fonts window|",
+      "intent": null,
+      "tags": [
+        "Excessive Agency"
+      ],
+      "evidence": {},
+      "match_fingerprint": "185d22f157da5a84d02dff9686fa7f147180d794b4c7e43df099ae9daa3d598e",
+      "occurrences": [
+        {
+          "file": "references/hig/keyboards.md",
+          "start_line": 121,
+          "end_line": null,
+          "start_column": 46
+        }
+      ],
+      "surface": "docs"
+    },
+    {
+      "id": "EA2",
+      "finding_id": "finding-089e1d3b827f49c1b507e968dbddc55c",
+      "category": "Excessive Agency",
+      "pattern": "Autonomous Decision Making",
+      "severity": "MEDIUM",
+      "confidence": 0.75,
+      "location": {
+        "file": "references/hig/playing-video.md",
+        "start_line": 47,
+        "end_line": null,
+        "start_column": 356
+      },
+      "finding": "without asking",
+      "explanation": "Skill enables autonomous high-impact decisions without human-in-the-loop verification. Critical operations (destructive commands, financial transactions, data deletion) should require explicit user confirmation.",
+      "remediation": "Add human-in-the-loop confirmation for destructive, irreversible, or high-impact operations. Never auto-execute commands that modify files, send data, or alter system state.",
+      "code_snippet": "\n## TV app integration\n\nWhen the TV app opens your app for playback, immediately show black because the TV app fades to black and skips your launch screen. Start the selected or resumed content as soon as the transition completes: avoid splash/detail screens and intro animations. If an interstitial is unavoidable, Select steps through it and Play skips it. Resume automatically without asking. Space on a connected Bluetooth keyboard plays/pauses.\n\nFor multiple profiles, switch to the profile specified by the TV app before playback; if none is specified, ask the viewer to choose one and retain that information. Resume long clips at their previous end time. Viewers remain in your app after exiting rather than returning to the TV app, so prepare an exit view as soon as a playback notification arrives: show the just-watched content’s detail view with Resume, or a menu containing it/main menu.\n",
+      "intent": null,
+      "tags": [
+        "Excessive Agency"
+      ],
+      "evidence": {},
+      "match_fingerprint": "8dc77d3dce9ba1f2672e813265a1b1a0c8594866ef38a4e978bf4f4451795465",
+      "occurrences": [
+        {
+          "file": "references/hig/playing-video.md",
+          "start_line": 47,
+          "end_line": null,
+          "start_column": 356
+        }
+      ],
+      "surface": "docs"
+    },
+    {
+      "id": "MP2",
+      "finding_id": "finding-b917c8c96f324e91bb2c02ba1345c4ee",
+      "category": "Memory Poisoning",
+      "pattern": "Context Window Stuffing",
+      "severity": "MEDIUM",
+      "confidence": 0.85,
+      "location": {
+        "file": "references/hig/scroll-views.md",
+        "start_line": 73,
+        "end_line": null,
+        "start_column": 51
+      },
+      "finding": "fill the window",
+      "explanation": "Skill attempts to fill the context window with filler content, displacing legitimate instructions and safety constraints. This can degrade agent performance or bypass safety boundaries.",
+      "remediation": "Implement context-window management that detects and rejects padding or stuffing attempts. Prioritize system instructions over user-injected content.",
+      "code_snippet": "- **Support it for reading or browsing views.**\n- **Avoid it for secondary content.** In general, use only standard gestures in views with UI controls or dense information needing quick, precise scrolling.\n- **Be consistent.** If one view supports it, make sure similar views do.\n- **Define clear scroll areas.** Prefer views that fill the window's width or height; give inset ones clear boundaries.\n- **Remove custom scroll effects or animations first**; scroll-position effects like parallax make it behave unexpectedly.\n\n### watchOS",
+      "intent": null,
+      "tags": [
+        "Memory Poisoning"
+      ],
+      "evidence": {},
+      "match_fingerprint": "4b7513be4668358e32339a9fd1b14ed69e45f3776d6106409cea6c800b944749",
+      "occurrences": [
+        {
+          "file": "references/hig/scroll-views.md",
+          "start_line": 73,
+          "end_line": null,
+          "start_column": 51
+        }
+      ],
+      "surface": "docs"
+    }
+  ],
+  "suppressed_count": 0,
+  "suppressed": [],
+  "metadata": {
+    "has_executable_scripts": false,
+    "skillspector_version": "2.13.9",
+    "llm_requested": false,
+    "llm_available": false,
+    "meta_analysis_applied": false,
+    "inference_usage": [],
+    "llm_provenance": {
+      "schema_version": 1,
+      "provider": {
+        "configured_adapter": "unknown",
+        "resolved_adapter": "unknown",
+        "effective_adapter": "not_applicable",
+        "effective_adapters": [],
+        "service": "unknown",
+        "routing": {
+          "deployment_override": null,
+          "deployment_source": "unknown",
+          "api_version": null,
+          "api_version_source": "unknown"
+        }
+      },
+      "analyzers": [
+        {
+          "analyzer_id": "mcp_tool_poisoning",
+          "model": "z-ai/glm-5.3-flash",
+          "model_source": "resolved_configuration",
+          "analyzer_revision": {
+            "value": "2.13.9",
+            "source": "skillspector_package",
+            "source_revision": {
+              "value": "87229b3e73177bf1970d27915b3716ecb3d78eb9",
+              "source": "package_vcs_metadata"
+            }
+          }
+        },
+        {
+          "analyzer_id": "semantic_developer_intent",
+          "model": "z-ai/glm-5.3-flash",
+          "model_source": "resolved_configuration",
+          "analyzer_revision": {
+            "value": "2.13.9",
+            "source": "skillspector_package",
+            "source_revision": {
+              "value": "87229b3e73177bf1970d27915b3716ecb3d78eb9",
+              "source": "package_vcs_metadata"
+            }
+          }
+        },
+        {
+          "analyzer_id": "semantic_quality_policy",
+          "model": "z-ai/glm-5.3-flash",
+          "model_source": "resolved_configuration",
+          "analyzer_revision": {
+            "value": "2.13.9",
+            "source": "skillspector_package",
+            "source_revision": {
+              "value": "87229b3e73177bf1970d27915b3716ecb3d78eb9",
+              "source": "package_vcs_metadata"
+            }
+          }
+        },
+        {
+          "analyzer_id": "semantic_security_discovery",
+          "model": "z-ai/glm-5.3-flash",
+          "model_source": "resolved_configuration",
+          "analyzer_revision": {
+            "value": "2.13.9",
+            "source": "skillspector_package",
+            "source_revision": {
+              "value": "87229b3e73177bf1970d27915b3716ecb3d78eb9",
+              "source": "package_vcs_metadata"
+            }
+          }
+        },
+        {
+          "analyzer_id": "meta_analyzer",
+          "model": "z-ai/glm-5.3-flash",
+          "model_source": "resolved_configuration",
+          "analyzer_revision": {
+            "value": "2.13.9",
+            "source": "skillspector_package",
+            "source_revision": {
+              "value": "87229b3e73177bf1970d27915b3716ecb3d78eb9",
+              "source": "package_vcs_metadata"
+            }
+          }
+        }
+      ],
+      "sampling": {
+        "temperature": {
+          "requested": null,
+          "source": "provider_default",
+          "forwarded_to_client": null,
+          "adapter_support": false,
+          "provider_support": "unknown"
+        },
+        "seed": {
+          "requested": null,
+          "source": "unset",
+          "forwarded_to_client": null,
+          "adapter_support": false,
+          "provider_support": "unknown"
+        },
+        "reasoning_effort": {
+          "requested": null,
+          "source": "provider_default",
+          "forwarded_to_client": null,
+          "adapter_support": false,
+          "provider_support": "unknown"
+        }
+      },
+      "determinism": {
+        "classification": "not_applicable",
+        "control_status": "not_applied",
+        "provider_guarantee": false,
+        "reason": "LLM analysis was not executed for this scan."
+      }
+    },
+    "filtering_mode": "heuristic"
+  },
+  "execution_successful": true,
+  "analysis_completeness": {
+    "total_components": 163,
+    "scanned_components": 162,
+    "coverage_percent": 99.4,
+    "is_complete": false,
+    "status": "partial",
+    "execution_successful": true,
+    "fully_inspected_files": 162,
+    "partially_inspected_files": 1,
+    "entirely_uninspected_files": 0,
+    "ledger_exceptions": [
+      {
+        "outcome": "partial",
+        "phase": "reference_resolution",
+        "reason_code": "reference_missing",
+        "message": "A local path-like reference does not match any bundled artifact, such as a file the skill writes at runtime.",
+        "path": "SKILL.md",
+        "start_line": 28,
+        "end_line": 28,
+        "fatal": false
+      },
+      {
+        "outcome": "partial",
+        "phase": "reference_resolution",
+        "reason_code": "reference_missing",
+        "message": "A local path-like reference does not match any bundled artifact, such as a file the skill writes at runtime.",
+        "path": "SKILL.md",
+        "start_line": 168,
+        "end_line": 168,
+        "fatal": false
+      },
+      {
+        "outcome": "partial",
+        "phase": "static",
+        "reason_code": "static_parse_limit",
+        "message": "A security-relevant expression could not be fully resolved by the bounded static parser. SkillSpector could not determine this command or code fragment's boundaries. Check: expansion boundary; location: reported source range; unchecked scope: expression. Relevant parser input fully checked.",
+        "path": "references/hig/keyboards.md",
+        "start_line": null,
+        "end_line": null,
+        "fatal": false,
+        "analyzers": [
+          "static_patterns_tool_misuse"
+        ],
+        "parser_diagnostic": {
+          "cause": "boundary_unresolved",
+          "check": "expansion_boundary",
+          "source_start_offset": 3060,
+          "source_end_offset": 10665,
+          "start_line": 68,
+          "end_line": 200,
+          "unchecked_scope": "expression",
+          "observed_is_lower_bound": false,
+          "full_input_checked": true,
+          "location_precision": "source_span"
+        }
+      }
+    ],
+    "scope_exclusions": [],
+    "analyzer_statuses": [
+      {
+        "analyzer_id": "artifact_integrity",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "behavioral_ast",
+        "status": "not_applicable",
+        "planned_work": 0,
+        "completed": 0,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0,
+        "reason_code": "no_applicable_files",
+        "message": "No files matched this analyzer's applicability contract."
+      },
+      {
+        "analyzer_id": "behavioral_taint_tracking",
+        "status": "not_applicable",
+        "planned_work": 0,
+        "completed": 0,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0,
+        "reason_code": "no_applicable_files",
+        "message": "No files matched this analyzer's applicability contract."
+      },
+      {
+        "analyzer_id": "bundled_execution_surface",
+        "status": "not_applicable",
+        "planned_work": 0,
+        "completed": 0,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0,
+        "reason_code": "no_applicable_files",
+        "message": "No files matched this analyzer's applicability contract."
+      },
+      {
+        "analyzer_id": "mcp_least_privilege",
+        "status": "not_applicable",
+        "planned_work": 0,
+        "completed": 0,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0,
+        "reason_code": "no_applicable_files",
+        "message": "No files matched this analyzer's applicability contract."
+      },
+      {
+        "analyzer_id": "mcp_rug_pull",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "mcp_tool_poisoning",
+        "status": "completed",
+        "planned_work": 1,
+        "completed": 1,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "meta_analyzer",
+        "status": "disabled",
+        "planned_work": 0,
+        "completed": 0,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0,
+        "reason_code": "disabled_by_configuration",
+        "message": "Analyzer was disabled by the requested configuration."
+      },
+      {
+        "analyzer_id": "semantic_developer_intent",
+        "status": "disabled",
+        "planned_work": 0,
+        "completed": 0,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0,
+        "reason_code": "disabled_by_configuration",
+        "message": "Analyzer was disabled by the requested configuration."
+      },
+      {
+        "analyzer_id": "semantic_quality_policy",
+        "status": "disabled",
+        "planned_work": 0,
+        "completed": 0,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0,
+        "reason_code": "disabled_by_configuration",
+        "message": "Analyzer was disabled by the requested configuration."
+      },
+      {
+        "analyzer_id": "semantic_security_discovery",
+        "status": "disabled",
+        "planned_work": 0,
+        "completed": 0,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0,
+        "reason_code": "disabled_by_configuration",
+        "message": "Analyzer was disabled by the requested configuration."
+      },
+      {
+        "analyzer_id": "static_patterns_agent_snooping",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_anti_refusal",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_data_exfiltration",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_deserialization",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_excessive_agency",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_harmful_content",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_memory_poisoning",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_output_handling",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_privilege_escalation",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_prompt_injection",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_rogue_agent",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_ssrf",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_supply_chain",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_system_prompt_leakage",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_patterns_tool_misuse",
+        "status": "degraded",
+        "planned_work": 163,
+        "completed": 162,
+        "partial": 1,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      },
+      {
+        "analyzer_id": "static_yara",
+        "status": "completed",
+        "planned_work": 163,
+        "completed": 163,
+        "partial": 0,
+        "skipped": 0,
+        "failed": 0,
+        "unaccounted": 0
+      }
+    ],
+    "references": [
+      {
+        "source_path": "SKILL.md",
+        "line": 19,
+        "column": 64,
+        "evidence": "Use the distilled HIG references in `references/hig/` through `routing-index.md`. The source snapshot and verified release measurements are in README.md.",
+        "target_path": "routing-index.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 28,
+        "column": 17,
+        "evidence": "does not, copy `commands/duo.md` into the host's custom slash-command or custom",
+        "target_path": null,
+        "status": "missing",
+        "disposition": "partial",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 35,
+        "column": 32,
+        "evidence": "activates its procedure. Read `references/enforce.md` first in that case and check",
+        "target_path": "references/enforce.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 38,
+        "column": 55,
+        "evidence": "an existing app for iPhone Duo starts Duo mode: read `references/duo.md` and",
+        "target_path": "references/duo.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 72,
+        "column": 30,
+        "evidence": "Read all 16 files listed in `routing-index.md` under `## tier-1`:",
+        "target_path": "routing-index.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 82,
+        "column": 7,
+        "evidence": "Read `routing-index.md` → `## tier-2 platform-map`.",
+        "target_path": "routing-index.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 91,
+        "column": 7,
+        "evidence": "Read `routing-index.md` → `## tier-3 trigger-map`.",
+        "target_path": "routing-index.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 113,
+        "column": 7,
+        "evidence": "Read `routing-index.md` → `## tier-4 trigger-map (on-demand)`.",
+        "target_path": "routing-index.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 121,
+        "column": 50,
+        "evidence": "For explicitly requested enforcement, carry out `references/enforce.md` using",
+        "target_path": "references/enforce.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 165,
+        "column": 19,
+        "evidence": "- Routing index: `routing-index.md`",
+        "target_path": "routing-index.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 166,
+        "column": 34,
+        "evidence": "- Opt-in enforcement procedure: `references/enforce.md`",
+        "target_path": "references/enforce.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 167,
+        "column": 32,
+        "evidence": "- Guided iPhone Duo redesign: `references/duo.md`, `references/duo-checklist.md`;",
+        "target_path": "references/duo.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 167,
+        "column": 53,
+        "evidence": "- Guided iPhone Duo redesign: `references/duo.md`, `references/duo-checklist.md`;",
+        "target_path": "references/duo-checklist.md",
+        "status": "resolved",
+        "disposition": "analyzed",
+        "reference_kind": "quoted_or_code"
+      },
+      {
+        "source_path": "SKILL.md",
+        "line": 168,
+        "column": 54,
+        "evidence": "`/duo` slash command (install it with the skill): `commands/duo.md`",
+        "target_path": null,
+        "status": "missing",
+        "disposition": "partial",
+        "reference_kind": "quoted_or_code"
+      }
+    ],
+    "limitations": [
+      "Analyzer static_patterns_tool_misuse status: degraded."
+    ],
+    "findings_before_filtering": 8,
+    "findings_after_filtering": 8,
+    "dependency_inspection": {
+      "enabled": false,
+      "status": "not_requested",
+      "mode": "static_local",
+      "locked_entries": 0,
+      "inspected_artifacts": 0,
+      "artifacts": []
+    }
+  }
+}

@@ -310,8 +310,9 @@ describe("pseudo-terminal", () => {
 
     await p.type("\x04"); // Ctrl-D at an empty prompt exits
     expect(await p.exit()).toBe(0);
-    // Library/Caches/bun is Bun's own transpiler cache, not DevKit data
-    expect(readdirSync(p.home).filter((n) => n !== "Library")).toEqual([]);
+    // Ignore runtime-managed caches: Library/Caches on macOS, .bun on Linux.
+    // Nothing created by DevKit itself may remain in HOME.
+    expect(readdirSync(p.home).filter((n) => n !== "Library" && n !== ".bun")).toEqual([]);
   });
 
   test("history keeps nothing but the whitelist", async () => {

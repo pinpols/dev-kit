@@ -665,10 +665,14 @@ class SkillAudit:
 
     @property
     def unreviewed_count(self) -> int:
+        # INFO advisories are never a review/risk queue item.  Unknown-severity
+        # findings and real risk findings both require a human decision.
         return sum(
             1
             for f in self.findings
-            if f.effective and f.review_status is ReviewStatus.UNREVIEWED
+            if f.effective
+            and f.review_status is ReviewStatus.UNREVIEWED
+            and f.disposition is not Disposition.ADVISORY
         )
 
     @property

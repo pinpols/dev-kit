@@ -70,7 +70,8 @@ def test_verbose_plain_output_shows_rule_file_and_fingerprint(capsys):
     assert "SKILL.md" in out
     assert "fingerprint" in out
     assert "提示 INFO 1" in out
-    assert "待复核" in out
+    assert "待复核 0" in out
+    assert "已复核" not in out
 
 
 def test_non_verbose_plain_output_hides_details(capsys):

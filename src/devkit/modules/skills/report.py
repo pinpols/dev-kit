@@ -19,6 +19,7 @@ from devkit.modules.skills.models import (
     AuditRun,
     Completeness,
     Disposition,
+    Finding,
     ReviewStatus,
     RiskLevel,
     SkillAudit,
@@ -136,10 +137,19 @@ def _agents(skill: SkillAudit) -> str:
     return ", ".join(skill.agents) or "（未知）"
 
 
+def _reviewable(skill: SkillAudit) -> list[Finding]:
+    return [
+        finding
+        for finding in skill.findings
+        if finding.effective and finding.disposition is not Disposition.ADVISORY
+    ]
+
+
 def _review_label(skill: SkillAudit) -> str:
-    statuses = {finding.review_status for finding in skill.findings}
-    if not statuses:
+    reviewable = _reviewable(skill)
+    if not reviewable:
         return "—"
+    statuses = {finding.review_status for finding in reviewable}
     if statuses == {ReviewStatus.FALSE_POSITIVE}:
         return "误报"
     if ReviewStatus.CONFIRMED_RISK in statuses:
@@ -150,7 +160,7 @@ def _review_label(skill: SkillAudit) -> str:
 
 
 def _review_tokens(skill: SkillAudit) -> str:
-    values = sorted({finding.review_status.value for finding in skill.findings})
+    values = sorted({finding.review_status.value for finding in _reviewable(skill)})
     return ",".join(values) or "NONE"
 
 

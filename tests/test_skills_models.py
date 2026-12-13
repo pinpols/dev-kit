@@ -67,6 +67,7 @@ def test_info_only_is_advisory_not_risk():
     audit = skill({"cisco": result})
     assert audit.risk_level is RiskLevel.NONE
     assert audit.advisory_count == 1
+    assert audit.unreviewed_count == 0
     assert audit.verdict is Verdict.ADVISORY_ONLY
     assert audit.review_required is False
 

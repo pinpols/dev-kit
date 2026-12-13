@@ -1,20 +1,41 @@
-.venv/
-__pycache__/
-.pytest_cache/
-.ruff_cache/
-*.pyc
+# Dependencies & build artifacts
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local databases, caches, logs & generated reports
 *.db
 *.db-*
 *.sqlite*
-.env*
-*.pem
-*.key
 reports/
 backups/
 logs/
 local/
-dist/
+*.log
+*.bak
+*.bak.*
+*.tar.gz
+*.sha256
+ark-examples/
+
+# Secrets & local environment
+.env
+.env.*
+*.pem
+*.key
+
+# Editor, IDE & local agent metadata
+.openidea/
+.serena/
+.idea/
+.vscode/
+.claude/
+.codex/
+.cursor/
+*.swp
+*.swo
+
+# OS files
 .DS_Store
-node_modules/
-dist/
-*.tsbuildinfo
+Thumbs.db

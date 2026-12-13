@@ -12,6 +12,7 @@ import {
   ReviewStatus,
   type SkillAudit,
 } from "../modules/skills/models.ts";
+import { type PipelineStep, renderPipeline } from "./layout.ts";
 import { divider, fitVisible, padVisible, palette, termWidth, tildePath } from "./theme.ts";
 
 const REVIEW_LABEL: Readonly<Record<string, string>> = {

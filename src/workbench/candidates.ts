@@ -146,16 +146,17 @@ const PRIORITY_ORDER: readonly string[] = [
   "/skills scan",
   "/skills unify check",
   "/agent mcp",
+  "/agent rules",
   "/security ports",
+  "/mac containers",
+  "/mac disk",
   "/git overview",
+  "/security secrets",
   "/open",
   "/doctor",
+  "/java doctor",
   "/git status",
-  "/security permissions",
-  "/skills reports",
   "/tasks",
-  "/skills unify apply",
-  "/status",
 ];
 
 function priorityRank(cmd: string): number {

@@ -10,7 +10,25 @@ export interface ListeningPort {
   command: string;
   bind: string;
   exposed: boolean;
+  serviceHint: string | null;
 }
+
+const KNOWN_PORTS: Readonly<Record<number, string>> = {
+  3000: "Web/Node",
+  5173: "Vite",
+  5432: "PostgreSQL",
+  6379: "Valkey/Redis",
+  8080: "Spring/HTTP",
+  8081: "HTTP",
+  9000: "MinIO API",
+  9001: "MinIO Console",
+  9092: "Kafka",
+  15432: "PostgreSQL",
+  15433: "PostgreSQL",
+  16379: "Valkey/Redis",
+  19092: "Kafka",
+  29092: "Kafka",
+};
 
 const WILDCARD_BINDS = new Set(["*", "0.0.0.0", "::", "[::]"]);
 
@@ -45,7 +63,14 @@ export function parseLsofListen(raw: string): ListeningPort[] {
     const key = `${port}:${pid}:${bind}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ port, pid, command, bind, exposed: isExposedBind(bind) });
+    out.push({
+      port,
+      pid,
+      command,
+      bind,
+      exposed: isExposedBind(bind),
+      serviceHint: KNOWN_PORTS[port] ?? null,
+    });
   }
   out.sort((a, b) => a.port - b.port || a.pid - b.pid);
   return out;

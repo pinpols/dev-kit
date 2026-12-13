@@ -2,11 +2,16 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { discoverAgentRules } from "../src/adapters/agent-rules.ts";
+import { formatBytes, parseDuSkBytes } from "../src/adapters/disk.ts";
 import { discoverGitRepos } from "../src/adapters/git.ts";
 import { discoverMcpServers, extractMcpServers } from "../src/adapters/mcp.ts";
 import { parseLsofListen } from "../src/adapters/ports.ts";
+import { scanDirectoryForSecrets } from "../src/adapters/secrets.ts";
 import { run } from "../src/core/runner.ts";
 import { overview } from "../src/modules/git/inspect.ts";
+import { parseJavaMajor, parsePomJavaVersion } from "../src/modules/java/inspect.ts";
+import { parseDockerPs } from "../src/modules/mac/inspect.ts";
 
 const tmps: string[] = [];
 const tmp = (): string => {
@@ -28,9 +33,30 @@ test("parseLsofListen extracts ports, PIDs, commands and detects wildcard exposu
 
   const parsed = parseLsofListen(sample);
   expect(parsed).toEqual([
-    { port: 3000, pid: 34567, command: "node", bind: "[::1]", exposed: false },
-    { port: 5432, pid: 23456, command: "postgres", bind: "127.0.0.1", exposed: false },
-    { port: 8080, pid: 12345, command: "java", bind: "*", exposed: true },
+    {
+      port: 3000,
+      pid: 34567,
+      command: "node",
+      bind: "[::1]",
+      exposed: false,
+      serviceHint: "Web/Node",
+    },
+    {
+      port: 5432,
+      pid: 23456,
+      command: "postgres",
+      bind: "127.0.0.1",
+      exposed: false,
+      serviceHint: "PostgreSQL",
+    },
+    {
+      port: 8080,
+      pid: 12345,
+      command: "java",
+      bind: "*",
+      exposed: true,
+      serviceHint: "Spring/HTTP",
+    },
   ]);
 });
 
@@ -109,4 +135,64 @@ test("discoverGitRepos and git overview detect clean vs dirty repos", async () =
   const dirtyRow = rows.find((r) => r.name === "repo-dirty");
   expect(dirtyRow?.status).toBe("WARN");
   expect(dirtyRow?.detail).toContain("未提交 1");
+});
+
+test("discoverAgentRules audits instructions, hooks and risky permission modes", () => {
+  const home = tmp();
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  mkdirSync(join(home, ".codex"), { recursive: true });
+  writeFileSync(join(home, ".claude", "CLAUDE.md"), "# rules\n");
+  writeFileSync(
+    join(home, ".claude", "settings.json"),
+    JSON.stringify({
+      hooks: { PreToolUse: [] },
+      permissions: { defaultMode: "bypassPermissions", allow: ["Bash(*)"] },
+    }),
+  );
+  writeFileSync(
+    join(home, ".codex", "config.toml"),
+    `approval_policy = "never"\nsandbox_mode = "danger-full-access"\n`,
+  );
+
+  const found = discoverAgentRules(home);
+  expect(found.some((f) => f.agent === "Claude Code" && f.kind === "instructions")).toBe(true);
+  expect(found.find((f) => f.agent === "Claude Code" && f.kind === "policy")?.risk).toBe("WARN");
+  expect(found.find((f) => f.agent === "Codex" && f.kind === "policy")?.risk).toBe("WARN");
+});
+
+test("disk helpers, java version parsers, docker ps parser and secret scanner work accurately", () => {
+  expect(parseDuSkBytes("2048\t/tmp/cache\n")).toBe(2048 * 1024);
+  expect(formatBytes(2.5 * 1024 ** 3)).toBe("2.50 GB");
+
+  expect(parseJavaMajor('openjdk version "21.0.4" 2024-07-16')).toBe(21);
+  expect(parseJavaMajor('java version "1.8.0_401"')).toBe(8);
+  expect(parsePomJavaVersion("<properties><java.version>17</java.version></properties>")).toBe(17);
+
+  const dockerChecks = parseDockerPs(
+    [
+      "pg-main\tpostgres:16\tUp 3 days\t0.0.0.0:15432->5432/tcp",
+      "valkey-dev\tvalkey/valkey:8\tUp 2 hours\t0.0.0.0:16379->6379/tcp",
+      "kafka-local\tbitnami/kafka:3.8\tExited (0) 1 day ago\t",
+      "minio-dev\tminio/minio:latest\tUp 1 hour (unhealthy)\t0.0.0.0:9000->9000/tcp",
+    ].join("\n"),
+  );
+  expect(dockerChecks[0]).toMatchObject({ name: "pg-main", status: "OK" });
+  expect(dockerChecks[0]?.detail).toContain("[PostgreSQL]");
+  expect(dockerChecks[1]?.detail).toContain("[Valkey/Redis]");
+  expect(dockerChecks[2]).toMatchObject({ name: "kafka-local", status: "WARN" });
+  expect(dockerChecks[2]?.detail).toContain("[Kafka]");
+  expect(dockerChecks[3]).toMatchObject({ name: "minio-dev", status: "ERROR" });
+  expect(dockerChecks[3]?.detail).toContain("[MinIO]");
+
+  const dir = tmp();
+  writeFileSync(
+    join(dir, "leak.env"),
+    "OPENAI_API_KEY=sk-1234567890abcdefghij1234\nDB=postgres://admin:secretpass123@localhost:5432/app\n",
+  );
+  writeFileSync(join(dir, "clean.txt"), "hello world\n");
+  const scanned = scanDirectoryForSecrets(dir);
+  expect(scanned.filesScanned).toBe(2);
+  expect(scanned.findings.length).toBe(2);
+  expect(JSON.stringify(scanned.findings)).not.toContain("1234567890abcdefghij1234");
+  expect(JSON.stringify(scanned.findings)).not.toContain("secretpass123");
 });

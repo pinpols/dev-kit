@@ -63,12 +63,12 @@ TypeScript + Bun 正式版当前提供 `node:readline` 基础工作台，`DEVKIT
 
 | 模块 | 可用操作 | 边界 |
 |---|---|---|
-| agent | `list`、`duplicates`、`mcp` | 查 PATH 目标/重复安装，并跨 Agent 只读盘点 MCP Server、断链命令与疑似明文凭据键（绝不输出密钥值） |
+| agent | `list`、`duplicates`、`mcp`、`rules` | 查 PATH 目标/重复安装，跨 Agent 盘点 MCP Server（断链/明文键）与全局指令、Hooks 及高权限放行策略 |
 | package | `list`、`duplicates` | 仅检查预设命令的 PATH 目标，按设备和 inode 去重。shim 单列，来源为路径线索 |
 | git | `status`、`worktrees`、`branches`、`overview`（均支持 `--root DIR`） | 统计 worktree 归属/失效状态、本地分支差异及多项目未提交/未推送总览，不 fetch，不修改仓库 |
-| security | `permissions`、`ports` | 检查 DevKit 目录权限，及只读列出本机监听 TCP 端口与全网卡暴露 |
-| java | `doctor`、`jar-check FILE` | 工具路径、JAR 目录中的类和清单，不运行 Java 或解压 |
-| mac | `doctor` | 系统类型、架构和 HOME 所在磁盘余量 |
+| security | `permissions`、`ports`、`secrets [--root DIR]` | 检查 DevKit 目录权限、本机监听 TCP 端口（识别 PG/Valkey/Kafka/MinIO 及全网卡暴露）与离线明文凭据扫描（脱敏） |
+| java | `doctor`、`jar-check FILE` | 工具路径、JDK/`JAVA_HOME`/Maven/`pom.xml` 版本一致性校验，JAR 类与清单统计，不运行 Java 或解压 |
+| mac | `doctor`、`disk`、`containers` | 系统架构与磁盘余量、开发缓存大户体积排行（只读不删）、本机 Docker 容器状态（PG/Valkey/Kafka/MinIO） |
 | network | `proxy` | 只显示代理变量是否设置，不输出值、不联网 |
 | postgres | `doctor` | 只看客户端工具，不连接数据库 |
 | backup | `verify FILE` | 仅 DevKit SQLite 快照 |

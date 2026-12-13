@@ -1,3 +1,4 @@
+import { discoverAgentRules } from "../../adapters/agent-rules.ts";
 import { discoverMcpServers } from "../../adapters/mcp.ts";
 import type { Args } from "../../core/policy.ts";
 import type { Check } from "../../core/status.ts";
@@ -50,4 +51,18 @@ export function inspectMcp(): Check[] {
     rows.push(hint ? { name, status, detail, hint } : { name, status, detail });
   }
   return rows;
+}
+
+/** 跨 Agent 盘点全局指令文件、Hooks 与自动放行/沙箱权限策略（只读不回显内容）。 */
+export function inspectRules(): Check[] {
+  const findings = discoverAgentRules();
+  if (findings.length === 0) {
+    return [{ name: "rules", status: "SKIP", detail: "未发现全局 Agent 规则或权限配置" }];
+  }
+  return findings.map((f) => {
+    const label = `${f.agent}/${f.kind}`;
+    return f.hint
+      ? { name: label, status: f.risk, detail: f.summary, hint: f.hint }
+      : { name: label, status: f.risk, detail: f.summary };
+  });
 }

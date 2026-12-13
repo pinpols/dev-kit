@@ -21,12 +21,16 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
       - run: bash -n scripts/install.sh scripts/uninstall.sh && uv run --no-sync ruff check src tests
-      - run: uv run --no-sync pytest -q
+      # The golden corpus is generated on the pinned local environment; argparse
+      # wrapping, JSONDecodeError wording and disk/permission WARN state differ
+      # across runners. Cross-language currency is checked by the TS golden
+      # replay instead (ts job), so skip only this environment-pinned test here.
+      - run: uv run --no-sync pytest -q -k "not test_corpus_is_current"
       - name: Test enhanced workbench
         run: |
           uv sync --locked --extra workbench
           uv run --no-sync python -c 'import prompt_toolkit'
-          uv run --no-sync pytest -q
+          uv run --no-sync pytest -q -k "not test_corpus_is_current"
       - run: uv build --wheel
       - name: Verify isolated installation and rollback
         run: |

@@ -33,7 +33,7 @@ import {
 import { fitVisible, tildePath } from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
 import { workbenchSuggestions } from "./candidates.ts";
-import { CatMascot, type CatMood } from "./cat-mascot.tsx";
+import { CAT_STAGE_WIDTH, CatMascot, type CatMood } from "./cat-mascot.tsx";
 import { askYesConfirmation } from "./confirm.ts";
 import type { Session } from "./session.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
@@ -184,11 +184,12 @@ function WorkbenchApp({
     };
   }, [writeScrollback, flashMood]);
 
-  // Calm 500ms animation tick for the companion cat (blinking, typing paws, spinner).
+  // Snappy 260ms cadence while tasks sprint, calm 550ms when idle/typing.
+  const tickMs = runningTasks.length > 0 ? 260 : 550;
   useEffect(() => {
-    const id = setInterval(() => setTick((t) => t + 1), 500);
+    const id = setInterval(() => setTick((t) => t + 1), tickMs);
     return () => clearInterval(id);
-  }, []);
+  }, [tickMs]);
 
   const { prefixLen, items } = useMemo(() => {
     if (dismissed || histPos >= 0 || !buf.trim()) {
@@ -745,9 +746,11 @@ function WorkbenchApp({
   const belowCount = Math.max(0, items.length - (windowStart + visibleItems.length));
   const spin = SPINNER[tick % SPINNER.length]!;
 
-  const catMood: CatMood = runningTasks.length > 0 ? "working" : (moodOverride ?? "idle");
+  const catMood: CatMood =
+    runningTasks.length > 0 ? "working" : (moodOverride ?? (buf.length > 0 ? "typing" : "idle"));
+  const catBoxW = CAT_STAGE_WIDTH + 2;
   const showCat = cols >= 78 && visibleItems.length === 0;
-  const mainWidth = showCat ? cols - 18 : cols;
+  const mainWidth = showCat ? cols - catBoxW : cols;
 
   return (
     <Box flexDirection="row" width={cols} alignItems="flex-end">
@@ -953,7 +956,7 @@ function WorkbenchApp({
         )}
       </Box>
       {showCat && (
-        <Box width={18} justifyContent="flex-end" paddingRight={1}>
+        <Box width={catBoxW} justifyContent="flex-end" paddingRight={1}>
           <CatMascot mood={catMood} tick={tick} />
         </Box>
       )}

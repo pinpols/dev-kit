@@ -45,6 +45,8 @@ export interface CommandSpec {
   summary: string;
   options?: OptionSpec[];
   positionals?: PositionalSpec[];
+  /** True when the command mutates user assets; fail-closed gate enforces requiresYes + --yes. */
+  mutates?: boolean;
   requiresYes?: boolean;
   handler: (args: Args, ctx: Ctx) => Result | Promise<Result>;
 }

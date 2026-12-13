@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { buildRegistry } from "../src/commands/index.ts";
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((n) => {
@@ -59,5 +60,45 @@ test("shell scripts under scripts/ never use eval", () => {
   const bad = readdirSync(scriptsDir)
     .filter((n) => n.endsWith(".sh"))
     .filter((n) => /\beval\b/.test(readFileSync(join(scriptsDir, n), "utf8")));
+  expect(bad).toEqual([]);
+});
+
+test("mutating commands enforce fail-closed authorization (mutates <-> requiresYes + --yes)", () => {
+  const reg = buildRegistry();
+  const specs: import("../src/cli/spec.ts").CommandSpec[] = [];
+  const visit = (node: import("../src/cli/registry.ts").Node) => {
+    if (node.spec) specs.push(node.spec);
+    for (const child of node.children.values()) visit(child);
+  };
+  visit(reg.root);
+  const bad: string[] = [];
+  for (const spec of specs) {
+    const id = spec.path.join(" ");
+    const hasYesFlag = (spec.options ?? []).some((o) => o.flags.includes("--yes"));
+    if (Boolean(spec.mutates) !== Boolean(spec.requiresYes)) {
+      bad.push(`${id}: mutates/requiresYes mismatch`);
+    }
+    if (spec.mutates && !hasYesFlag) {
+      bad.push(`${id}: mutates without --yes option`);
+    }
+  }
+  expect(bad).toEqual([]);
+});
+
+test("core/modules/adapters have no top-level process.env or homedir() reads", () => {
+  const bad: string[] = [];
+  for (const layer of ["core", "modules", "adapters"]) {
+    let files: string[] = [];
+    try {
+      files = walk(join(root, layer));
+    } catch {}
+    for (const f of files) {
+      for (const line of readFileSync(f, "utf8").split("\n")) {
+        if (/^(?:export\s+)?(?:const|let)\b.*\b(?:process\.env|homedir\(\))/.test(line)) {
+          bad.push(`${f}: ${line.trim()}`);
+        }
+      }
+    }
+  }
   expect(bad).toEqual([]);
 });

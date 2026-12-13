@@ -1,15 +1,29 @@
 #!/usr/bin/env bun
-/** Choose the entry mode once. Explicit commands never open a session. */
-import { dispatch } from "./cli/dispatch.ts";
-import { usage } from "./cli/help.ts";
-import { writeErr } from "./cli/output.ts";
-import { buildRegistry } from "./commands/index.ts";
-import { interactive } from "./core/policy.ts";
+/**
+ * Bootstrap entrypoint: zero-import fast-path for --version, then dynamic
+ * dispatch so direct commands never load the interactive workbench.
+ */
+import { writeOut } from "./cli/output.ts";
+import { VERSION } from "./version.ts";
 
 export async function main(argv: string[]): Promise<number> {
+  if (argv.length === 1 && argv[0] === "--version") {
+    await writeOut(`${VERSION}\n`);
+    return 0;
+  }
+
+  const [{ buildRegistry }, { dispatch }] = await Promise.all([
+    import("./commands/index.ts"),
+    import("./cli/dispatch.ts"),
+  ]);
   const registry = buildRegistry();
   if (argv.length === 0) {
+    const { interactive } = await import("./core/policy.ts");
     if (!interactive()) {
+      const [{ usage }, { writeErr }] = await Promise.all([
+        import("./cli/help.ts"),
+        import("./cli/output.ts"),
+      ]);
       await writeErr(`${usage(registry.root)}\n`);
       return 2;
     }

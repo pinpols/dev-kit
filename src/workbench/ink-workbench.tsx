@@ -410,9 +410,10 @@ function WorkbenchApp({
       return;
     }
 
-    // Non-mutating command -> run non-blocking via TaskManager!
+    // Non-mutating command -> run non-blocking via TaskManager (no duplicate echo line;
+    // active progress shows in the live strip, and completion prints one clean result block).
     const tm = taskManagerRef.current;
-    const rec = tm.start(trimmed, argv, async ({ signal, progress }) => {
+    tm.start(trimmed, argv, async ({ signal, progress }) => {
       const res = await executeCaptured(registry, argv, { signal, progress });
       if (res.code === 0 && words.length === 1 && REMEMBERED.has(argv[0]!)) {
         remember(`/${words[0]}`);
@@ -428,9 +429,6 @@ function WorkbenchApp({
       return { code: res.code, stdout: res.stdout, stderr: res.stderr };
     });
     setRunningTasks([...tm.running()]);
-    writeScrollback(
-      `  \x1b[38;2;56;189;248m❯\x1b[0m \x1b[1;38;2;248;250;252m${trimmed}\x1b[0m \x1b[38;2;100;116;139m[${rec.id}]\x1b[0m\n`,
-    );
   };
 
   useInput(
@@ -611,13 +609,16 @@ function WorkbenchApp({
             const compact = m
               ? [m[1], m[2]].filter(Boolean).join(" · ")
               : fitVisible(cleanProg, Math.max(12, Math.min(30, cols - 30))).trimEnd();
+            const idPrefix = runningTasks.length > 1 ? `[${t.id}] ` : "";
             return (
               <Text key={t.id} wrap="truncate-end">
                 <Text color="#38BDF8">{spin} </Text>
                 <Text color="#F8FAFC" bold>
-                  [{t.id}] {t.command}
+                  {idPrefix}
+                  {t.command}
                 </Text>{" "}
-                <Text color="#94A3B8">{compact}</Text>{" "}
+                <Text color="#38BDF8">进行中</Text>
+                {compact ? <Text color="#94A3B8"> · {compact}</Text> : null}{" "}
                 <Text color="#64748B">({formatElapsed(t.startedAt)})</Text>
               </Text>
             );

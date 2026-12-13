@@ -140,17 +140,26 @@ export function showSummary(
 
   const fmtRisk = (level: string): string => {
     const label = padVisible(level, 8);
-    if (level === "CRITICAL" || level === "HIGH") return p.err(`✖ ${label}`);
-    if (level === "MEDIUM" || level === "LOW") return p.warn(`▲ ${label}`);
-    if (level === "INFO") return p.info(`◆ ${label}`);
+    if (level === "CRITICAL") return p.err(`● ${label}`);
+    if (level === "HIGH") return p.err(`◆ ${label}`);
+    if (level === "MEDIUM") return p.warn(`◐ ${label}`);
+    if (level === "LOW") return p.warn(`◔ ${label}`);
+    if (level === "INFO") return p.info(`○ ${label}`);
     if (level === "NONE") return p.ok(`✓ ${label}`);
-    return p.muted(`○ ${label}`);
+    return p.brandEnd(`? ${label}`);
   };
   const fmtComp = (comp: string): string => {
     const label = padVisible(comp, 8);
     if (comp === "COMPLETE") return p.ok(label);
     if (comp === "PARTIAL") return p.warn(label);
     if (comp === "FAILED") return p.err(label);
+    return p.muted(label);
+  };
+  const fmtReview = (skill: SkillAudit): string => {
+    if (skill.unreviewedCount) return p.warn(`${skill.unreviewedCount} 待复核`);
+    const label = reviewCell(skill);
+    if (label === "确认风险") return p.err(label);
+    if (label === "已复核" || label === "误报") return p.ok(label);
     return p.muted(label);
   };
   const fmtAgents = (agents: string[]): string => {
@@ -160,10 +169,18 @@ export function showSummary(
   };
 
   const nameW = Math.min(26, Math.max(12, ...shown.map((s) => width(s.name))) + 2);
+  // Fixed visible width of `  <risk:10> <comp:8> <name:nameW> ` = 2 + 10 + 1 + 8 + 1 + nameW + 1
+  const metaW = Math.max(14, cols - (23 + nameW));
   for (const skill of shown) {
     const left = `${fmtRisk(skill.riskLevel)} ${fmtComp(skill.completeness)} ${p.white(padVisible(skill.name, nameW))}`;
-    const meta = `${engineCell(skill)} · ${reviewCell(skill)} · ${fmtAgents(skill.agents)}`;
-    out.push(fitVisible(`  ${left} ${p.dim(meta)}`, cols));
+    // Truncate only the plain segments so ANSI colors on the left are NEVER stripped!
+    const enginePlain = engineCell(skill);
+    const agentsPlain = fmtAgents(skill.agents);
+    const reviewCol = fmtReview(skill);
+    const engW = Math.min(34, Math.max(12, Math.floor(metaW * 0.55)));
+    const agentW = Math.max(8, metaW - engW - 14);
+    const tailText = `${p.dim(fitVisible(enginePlain, engW))} ${p.border("·")} ${reviewCol} ${p.border("·")} ${p.dim(fitVisible(agentsPlain, agentW))}`;
+    out.push(`  ${left} ${tailText}`);
   }
   out.push(divider(cols, p));
 

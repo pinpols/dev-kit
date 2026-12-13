@@ -25,10 +25,25 @@ export function failure(code: number, message: string): Result {
   };
 }
 
-/** Python's str.isprintable() for the characters we care about. */
+/**
+ * Strip unsafe control characters while preserving `\n`, `\t`, and valid CSI
+ * SGR color sequences (`\x1b[...m`) emitted by DevKit's own `ui/` layer.
+ */
 export function printable(text: string): string {
   let out = "";
-  for (const ch of text) {
+  for (let i = 0; i < text.length; ) {
+    if (text.charCodeAt(i) === 0x1b && text[i + 1] === "[") {
+      let j = i + 2;
+      while (j < text.length && /[0-9;]/.test(text[j]!)) j++;
+      if (j < text.length && text[j] === "m") {
+        out += text.slice(i, j + 1);
+        i = j + 1;
+        continue;
+      }
+    }
+    const cp = text.codePointAt(i)!;
+    const ch = String.fromCodePoint(cp);
+    i += ch.length;
     if (ch === "\n" || ch === "\t") out += ch;
     else if (/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u.test(ch)) continue;
     else if (/\p{Z}/u.test(ch) && ch !== " ") continue;

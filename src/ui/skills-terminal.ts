@@ -12,44 +12,8 @@ import {
   ReviewStatus,
   type SkillAudit,
 } from "../modules/skills/models.ts";
-import { fitVisible, palette, termWidth } from "./theme.ts";
+import { divider, fitVisible, padVisible, palette, termWidth, tildePath } from "./theme.ts";
 
-const ANSI: Record<string, string> = {
-  red: "31",
-  yellow: "33",
-  cyan: "36",
-  green: "32",
-  magenta: "35",
-  dim: "2",
-  bold: "1",
-};
-const paint = (text: string, style: string | undefined): string =>
-  style && ANSI[style] ? `\x1b[${ANSI[style]}m${text}\x1b[0m` : text;
-
-const RISK_STYLE: Readonly<Record<string, string>> = {
-  CRITICAL: "red",
-  HIGH: "red",
-  MEDIUM: "yellow",
-  LOW: "yellow",
-  INFO: "cyan",
-  NONE: "green",
-  UNKNOWN: "magenta",
-};
-const COMPLETENESS_STYLE: Readonly<Record<string, string>> = {
-  COMPLETE: "green",
-  PARTIAL: "yellow",
-  FAILED: "red",
-  NOT_RUN: "dim",
-};
-const RISK_ICON: Readonly<Record<string, string>> = {
-  CRITICAL: "⛔",
-  HIGH: "⛔",
-  MEDIUM: "⚠️",
-  LOW: "⚠️",
-  INFO: "ℹ️",
-  NONE: "✅",
-  UNKNOWN: "❓",
-};
 const REVIEW_LABEL: Readonly<Record<string, string>> = {
   UNREVIEWED: "未复核",
   ACKNOWLEDGED: "已确认",
@@ -167,57 +131,64 @@ export function showSummary(
     return out.join("\n");
   }
 
-  out.push(paint(head[0] as string, "bold"));
-  for (const line of head.slice(1)) out.push(paint(line, "dim"));
-  const heads = ["风险", "完整性", "Skill", "引擎 风险/状态", "复核", "影响 Agent"];
-  const body = shown.map((skill) => ({
-    cols: [
-      `${RISK_ICON[skill.riskLevel] ?? ""} ${skill.riskLevel}`,
-      skill.completeness as string,
-      skill.name,
-      engineCell(skill),
-      reviewCell(skill),
-      skill.agents.join(", ") || "未知",
-    ],
-    styles: [RISK_STYLE[skill.riskLevel], COMPLETENESS_STYLE[skill.completeness]],
-  }));
-  const widths = heads.map((h, i) =>
-    Math.max(width(h), ...body.map((b) => width(b.cols[i] as string))),
-  );
-  const line = (l: string, m: string, r: string) =>
-    l + widths.map((w) => "─".repeat(w + 2)).join(m) + r;
-  const row = (cols: string[], styles: (string | undefined)[] = []) =>
-    `│ ${cols.map((c, i) => paint(pad(c, widths[i] as number), styles[i])).join(" │ ")} │`;
-  out.push(line("┌", "┬", "┐"));
-  out.push(
-    row(
-      heads,
-      heads.map(() => "bold"),
-    ),
-  );
-  out.push(line("├", "┼", "┤"));
-  for (const b of body) out.push(row(b.cols, b.styles));
-  out.push(line("└", "┴", "┘"));
+  const p = palette(false);
+  const cols = Math.max(50, termWidth() - 1);
+
+  out.push(p.bold(head[0] as string));
+  for (const line of head.slice(1)) out.push(p.dim(line));
+  out.push(divider(cols, p));
+
+  const fmtRisk = (level: string): string => {
+    const label = padVisible(level, 8);
+    if (level === "CRITICAL" || level === "HIGH") return p.err(`✖ ${label}`);
+    if (level === "MEDIUM" || level === "LOW") return p.warn(`▲ ${label}`);
+    if (level === "INFO") return p.info(`◆ ${label}`);
+    if (level === "NONE") return p.ok(`✓ ${label}`);
+    return p.muted(`○ ${label}`);
+  };
+  const fmtComp = (comp: string): string => {
+    const label = padVisible(comp, 8);
+    if (comp === "COMPLETE") return p.ok(label);
+    if (comp === "PARTIAL") return p.warn(label);
+    if (comp === "FAILED") return p.err(label);
+    return p.muted(label);
+  };
+  const fmtAgents = (agents: string[]): string => {
+    if (!agents.length) return "未知";
+    if (agents.length <= 2) return agents.join(", ");
+    return `${agents.slice(0, 2).join(", ")} +${agents.length - 2}`;
+  };
+
+  const nameW = Math.min(26, Math.max(12, ...shown.map((s) => width(s.name))) + 2);
+  for (const skill of shown) {
+    const left = `${fmtRisk(skill.riskLevel)} ${fmtComp(skill.completeness)} ${p.white(padVisible(skill.name, nameW))}`;
+    const meta = `${engineCell(skill)} · ${reviewCell(skill)} · ${fmtAgents(skill.agents)}`;
+    out.push(fitVisible(`  ${left} ${p.dim(meta)}`, cols));
+  }
+  out.push(divider(cols, p));
+
   if (verbose) {
     let detailCount = 0;
     for (const skill of shown) {
       const lines = detailLines(skill);
       if (!lines.length) continue;
-      out.push(paint(skill.name, "bold"));
+      out.push(p.bold(skill.name));
       for (const l of lines) {
         if (detailCount >= 200) {
-          out.push(paint("... 其余详情见报告", "dim"));
+          out.push(p.dim("... 其余详情见报告"));
           break;
         }
-        out.push(paint(l, "dim"));
+        out.push(p.dim(l));
         detailCount++;
       }
     }
   }
   if (run.skills.length > maxRows) {
-    out.push(paint(`其余 ${run.skills.length - maxRows} 个 Skill 见报告`, "dim"));
+    out.push(p.dim(`  其余 ${run.skills.length - maxRows} 个 Skill 见报告`));
   }
-  if (run.report_path) out.push(`📄 ${run.report_path}`);
+  if (run.report_path) {
+    out.push(`  📄 ${p.accent(tildePath(run.report_path))}`);
+  }
   return out.join("\n");
 }
 

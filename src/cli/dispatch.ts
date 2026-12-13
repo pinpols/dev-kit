@@ -49,6 +49,74 @@ export async function render(result: Result, machine: boolean): Promise<number> 
 
 class Interrupted extends Error {}
 
+export interface CapturedExecution {
+  code: number;
+  stdout: string;
+  stderr: string;
+  requiresYes?: boolean;
+}
+
+/**
+ * Execute a parsed command and capture its rendered output without touching
+ * process stdout/stderr directly. Used by the non-blocking Ink workbench so
+ * background tasks never race with terminal rendering.
+ */
+export async function executeCaptured(
+  registry: Registry,
+  argv: string[],
+  opts: { signal: AbortSignal; progress?: (t: string) => void } = {
+    signal: new AbortController().signal,
+  },
+): Promise<CapturedExecution> {
+  let machine = argv.includes("--json");
+  const aborted = new Promise<never>((_, reject) => {
+    if (opts.signal.aborted) {
+      reject(new Interrupted());
+      return;
+    }
+    opts.signal.addEventListener("abort", () => reject(new Interrupted()), { once: true });
+  });
+  aborted.catch(() => {});
+
+  let result: Result;
+  try {
+    const parsed = parse(registry, argv);
+    if (parsed.kind === "help") return { code: 0, stdout: `${parsed.text}\n`, stderr: "" };
+    if (parsed.kind === "version") return { code: 0, stdout: `${VERSION}\n`, stderr: "" };
+    const { spec, args } = parsed;
+    if (spec.requiresYes) {
+      return { code: 2, stdout: "", stderr: "", requiresYes: true };
+    }
+    machine = Boolean(args.json);
+    try {
+      configure(args);
+    } catch (e) {
+      if (e instanceof UsageError) throw e;
+      throw new UsageError("无法读取配置，请检查 ~/.config/devkit/config.toml");
+    }
+    if (args.dbPath) args.dbPath = expandUser(args.dbPath);
+    await authorize(args);
+    const ctx: Ctx = {
+      signal: opts.signal,
+      progress: opts.progress ?? (() => {}),
+      registry,
+    };
+    result = await Promise.race([Promise.resolve(spec.handler(args, ctx)), aborted]);
+  } catch (e) {
+    result = toFailure(e);
+  }
+
+  let out = "";
+  if (machine) {
+    out = `${toJson(result.data)}\n`;
+  } else {
+    const text = typeof result.display === "function" ? result.display() : result.display;
+    if (text) out = `${printable(text)}\n`;
+  }
+  const err = result.error ? `ERROR: ${result.error}\n` : "";
+  return { code: result.code, stdout: out, stderr: err };
+}
+
 export async function dispatch(
   registry: Registry,
   argv: string[],

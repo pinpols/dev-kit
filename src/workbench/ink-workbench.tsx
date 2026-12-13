@@ -1,26 +1,32 @@
 /**
- * Claude-Code-style interactive workbench powered by React + Ink (non-fullscreen).
+ * Claude-Code-style non-blocking interactive workbench powered by React + Ink.
  *
- * Design borrowed from Claude Code (`src/hooks/useTypeahead.tsx`, `src/ink/ink.tsx`):
- *   - Welcome header printed once before Ink mounts so short terminals never
- *     duplicate header lines into scrollback.
- *   - Ink manages only the compact input bar + scrollable candidate dropdown +
- *     status bar via Yoga Flexbox (`width="100%"`, zero manual ANSI clear).
- *   - Scrollable sliding window over ALL candidates (preserving selected item
- *     by key as the user types).
- *   - Commands execute inside `suspendTerminal()` with native stdout/stderr
- *     streaming, SIGINT cancellation, and clean exit-code reporting.
+ * Stage F (design §13.2.3):
+ *   - Non-mutating commands run in-process via `TaskManager` so the input bar
+ *     stays live below while `/skills scan` or other checks run.
+ *   - Live running task strip above the input bar shows spinner, task ID,
+ *     elapsed clock, and real-time progress; `Ctrl-C` on empty input cancels
+ *     the active task cleanly via `AbortSignal`.
+ *   - `/tasks`, `/tasks cancel [id]`, `/tasks show <id>` manage session tasks.
+ *   - Mutating (`requiresYes`) commands still run synchronously inside
+ *     `suspendTerminal()` with dedicated interactive `yes` confirmation.
  */
-import { Box, render, Text, useApp, useInput, useWindowSize } from "ink";
+import { Box, render, Text, useApp, useInput, useStdout, useWindowSize } from "ink";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { executeCaptured } from "../cli/dispatch.ts";
+import { parse } from "../cli/parse.ts";
 import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
 import { describe, latest } from "../core/summary.ts";
 import { VERSION } from "../version.ts";
 import { workbenchSuggestions } from "./candidates.ts";
 import type { Session } from "./session.ts";
+import { ShlexError, shlexSplit } from "./shlex.ts";
+import { formatElapsed, TaskManager, type TaskRecord } from "./tasks.ts";
 
 const PAGE_SIZE = 8;
+const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+const REMEMBERED = new Set(["doctor", "modules", "status"]);
 
 function printWelcomeHeader(statusText: string, cwd: string): void {
   const amber = (s: string) => `\x1b[1;38;2;245;158;11m${s}\x1b[0m`;
@@ -38,7 +44,7 @@ function printWelcomeHeader(statusText: string, cwd: string): void {
     `  ${amber("╰─")}${sky("═══")}${amber("─╯")}    ${muted(cwd)}`,
     "",
     `  ${cream(statusText)}`,
-    `  ${slate("输入")} ${sky("/")} ${slate("浏览命令与实时候选 ·")} ${sky("/doctor")} ${slate("环境体检 ·")} ${sky("/help")} ${slate("帮助")}`,
+    `  ${slate("输入")} ${sky("/")} ${slate("浏览命令与实时候选 ·")} ${sky("/doctor")} ${slate("环境体检 ·")} ${sky("/tasks")} ${slate("任务管理")}`,
     "",
   ];
   process.stdout.write(`${lines.join("\n")}\n`);
@@ -56,33 +62,72 @@ function WorkbenchApp({
   cwd: string;
 }) {
   const { exit, suspendTerminal } = useApp();
+  const { write: writeScrollback } = useStdout();
   const { columns } = useWindowSize();
   const cols = Math.max(40, columns || 80);
 
+  const taskManagerRef = useRef<TaskManager>(new TaskManager());
   const [modulePath, setModulePath] = useState<string[]>([...session.module]);
   const [buf, setBuf] = useState("");
   const [cursor, setCursor] = useState(0);
   const [selected, setSelected] = useState(0);
   const [navigated, setNavigated] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [runningTasks, setRunningTasks] = useState<TaskRecord[]>([]);
+  const [tick, setTick] = useState(0);
 
   const prevSelectedKeyRef = useRef<string | null>(null);
   const historyRef = useRef<string[]>([]);
   const histIdxRef = useRef(-1);
   const savedBufRef = useRef("");
 
+  // Subscribe to background TaskManager updates and print completed outputs cleanly into scrollback.
+  useEffect(() => {
+    const tm = taskManagerRef.current;
+    const unsub = tm.subscribe((task, event) => {
+      setRunningTasks([...tm.running()]);
+      if (event === "finish") {
+        const exitLabel =
+          task.state === "done"
+            ? `\x1b[38;2;52;211;153m✓ 完成\x1b[0m`
+            : task.state === "cancelled"
+              ? `\x1b[38;2;251;191;36m▲ 已取消\x1b[0m`
+              : task.exitCode === 1
+                ? `\x1b[38;2;251;191;36m▲ 发现风险或警告\x1b[0m`
+                : task.exitCode === 3
+                  ? `\x1b[38;2;251;191;36m▲ 部分检查不完整或执行失败\x1b[0m`
+                  : `\x1b[38;2;251;113;133m✖ 执行失败（退出码 ${task.exitCode ?? 2}）\x1b[0m`;
+        const header = `${exitLabel} \x1b[1;38;2;248;250;252m${task.command}\x1b[0m \x1b[38;2;100;116;139m[${task.id} · ${formatElapsed(task.startedAt, task.finishedAt)}]\x1b[0m`;
+        const parts = [header];
+        if (task.stdout.trimEnd()) parts.push(task.stdout.trimEnd());
+        if (task.stderr.trimEnd())
+          parts.push(`\x1b[38;2;251;113;133m${task.stderr.trimEnd()}\x1b[0m`);
+        writeScrollback(`${parts.join("\n")}\n\n`);
+      }
+    });
+    return () => {
+      unsub();
+      tm.cancelAll();
+    };
+  }, [writeScrollback]);
+
+  // Animate spinner & elapsed clock only while at least one background task is running.
+  useEffect(() => {
+    if (runningTasks.length === 0) return;
+    const id = setInterval(() => setTick((t) => t + 1), 180);
+    return () => clearInterval(id);
+  }, [runningTasks.length]);
+
   const { prefixLen, items } = useMemo(() => {
     if (dismissed || !buf.startsWith("/")) {
       return { prefixLen: 0, items: [] as Array<[string, string]> };
     }
-    // Compute suggestions based on text up to cursor so mid-line edits work cleanly.
     const head = buf.slice(0, cursor);
     const [pLen, map] = workbenchSuggestions(registry, modulePath, head);
     return { prefixLen: pLen, items: [...map.entries()] };
   }, [registry, modulePath, buf, cursor, dismissed]);
 
-  // Preserve selection by candidate key across filter changes (Claude Code pattern).
   useEffect(() => {
     if (items.length === 0) {
       setSelected(0);
@@ -134,6 +179,56 @@ function WorkbenchApp({
     hist.unshift(line);
   };
 
+  const handleTasksBuiltin = (words: string[]) => {
+    const tm = taskManagerRef.current;
+    const sub = words[1];
+    if (sub === "cancel") {
+      const target = tm.cancel(words[2]);
+      writeScrollback(
+        target
+          ? `\x1b[38;2;251;191;36m▲ 已请求取消任务 ${target.id} (${target.command})\x1b[0m\n\n`
+          : `\x1b[38;2;148;163;184m当前没有运行中的任务\x1b[0m\n\n`,
+      );
+      return;
+    }
+    if (sub === "show" && words[2]) {
+      const t = tm.get(words[2]);
+      if (!t) {
+        writeScrollback(`\x1b[38;2;251;113;133m未找到任务 ${words[2]}\x1b[0m\n\n`);
+        return;
+      }
+      const body = [
+        `\x1b[1;38;2;248;250;252m任务 ${t.id}\x1b[0m · ${t.command} · ${t.state} · ${formatElapsed(t.startedAt, t.finishedAt)}`,
+        t.stdout.trimEnd() || "(无输出)",
+        t.stderr.trimEnd(),
+      ]
+        .filter(Boolean)
+        .join("\n");
+      writeScrollback(`${body}\n\n`);
+      return;
+    }
+    const all = tm.list();
+    if (all.length === 0) {
+      writeScrollback(`\x1b[38;2;148;163;184m本次会话暂无后台任务记录\x1b[0m\n\n`);
+      return;
+    }
+    const rows = all.map((t) => {
+      const badge =
+        t.state === "running"
+          ? "\x1b[38;2;56;189;248mRUNNING  \x1b[0m"
+          : t.state === "done"
+            ? "\x1b[38;2;52;211;153mDONE     \x1b[0m"
+            : t.state === "cancelled"
+              ? "\x1b[38;2;251;191;36mCANCELLED\x1b[0m"
+              : "\x1b[38;2;251;113;133mFAILED   \x1b[0m";
+      const detail = t.state === "running" ? t.progress : `退出码 ${t.exitCode ?? 0}`;
+      return `  ${t.id.padEnd(4)} ${badge} ${t.command.padEnd(24)} ${formatElapsed(t.startedAt, t.finishedAt).padEnd(6)} \x1b[38;2;148;163;184m${detail}\x1b[0m`;
+    });
+    writeScrollback(
+      `\x1b[1;38;2;248;250;252m会话任务列表\x1b[0m \x1b[38;2;100;116;139m(/tasks cancel [id] · /tasks show <id>)\x1b[0m\n${rows.join("\n")}\n\n`,
+    );
+  };
+
   const submitCommand = async (rawLine: string) => {
     const trimmed = rawLine.trim();
     setBuf("");
@@ -144,90 +239,171 @@ function WorkbenchApp({
     setDismissed(false);
     histIdxRef.current = -1;
     if (!trimmed) return;
+
     if (trimmed === "/exit") {
+      taskManagerRef.current.cancelAll();
       exit();
       return;
     }
 
-    setBusy(true);
-    let keep = true;
-    try {
-      await suspendTerminal(async () => {
-        const prefix = modulePath.length
-          ? `\x1b[1;38;2;248;250;252m${modulePath.join(" / ")}\x1b[0m `
-          : "";
-        process.stdout.write(
-          `${prefix}\x1b[38;2;56;189;248m❯\x1b[0m \x1b[1;38;2;248;250;252m${trimmed}\x1b[0m\n`,
-        );
-        keep = await session.execute(trimmed, remember, {
-          quietExitCode: true,
-          compactNav: true,
-          confirm: async (operation) => {
-            const { createInterface } = await import("node:readline");
-            const rl = createInterface({
-              input: process.stdin,
-              output: process.stdout,
-              terminal: true,
-              historySize: 0,
-            });
-            try {
-              const answer = await new Promise<string>((res) => {
-                let done = false;
-                rl.on("SIGINT", () => {
-                  if (!done) {
-                    done = true;
-                    process.stderr.write("\n");
-                    res("");
-                  }
-                });
-                rl.on("close", () => {
-                  if (!done) {
-                    done = true;
-                    res("");
-                  }
-                });
-                rl.question(
-                  `\x1b[38;2;251;191;36m▲\x1b[0m ${operation} · 输入 yes 确认 [默认取消] `,
-                  (ans) => {
-                    if (!done) {
-                      done = true;
-                      res(ans);
-                    }
-                  },
-                );
-              });
-              return answer.trim() === "yes";
-            } finally {
-              rl.close();
-            }
-          },
-        });
-        process.stdout.write("\n");
-      });
-    } finally {
-      setModulePath([...session.module]);
-      setBusy(false);
+    if (!trimmed.startsWith("/") || trimmed.startsWith("/ ")) {
+      writeScrollback(`\x1b[38;2;251;191;36m请输入 /help 查看命令\x1b[0m\n\n`);
+      return;
     }
 
-    if (!keep) exit();
+    let words: string[];
+    try {
+      words = shlexSplit(trimmed.slice(1));
+    } catch (e) {
+      if (e instanceof ShlexError) {
+        writeScrollback(`\x1b[38;2;251;113;133m引号或转义未完成\x1b[0m\n\n`);
+        return;
+      }
+      throw e;
+    }
+
+    if (words[0] === "tasks") {
+      handleTasksBuiltin(words);
+      return;
+    }
+
+    if (trimmed === "/back") {
+      session.module = [];
+      setModulePath([]);
+      writeScrollback(`\x1b[38;2;148;163;184m← 已返回根层\x1b[0m\n\n`);
+      return;
+    }
+
+    if (trimmed === "/" || trimmed === "/help") {
+      const res = await executeCaptured(registry, [...session.module, "--help"]);
+      writeScrollback(`${res.stdout}\n`);
+      return;
+    }
+
+    if (!words.length || words[0]!.startsWith("-")) {
+      writeScrollback(`\x1b[38;2;251;191;36m请输入完整命令\x1b[0m\n\n`);
+      return;
+    }
+
+    // Enter module scope if user typed a bare group name like `/skills`
+    if (!session.module.length && words.length === 1) {
+      const child = registry.root.children.get(words[0]!);
+      if (child?.children.size) {
+        session.module = words;
+        setModulePath([...words]);
+        writeScrollback(
+          `\x1b[38;2;56;189;248m→ 已进入 /${words[0]}\x1b[0m \x1b[38;2;148;163;184m（输入 / 查看子命令，/back 返回）\x1b[0m\n\n`,
+        );
+        return;
+      }
+    }
+
+    const argv = [...session.module, ...words];
+    let isMutating = false;
+    try {
+      const parsed = parse(registry, argv);
+      if (parsed.kind === "args" && parsed.spec.requiresYes) isMutating = true;
+    } catch {
+      // Let executeCaptured report usage errors cleanly
+    }
+
+    // Mutating (`requiresYes`) commands run synchronously with dedicated `yes` confirmation.
+    if (isMutating) {
+      setSyncBusy(true);
+      try {
+        await suspendTerminal(async () => {
+          process.stdout.write(
+            `\x1b[38;2;56;189;248m❯\x1b[0m \x1b[1;38;2;248;250;252m${trimmed}\x1b[0m\n`,
+          );
+          await session.execute(trimmed, remember, {
+            quietExitCode: true,
+            compactNav: true,
+            confirm: async (operation) => {
+              const { createInterface } = await import("node:readline");
+              const rl = createInterface({
+                input: process.stdin,
+                output: process.stdout,
+                terminal: true,
+                historySize: 0,
+              });
+              try {
+                const answer = await new Promise<string>((res) => {
+                  let done = false;
+                  rl.on("SIGINT", () => {
+                    if (!done) {
+                      done = true;
+                      process.stderr.write("\n");
+                      res("");
+                    }
+                  });
+                  rl.on("close", () => {
+                    if (!done) {
+                      done = true;
+                      res("");
+                    }
+                  });
+                  rl.question(
+                    `\x1b[38;2;251;191;36m▲\x1b[0m ${operation} · 输入 yes 确认 [默认取消] `,
+                    (ans) => {
+                      if (!done) {
+                        done = true;
+                        res(ans);
+                      }
+                    },
+                  );
+                });
+                return answer.trim() === "yes";
+              } finally {
+                rl.close();
+              }
+            },
+          });
+          process.stdout.write("\n");
+        });
+      } finally {
+        setSyncBusy(false);
+      }
+      return;
+    }
+
+    // Non-mutating command -> run non-blocking via TaskManager!
+    const tm = taskManagerRef.current;
+    const rec = tm.start(trimmed, argv, async ({ signal, progress }) => {
+      const res = await executeCaptured(registry, argv, { signal, progress });
+      if (res.code === 0 && words.length === 1 && REMEMBERED.has(argv[0]!)) {
+        remember(`/${words[0]}`);
+      }
+      return { code: res.code, stdout: res.stdout, stderr: res.stderr };
+    });
+    setRunningTasks([...tm.running()]);
+    writeScrollback(
+      `\x1b[38;2;56;189;248m❯\x1b[0m \x1b[1;38;2;248;250;252m${trimmed}\x1b[0m \x1b[38;2;100;116;139m[已启动 ${rec.id} · 可继续输入其他命令，Ctrl-C 取消]\x1b[0m\n`,
+    );
   };
 
   useInput(
     (input, key) => {
-      if (busy) return;
+      if (syncBusy) return;
 
       if (key.ctrl && input === "c") {
-        setBuf("");
-        setCursor(0);
-        setSelected(0);
-        prevSelectedKeyRef.current = null;
-        setNavigated(false);
-        setDismissed(false);
+        if (buf.length > 0) {
+          setBuf("");
+          setCursor(0);
+          setSelected(0);
+          prevSelectedKeyRef.current = null;
+          setNavigated(false);
+          setDismissed(false);
+        } else if (runningTasks.length > 0) {
+          taskManagerRef.current.cancel();
+        }
         return;
       }
 
       if (key.ctrl && input === "d") {
-        if (buf.length === 0) exit();
+        if (buf.length === 0) {
+          taskManagerRef.current.cancelAll();
+          exit();
+        }
         return;
       }
 
@@ -251,7 +427,6 @@ function WorkbenchApp({
       }
 
       if (key.return) {
-        // W1.6 contract: selecting a navigated candidate fills it, NEVER executes directly.
         if (navigated && items.length > 0) {
           applyCandidate(selected);
           return;
@@ -352,14 +527,13 @@ function WorkbenchApp({
         setNavigated(false);
       }
     },
-    { isActive: !busy },
+    { isActive: !syncBusy },
   );
 
   const beforeCursor = buf.slice(0, cursor);
   const atCursor = [...buf.slice(cursor)][0] ?? " ";
   const afterCursor = buf.slice(cursor + (cursor < buf.length ? atCursor.length : 0));
 
-  // Sliding window over all items so ↑/↓ reaches every single command & option.
   const windowStart = Math.max(
     0,
     Math.min(selected - Math.floor(PAGE_SIZE / 2), Math.max(0, items.length - PAGE_SIZE)),
@@ -371,10 +545,27 @@ function WorkbenchApp({
   );
   const aboveCount = windowStart;
   const belowCount = Math.max(0, items.length - (windowStart + visibleItems.length));
+  const spin = SPINNER[tick % SPINNER.length]!;
 
   return (
     <Box flexDirection="column" width="100%">
-      {/* Framed full-width input bar */}
+      {/* Live non-blocking background task bar (Claude-Code style) */}
+      {runningTasks.length > 0 && (
+        <Box flexDirection="column" width="100%" paddingX={1}>
+          {runningTasks.map((t) => (
+            <Text key={t.id} wrap="truncate-end">
+              <Text color="#38BDF8">{spin} </Text>
+              <Text color="#F8FAFC" bold>
+                [{t.id}] {t.command}
+              </Text>{" "}
+              <Text color="#94A3B8">{t.progress}</Text>{" "}
+              <Text color="#64748B">({formatElapsed(t.startedAt)})</Text>
+            </Text>
+          ))}
+        </Box>
+      )}
+
+      {/* Framed full-width input bar (always live while background tasks run!) */}
       <Box
         width="100%"
         borderStyle="single"
@@ -395,7 +586,11 @@ function WorkbenchApp({
           {buf.length === 0 ? (
             <>
               <Text inverse> </Text>
-              <Text color="#64748B">输入 / 查看候选，/help 帮助，/exit 退出</Text>
+              <Text color="#64748B">
+                {runningTasks.length > 0
+                  ? "任务运行中 · 可继续输入其他命令，空行按 Ctrl-C 取消当前任务"
+                  : "输入 / 查看候选，/help 帮助，/exit 退出"}
+              </Text>
             </>
           ) : (
             <>
@@ -441,9 +636,20 @@ function WorkbenchApp({
         <Box width="100%" paddingX={1} justifyContent="space-between" flexDirection="row">
           <Text wrap="truncate-end">
             <Text color="#38BDF8">[DevKit v{VERSION}]</Text> <Text color="#34D399">离线只读</Text>
+            {runningTasks.length > 0 && (
+              <Text color="#FBBF24"> · {runningTasks.length} 个任务运行中</Text>
+            )}
             {modulePath.length > 0 && <Text color="#94A3B8"> /{modulePath.join(" / ")}</Text>}
           </Text>
-          {cols >= 68 && <Text color="#64748B">Tab 补全 · Ctrl+L 清屏 · /exit 退出</Text>}
+          {cols >= 68 && (
+            <Text color="#64748B">
+              {runningTasks.length > 0
+                ? "Ctrl-C 取消任务 · /tasks 管理 · /exit 退出"
+                : buf.startsWith("/") && buf.endsWith(" ")
+                  ? "Enter 直接执行 · 输入 - 添加参数 · Ctrl+U 清空"
+                  : "Tab 补全 · /tasks 任务 · /exit 退出"}
+            </Text>
+          )}
         </Box>
       )}
     </Box>

@@ -732,6 +732,7 @@ function WorkbenchApp({
 
       if (input && !key.ctrl && !key.meta) {
         setNotice(null);
+        setMoodOverride(null);
         setHistPos(-1);
         setQuickIdx(-1);
         setBuf((b) => b.slice(0, cursor) + input + b.slice(cursor));

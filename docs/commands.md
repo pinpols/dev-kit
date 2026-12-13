@@ -17,22 +17,34 @@ devkit ❯ /exit
 
 根层也可用 `/skills scan --inventory-only --no-db`。盘点仍会生成报告。用 `/help` 查看本层帮助，Tab 补全命令、选项及静态枚举。只记住无参数的 `/doctor`、`/modules`、`/status`，仅在本次会话内用上下键调取。`TERM=dumb` 或无法安全控制历史时退回逐行输入。空行不重放，Ctrl-C 取消，空闲 Ctrl-D 退出。不会把输入当作 Shell。
 
-### 增强输入与降级
+### 交互快捷键与工作台能力（Ink 增强层）
 
-TypeScript + Bun 正式版当前提供 `node:readline` 基础工作台，`DEVKIT_BASIC=1` 语义保持；W1.6 增强输入层（实时菜单、模糊候选、Ctrl+R 历史搜索）按设计 §17.6 推迟到迁移后另立 ADR。下表记录 Python V1.4 可选增强层（保留在 `legacy-py` 分支与 `py-v1.4-final` 标签）的行为口径，作为后续 TS 增强层的验收基线：
+交互终端进入 `devctl` 后默认启用非全屏 React + Ink 工作台（设置 `DEVKIT_BASIC=1` 可退回基础逐行输入；macOS 窄终端自动拉宽至 112 列，可用 `DEVKIT_COLS` 指定或 `DEVKIT_NO_RESIZE=1` 关闭）：
 
-| 输入 | 效果 |
+| 操作 / 命令 | 效果 |
 |---|---|
-| `/sk`、`/skls` | 实时前缀匹配或模糊候选。只有精确命令可以执行 |
-| `/skills scan --engine=c` | 建议 `--engine=cisco`。也支持把选项和值分开输入 |
-| Tab、↑↓、Esc | 查看、切换或收起候选。选中时 Enter 先填入，未选中时 Enter 提交 |
-| Alt+Enter | 换行编辑一条命令，不能把多行命令排队执行 |
-| Ctrl+R | 反向搜索本次会话中允许保存的命令 |
-| Ctrl+C、空闲 Ctrl+D | 取消当前输入或退出。前台运行期间 Ctrl+C 交给任务取消逻辑 |
+| 直接输入命令（如 `disk`、`mcp`、`unify`）或 `/` | 扁平化实时候选（前缀/词段/缩写/中文描述 + 7 天使用频次排序），支持无斜杠直输 |
+| `Tab` / `Enter` | 选中高亮候选填入输入框（半截前缀按 `Enter` 自动采纳首项，不直接执行写操作）；完整命令按 `Enter` 立即执行 |
+| `←` / `→`（空行） | 居中 3 项环形快捷命令轮播（`│ … prev [ curr ] next … │`），`Enter`/`Tab` 填入 |
+| `↑` / `↓`（空行） | 翻看跨会话命令历史（顶部显示 `── History X/Y ───`），仅存规范化只读命令名，绝不存参数或密钥 |
+| `Ctrl+O` / `tasks show [id]` | 展开被自动折叠的长输出（> 16 行默认折叠防刷屏） |
+| `tasks` / `tasks cancel [id]` | 查看或取消后台非阻塞运行中的任务 |
+| `open` / `open ` | 打开最新生成的报告；输入 `open `（空格）或 `open <编号>` 弹出多任务报告上下选择器 |
+| `cd <目录>` / `pwd` | 切换工作台当前目录（支持 `~` 与 `cd -`）；切换后 `--report` 默认保存到新目录 |
+| `Esc` | 多级动作：收起下拉 → 清空输入/快捷项 → 取消运行中任务 → 空闲双击退出 |
 
-设置 `NO_COLOR=1` 关闭颜色。设置 `DEVKIT_BASIC=1` 强制使用基础输入。同步任务结束后才能继续输入。
+### 全局报告输出控制
 
-工作台中，隔离执行、隔离恢复和 SQLite 恢复同时要求命令带 `--yes` 并在独立提示中输入 `yes`。空回车、其他回答、EOF 和中断均不授权。直接命令仍按原参数执行，脚本不会出现新的输入等待。
+所有诊断命令（`doctor`、`agent`、`package`、`git`、`security`、`java`、`mac`、`network`、`postgres`、`backup`、`project`）及 `skills scan` 统一遵守“**默认不写磁盘**”策略：
+
+- 默认只输出到终端，不往 `~/Downloads` 写文件；
+- `--report`：同时输出 `summary.md`、`index.html`、`results.csv`；
+- `--report-format md|html|csv`（可重复）：仅输出指定格式（如 `devctl mac disk --report-format md`）；
+- `--output-dir PATH`：指定输出目录（工作台执行过 `cd` 后未传该参数时默认落到新工作目录）。
+
+### 降级与确认契约
+
+设置 `NO_COLOR=1` 关闭颜色。设置 `DEVKIT_BASIC=1` 强制使用零依赖基础逐行输入。工作台中，隔离执行、隔离恢复、`skills unify apply` 和 SQLite 恢复同时要求命令带 `--yes` 并在独立无历史提示中输入 `yes`（默认取消）。直接命令仍按原参数执行，脚本不会出现新的输入等待。
 
 ## 直接命令
 

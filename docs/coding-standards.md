@@ -135,6 +135,12 @@ src/main.ts
      - `critical`（加粗 `#F43F5E`）> `high`（`#FB923C`）> `medium` / `warn`（`#FBBF24`）> `low`（`#93C5FD`）四级风险阶梯；
      - 正常基线（`COMPLETE`、`INFO`、`—`、`0`）使用 `muted`（`#64748B`）退居背景，`ok`（`#34D399`）仅用于 `✓ NONE` / `✓ OK` / `✓ 完成`；
      - 临时反馈（错误、提示、`/open`、`/tasks cancel`）统一走工作台底部 Toast 区，不污染滚动历史。
-6. **macOS 专属安全细节**：
+6. **公共 UI 与跨平台接口复用**：
+   - CLI 报告选项统一复用 `src/cli/spec.ts` 的 `reportOptions()` 与 `src/core/report.ts` 的 `resolveReportFormats()`（默认不写文件，按需 `--report` / `--report-format md|html|csv`）；
+   - 任务结果块（`●` + `⎿` + >16 行智能折叠）与报告路径提取统一复用 `src/ui/task-block.ts`；
+   - 写操作二次确认统一复用 `src/workbench/confirm.ts`（`askYesConfirmation`）；
+   - 跨平台差异统一收敛到 `src/core/platform.ts`；
+   - 工作台伴侣小猫（`src/workbench/cat-mascot.tsx`）采用 7 态固定优先级状态机：`working` > `happy/warn/error`（3.5s，新按键立即打断）> `typing` > `idle`（活跃 <8s）> `resting`（无操作 ≥8s 自动入睡），全帧严格限制在 `CAT_STAGE_WIDTH`（20 列）内。
+7. **macOS 专属安全细节**：
    - 安装/覆盖 Mach-O 可执行文件必须采用“同目录临时文件 + `mv -f`”换新 inode（`scripts/install.sh`），避免 Apple Silicon AMFI 触发 `SIGKILL 137`。
    - 扩展属性（`xattr`）校验忽略系统自动附加的 `com.apple.provenance`，但严格拦截 `com.apple.quarantine` 等真实属性。

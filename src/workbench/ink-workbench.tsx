@@ -28,7 +28,6 @@ import { formatElapsed, TaskManager, type TaskRecord } from "./tasks.ts";
 
 const PAGE_SIZE = 8;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
-const REMEMBERED = new Set(["doctor", "modules", "status"]);
 
 function printWelcomeHeader(statusText: string | null, cwd: string): void {
   const amber = (s: string) => `\x1b[1;38;2;245;158;11m${s}\x1b[0m`;
@@ -161,13 +160,13 @@ function WorkbenchApp({
   }, [runningTasks.length]);
 
   const { prefixLen, items } = useMemo(() => {
-    if (dismissed || !buf.trim()) {
+    if (dismissed || histPos >= 0 || !buf.trim()) {
       return { prefixLen: 0, items: [] as Array<[string, string]> };
     }
     const head = buf.slice(0, cursor);
     const [pLen, map] = workbenchSuggestions(registry, modulePath, head, usageScores);
     return { prefixLen: pLen, items: [...map.entries()] };
-  }, [registry, modulePath, buf, cursor, dismissed, usageScores]);
+  }, [registry, modulePath, buf, cursor, dismissed, histPos, usageScores]);
 
   useEffect(() => {
     if (items.length === 0) {
@@ -371,10 +370,12 @@ function WorkbenchApp({
     const argv = [...session.module, ...words];
     let isMutating = false;
     let normalizedCmdId: string | null = null;
+    let hasNoArgs = false;
     try {
       const parsed = parse(registry, argv);
       if (parsed.kind === "args") {
         normalizedCmdId = `/${parsed.spec.path.join(" ")}`;
+        hasNoArgs = argv.length === parsed.spec.path.length;
         if (parsed.spec.requiresYes) isMutating = true;
       }
     } catch {
@@ -446,8 +447,9 @@ function WorkbenchApp({
     const tm = taskManagerRef.current;
     tm.start(trimmed, argv, async ({ signal, progress }) => {
       const res = await executeCaptured(registry, argv, { signal, progress });
-      if (res.code === 0 && words.length === 1 && REMEMBERED.has(argv[0]!)) {
-        remember(`/${words[0]}`);
+      if (normalizedCmdId && hasNoArgs && (res.code === 0 || res.code === 1 || res.code === 3)) {
+        // Store ONLY argument-free normalized read-only commands in memory (never args/secrets)
+        remember(normalizedCmdId.slice(1));
       }
       if (normalizedCmdId && (res.code === 0 || res.code === 1)) {
         recordCommandUsage(dbPath, normalizedCmdId);

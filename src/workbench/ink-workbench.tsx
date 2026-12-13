@@ -77,7 +77,6 @@ function WorkbenchApp({
   const [dismissed, setDismissed] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [runningTasks, setRunningTasks] = useState<TaskRecord[]>([]);
-  const [lastCompletedCmd, setLastCompletedCmd] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
   const prevSelectedKeyRef = useRef<string | null>(null);
@@ -91,9 +90,6 @@ function WorkbenchApp({
     const unsub = tm.subscribe((task, event) => {
       setRunningTasks([...tm.running()]);
       if (event === "finish") {
-        if (task.state === "done" || task.exitCode === 1 || task.exitCode === 3) {
-          setLastCompletedCmd(task.command);
-        }
         const exitLabel =
           task.state === "done"
             ? `\x1b[38;2;52;211;153m✓ 完成\x1b[0m`
@@ -152,18 +148,6 @@ function WorkbenchApp({
     if (selected >= items.length) setSelected(0);
   }, [items, selected]);
 
-  const suggested = useMemo(() => {
-    if (lastCompletedCmd?.startsWith("/skills scan")) {
-      return { cmd: "/open", hint: "打开刚生成的报告" };
-    }
-    if (lastCompletedCmd === "/open" || lastCompletedCmd === "/doctor") {
-      return { cmd: "/skills unify check", hint: "预演重复 Skill 整理" };
-    }
-    if (lastCompletedCmd?.startsWith("/skills unify check")) {
-      return { cmd: "/skills scan", hint: "双引擎安全审计" };
-    }
-    return { cmd: "/skills scan", hint: "双引擎安全审计" };
-  }, [lastCompletedCmd]);
   const selectIndex = (idx: number) => {
     setSelected(idx);
     prevSelectedKeyRef.current = items[idx]?.[0] ?? null;
@@ -463,16 +447,7 @@ function WorkbenchApp({
       }
 
       if (key.tab) {
-        if (items.length > 0) {
-          applyCandidate(selected);
-        } else if (buf.length === 0 && runningTasks.length === 0) {
-          // Claude-Code-style Tab-to-accept ghost recommendation
-          const next = `${suggested.cmd} `;
-          setBuf(next);
-          setCursor(next.length);
-          setDismissed(false);
-          setNavigated(false);
-        }
+        if (items.length > 0) applyCandidate(selected);
         return;
       }
 
@@ -632,17 +607,11 @@ function WorkbenchApp({
           {buf.length === 0 ? (
             <>
               <Text inverse> </Text>
-              {runningTasks.length > 0 ? (
-                <Text color="#64748B">任务运行中 · 可继续输入其他命令</Text>
-              ) : (
-                <>
-                  <Text color="#64748B">{suggested.cmd}</Text>
-                  <Text color="#475569">
-                    {"  "}
-                    {suggested.hint} · Tab 采纳 · 输入 / 浏览
-                  </Text>
-                </>
-              )}
+              <Text color="#64748B">
+                {runningTasks.length > 0
+                  ? "任务运行中 · 可继续输入其他命令"
+                  : "输入 / 选择命令 · Tab 补全 · /help 查看全部"}
+              </Text>
             </>
           ) : (
             <>

@@ -217,12 +217,12 @@ function WorkbenchApp({
     const rows = all.map((t) => {
       const badge =
         t.state === "running"
-          ? "\x1b[38;2;56;189;248mRUNNING  \x1b[0m"
+          ? "\x1b[38;2;56;189;248m● RUNNING  \x1b[0m"
           : t.state === "done"
-            ? "\x1b[38;2;52;211;153mDONE     \x1b[0m"
+            ? "\x1b[38;2;52;211;153m✓ DONE     \x1b[0m"
             : t.state === "cancelled"
-              ? "\x1b[38;2;251;191;36mCANCELLED\x1b[0m"
-              : "\x1b[38;2;251;113;133mFAILED   \x1b[0m";
+              ? "\x1b[38;2;251;191;36m⊘ CANCELLED\x1b[0m"
+              : "\x1b[38;2;251;113;133m✕ FAILED   \x1b[0m";
       const detail = t.state === "running" ? t.progress : `退出码 ${t.exitCode ?? 0}`;
       return `  ${t.id.padEnd(4)} ${badge} ${t.command.padEnd(24)} ${formatElapsed(t.startedAt, t.finishedAt).padEnd(6)} \x1b[38;2;148;163;184m${detail}\x1b[0m`;
     });

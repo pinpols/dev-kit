@@ -4,7 +4,9 @@
 
 # DevKit
 
-本地开发者维护与安全审计工具箱（macOS 优先）。运行时采用 TypeScript + Bun 编译单文件，运行时零第三方依赖；`main` 分支已移除 Python 代码，Python V1.4 基线保留在本地备份、分支 `legacy-py` 与标签 `py-v1.4-final`。
+**多 AI Coding Agent 本地工作站安全与环境治理中心 · 个人开发工作站统一中控台**（macOS / Linux 优先，已内置跨平台抽象）。
+
+运行时采用 TypeScript + Bun 编译单文件，核心业务零第三方依赖，默认只读离线、所有写操作预演+备份+可回滚；`main` 分支已移除 Python 代码（Python V1.4 基线保留于分支 `legacy-py` 与标签 `py-v1.4-final`）。
 
 > 迁移与收尾记录见[设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20)与[验收记录](docs/cli-acceptance.md#typescript--bun-迁移t3t6)。
 

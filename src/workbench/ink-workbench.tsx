@@ -28,6 +28,16 @@ import { formatElapsed, TaskManager, type TaskRecord } from "./tasks.ts";
 
 const PAGE_SIZE = 8;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+const QUICK_BAR_CMDS: readonly { cmd: string; label: string }[] = [
+  { cmd: "skills scan", label: "skills scan" },
+  { cmd: "skills unify check", label: "unify" },
+  { cmd: "agent mcp", label: "mcp" },
+  { cmd: "agent rules", label: "rules" },
+  { cmd: "security ports", label: "ports" },
+  { cmd: "mac containers", label: "containers" },
+  { cmd: "mac disk", label: "disk" },
+  { cmd: "git overview", label: "git" },
+];
 
 function printWelcomeHeader(statusText: string | null, cwd: string): void {
   const amber = (s: string) => `\x1b[1;38;2;245;158;11m${s}\x1b[0m`;
@@ -84,7 +94,9 @@ function WorkbenchApp({
   const [syncBusy, setSyncBusy] = useState(false);
   const [runningTasks, setRunningTasks] = useState<TaskRecord[]>([]);
   const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
+  const [quickIdx, setQuickIdx] = useState(-1); // >= 0 when cycling horizontal quick-bar via ←/→
   const [tick, setTick] = useState(0);
+  const lastEscAtRef = useRef(0);
 
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showNotice = (tone: "ok" | "warn" | "err", text: string) => {
@@ -499,17 +511,61 @@ function WorkbenchApp({
       }
 
       if (key.escape) {
-        setDismissed(true);
-        setNavigated(false);
+        if (items.length > 0 && !dismissed) {
+          setDismissed(true);
+          setNavigated(false);
+          return;
+        }
+        if (buf.length > 0 || histPos >= 0 || quickIdx >= 0) {
+          setBuf("");
+          setCursor(0);
+          setHistPos(-1);
+          setQuickIdx(-1);
+          setDismissed(false);
+          setNavigated(false);
+          return;
+        }
+        if (runningTasks.length > 0) {
+          taskManagerRef.current.cancel();
+          return;
+        }
+        const now = Date.now();
+        if (now - lastEscAtRef.current < 1500) {
+          taskManagerRef.current.cancelAll();
+          exit();
+        } else {
+          lastEscAtRef.current = now;
+          showNotice("warn", "再按一次 Esc 退出工作台");
+        }
         return;
       }
 
       if (key.tab) {
-        if (items.length > 0) applyCandidate(selected);
+        if (items.length > 0) {
+          applyCandidate(selected);
+        } else if (buf.length === 0 && quickIdx >= 0) {
+          const picked = QUICK_BAR_CMDS[quickIdx];
+          if (picked) {
+            const next = `${picked.cmd} `;
+            setBuf(next);
+            setCursor(next.length);
+            setQuickIdx(-1);
+          }
+        }
         return;
       }
 
       if (key.return) {
+        if (buf.length === 0 && quickIdx >= 0) {
+          const picked = QUICK_BAR_CMDS[quickIdx];
+          if (picked) {
+            const next = `${picked.cmd} `;
+            setBuf(next);
+            setCursor(next.length);
+            setQuickIdx(-1);
+          }
+          return;
+        }
         if (items.length > 0) {
           const trimmed = buf.trim();
           const body = trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
@@ -575,6 +631,10 @@ function WorkbenchApp({
       }
 
       if (key.leftArrow) {
+        if (buf.length === 0) {
+          setQuickIdx((i) => (i <= 0 ? QUICK_BAR_CMDS.length - 1 : i - 1));
+          return;
+        }
         if (cursor > 0) {
           const chars = [...buf.slice(0, cursor)];
           chars.pop();
@@ -584,6 +644,10 @@ function WorkbenchApp({
       }
 
       if (key.rightArrow) {
+        if (buf.length === 0) {
+          setQuickIdx((i) => (i + 1) % QUICK_BAR_CMDS.length);
+          return;
+        }
         if (cursor < buf.length) {
           const nextChar = [...buf.slice(cursor)][0] ?? "";
           setCursor(cursor + nextChar.length);
@@ -625,6 +689,7 @@ function WorkbenchApp({
       if (input && !key.ctrl && !key.meta) {
         setNotice(null);
         setHistPos(-1);
+        setQuickIdx(-1);
         setBuf((b) => b.slice(0, cursor) + input + b.slice(cursor));
         setCursor((c) => c + input.length);
         setDismissed(false);

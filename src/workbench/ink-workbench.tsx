@@ -152,6 +152,18 @@ function WorkbenchApp({
     if (selected >= items.length) setSelected(0);
   }, [items, selected]);
 
+  const suggested = useMemo(() => {
+    if (lastCompletedCmd?.startsWith("/skills scan")) {
+      return { cmd: "/open", hint: "打开刚生成的报告" };
+    }
+    if (lastCompletedCmd === "/open" || lastCompletedCmd === "/doctor") {
+      return { cmd: "/skills unify check", hint: "预演重复 Skill 整理" };
+    }
+    if (lastCompletedCmd?.startsWith("/skills unify check")) {
+      return { cmd: "/skills scan", hint: "双引擎安全审计" };
+    }
+    return { cmd: "/skills scan", hint: "双引擎安全审计" };
+  }, [lastCompletedCmd]);
   const selectIndex = (idx: number) => {
     setSelected(idx);
     prevSelectedKeyRef.current = items[idx]?.[0] ?? null;
@@ -451,7 +463,16 @@ function WorkbenchApp({
       }
 
       if (key.tab) {
-        if (items.length > 0) applyCandidate(selected);
+        if (items.length > 0) {
+          applyCandidate(selected);
+        } else if (buf.length === 0 && runningTasks.length === 0) {
+          // Claude-Code-style Tab-to-accept ghost recommendation
+          const next = `${suggested.cmd} `;
+          setBuf(next);
+          setCursor(next.length);
+          setDismissed(false);
+          setNavigated(false);
+        }
         return;
       }
 
@@ -576,11 +597,13 @@ function WorkbenchApp({
   const belowCount = Math.max(0, items.length - (windowStart + visibleItems.length));
   const spin = SPINNER[tick % SPINNER.length]!;
 
+  const hairline = "─".repeat(cols);
+
   return (
     <Box flexDirection="column" width={cols}>
       {/* Live non-blocking background task bar (Claude-Code style) */}
       {runningTasks.length > 0 && (
-        <Box flexDirection="column" width="100%" paddingX={1}>
+        <Box flexDirection="column" width={cols} paddingX={1}>
           {runningTasks.map((t) => (
             <Text key={t.id} wrap="truncate-end">
               <Text color="#38BDF8">{spin} </Text>
@@ -594,15 +617,9 @@ function WorkbenchApp({
         </Box>
       )}
 
-      {/* Framed full-width input bar (always live while background tasks run!) */}
-      <Box
-        width="100%"
-        borderStyle="single"
-        borderLeft={false}
-        borderRight={false}
-        borderColor="#475569"
-        paddingX={1}
-      >
+      {/* Explicit equal-width top & bottom hairlines (avoids Ink border-box width drift on resize) */}
+      <Text color="#475569">{hairline}</Text>
+      <Box width={cols} paddingX={1}>
         <Text wrap="truncate-start">
           {modulePath.length > 0 && (
             <Text color="#F8FAFC" bold>
@@ -615,13 +632,17 @@ function WorkbenchApp({
           {buf.length === 0 ? (
             <>
               <Text inverse> </Text>
-              <Text color="#64748B">
-                {runningTasks.length > 0
-                  ? "任务运行中 · 可继续输入其他命令"
-                  : lastCompletedCmd?.startsWith("/skills scan")
-                    ? "推荐: /open 查看报告 · 或输入 /"
-                    : "推荐: /skills scan 安全审计 · 或输入 /"}
-              </Text>
+              {runningTasks.length > 0 ? (
+                <Text color="#64748B">任务运行中 · 可继续输入其他命令</Text>
+              ) : (
+                <>
+                  <Text color="#64748B">{suggested.cmd}</Text>
+                  <Text color="#475569">
+                    {"  "}
+                    {suggested.hint} · Tab 采纳 · 输入 / 浏览
+                  </Text>
+                </>
+              )}
             </>
           ) : (
             <>
@@ -634,6 +655,7 @@ function WorkbenchApp({
           )}
         </Text>
       </Box>
+      <Text color="#475569">{hairline}</Text>
 
       {/* Scrollable candidate dropdown OR bottom status bar */}
       {visibleItems.length > 0 ? (
@@ -699,7 +721,7 @@ export async function runInkWorkbench(registry: Registry, session: Session): Pro
   printWelcomeHeader(statusText, cwd);
   const instance = render(
     <WorkbenchApp registry={registry} session={session} initialStatus={statusText} cwd={cwd} />,
-    { exitOnCtrlC: false, interactive: true },
+    { exitOnCtrlC: false, interactive: true, maxFps: 15 },
   );
   await instance.waitUntilExit();
   return 0;

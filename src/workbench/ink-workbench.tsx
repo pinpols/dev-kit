@@ -304,7 +304,10 @@ function WorkbenchApp({
       const parsed = parse(registry, argv);
       if (parsed.kind === "args" && parsed.spec.requiresYes) isMutating = true;
     } catch {
-      // Let executeCaptured report usage errors cleanly
+      writeScrollback(
+        `\x1b[38;2;251;113;133m✖ 无效命令或参数:\x1b[0m ${trimmed} \x1b[38;2;148;163;184m（输入 / 查看可用命令）\x1b[0m\n\n`,
+      );
+      return;
     }
 
     // Mutating (`requiresYes`) commands run synchronously with dedicated `yes` confirmation.
@@ -377,7 +380,7 @@ function WorkbenchApp({
     });
     setRunningTasks([...tm.running()]);
     writeScrollback(
-      `\x1b[38;2;56;189;248m❯\x1b[0m \x1b[1;38;2;248;250;252m${trimmed}\x1b[0m \x1b[38;2;100;116;139m[已启动 ${rec.id} · 可继续输入其他命令，Ctrl-C 取消]\x1b[0m\n`,
+      `\x1b[38;2;56;189;248m❯\x1b[0m \x1b[1;38;2;248;250;252m${trimmed}\x1b[0m \x1b[38;2;100;116;139m[${rec.id}]\x1b[0m\n`,
     );
   };
 
@@ -558,7 +561,7 @@ function WorkbenchApp({
               <Text color="#F8FAFC" bold>
                 [{t.id}] {t.command}
               </Text>{" "}
-              <Text color="#94A3B8">{t.progress}</Text>{" "}
+              <Text color="#94A3B8">{t.progress.replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/, "")}</Text>{" "}
               <Text color="#64748B">({formatElapsed(t.startedAt)})</Text>
             </Text>
           ))}
@@ -586,11 +589,7 @@ function WorkbenchApp({
           {buf.length === 0 ? (
             <>
               <Text inverse> </Text>
-              <Text color="#64748B">
-                {runningTasks.length > 0
-                  ? "任务运行中 · 可继续输入其他命令，空行按 Ctrl-C 取消当前任务"
-                  : "输入 / 查看候选，/help 帮助，/exit 退出"}
-              </Text>
+              <Text color="#64748B">输入 / 查看候选，/help 帮助</Text>
             </>
           ) : (
             <>

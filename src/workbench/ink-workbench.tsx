@@ -360,6 +360,14 @@ function WorkbenchApp({
       return;
     }
 
+    if (words[0] === "pet") {
+      flashMood("purring");
+      setNotice({ tone: "ok", text: "咪呜~ ♥" });
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = setTimeout(() => setNotice(null), 3500);
+      return;
+    }
+
     if (words[0] === "pwd") {
       showNotice("ok", `当前工作目录: ${tildePath(currentCwd)}`);
       return;
@@ -615,7 +623,9 @@ function WorkbenchApp({
           const trimmed = buf.trim();
           const body = trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
           const head = body.split(/\s+/)[0] ?? "";
-          let isExact = ["exit", "help", "back", "tasks", "open", "cd", "pwd"].includes(head);
+          let isExact = ["exit", "help", "back", "tasks", "open", "cd", "pwd", "pet"].includes(
+            head,
+          );
           if (!isExact && body) {
             try {
               const words = shlexSplit(body);

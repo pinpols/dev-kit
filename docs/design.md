@@ -1,10 +1,8 @@
 # DevKit — 本地开发与环境维护工具集
 
-版本：v2.0 TypeScript + Bun 迁移方案（提案） | 2026-12-13
+版本：v2.1 TypeScript + Bun 正式版 | 2026-12-13
 
-本版变更（v2.0）：新增第 17 章 TypeScript + Bun 迁移提案，仅为方案，不改变当前 Python 实现。以下为 v1.4 变更：在 v1.3 报告与轻量架构基线上，新增第 16 章 Skills 安全审计专项设计，重构双引擎适配、判定模型、证据、复核、误报、来源校验、跨 Agent 影响、可恢复隔离与缓存失效规则，并更新 W1 任务。继承 v1.3：正式报告仍只有 Markdown、HTML、CSV，原始 JSON 仅作证据附件；技术基线仍为 Python 3.11+、argparse、Rich、原生 SQLite、TOML，不新增报告渲染依赖。禁止独立数据库服务及重型框架。
-
-> **v2.0 迁移提案**　目标运行时由 Python + uv 迁移为 TypeScript + Bun，方案见[第 17 章](#17-typescript--bun-迁移专项设计v20)与 [ADR-002](adr-002-typescript-bun.md)。**用户批准且 T0 基线冻结前，Python V1.4 仍是唯一正式实现**；第 2、3、13.2.3、14.1、14.1.1 章的 Python 技术描述在 T6 切换完成后失效，其中的安全、只读、离线、确认、报告与 SQLite 规则不变并由第 17 章继承。第 16 章的判定规则与语言无关，继续有效。
+本版变更（v2.1）：T0–T6 迁移、本机入口切换、`main` 分支移除 Python 与 `devctl skills unify` 统一部署均已完成；将第 2、3、5、9、13.2.3、14.1、14.1.1 章统一收口为当前 TypeScript + Bun 正式实现，第 17 章保留为迁移与切换实测记录（见 §17.13）。Python V1.4 基线已备份至本地并保留于 `legacy-py` 分支与 `py-v1.4-final` 标签。第 15 章报告规范与第 16 章 Skills 安全审计规则与语言无关，继续有效。
 
 > 安全结论优先级：第 16 章关于扫描状态、风险等级、审计完整性、误报与隔离的规则高于历史章节中的简化描述。
 
@@ -18,50 +16,53 @@
 
 ## 2. 技术选型
 
-> v2.0：本章为 Python V1.4 基线。迁移后的技术选型见 §17.2。
-
 | 层次 | 选择 | 原因 |
 |---|---|---|
-| 运行环境 | Python 3.11+，uv 管理 | 便于迁移现有 Python 扫描逻辑、跨工具调用 |
-| CLI | argparse + Rich，独立入口由 pyproject.toml 注册 | 保留旧参数契约，Rich 提供表格、进度和终端适配 |
-| 配置 | TOML + 本地覆盖 | Python 标准库 tomllib 可读取 |
-| 并发 | ThreadPoolExecutor + subprocess | 外部 CLI 并发、限制资源 |
-| 持久化 | 标准库 sqlite3 + TOML + JSON | SQLite 保存状态、索引及缓存；TOML 保存配置；JSON 仅保存内部数据和原始引擎附件，无 ORM、无数据库服务 |
-| 测试 | pytest，临时 HOME、模拟外部命令 | 不触碰真实用户配置 |
-| 质量 | Ruff、类型注解、CI（可选） | 便于多个 Agent 协作 |
-
-仓库默认建议 `~/Projects/devkit`；安装入口 `~/.local/bin`；保持原有 `~/bin/skillsctl` 兼容，切换前备份且检查 PATH 优先级。
+| 运行环境 | Bun（固定版本 `.bun-version`、`packageManager`）+ TypeScript strict | 内置 TS、SQLite、TOML、测试器与单文件编译，运行时零第三方依赖 |
+| CLI 与工作台 | `CommandSpec` 声明式解析 + `node:readline` 基础工作台 + 自研 `ui/` | 参数、帮助、补全单一真源；支持 `NO_COLOR`、非 TTY、CJK 宽度；无全屏框架 |
+| 配置 | Bun 内置 TOML 导入 + `~/.config/devkit/*.toml` 本地覆盖 | 打包时内嵌默认配置，支持本地只覆写所需字段 |
+| 并发与外部进程 | `Bun.spawn` 统一经 `src/core/runner.ts` 封装 | 参数数组、禁止 `shell: true`、超时、`AbortSignal`、输出上限与进程组终止 |
+| 持久化 | `bun:sqlite` + 嵌入 `src/migrations/*.sql` + TOML/JSON | 嵌入式 SQLite 保存状态、缓存、复核与隔离记录；无 ORM、无独立数据库服务 |
+| 发布 | `bun build --compile` 单文件二进制 | 嵌入 SQL/TOML/前端资源，安装至 `~/.local/bin/devctl`，离线可用 |
+| 测试与质量 | `bun test`、`tsc --noEmit`、Biome、GitHub Actions 双平台矩阵 | 临时 HOME、黄金契约语料、分层边界测试；开发依赖仅 `typescript`、`@types/bun`、`@biomejs/biome` |
 
 ## 3. 项目结构
 
-> v2.0：本章为 Python V1.4 目录。迁移后的目录见 §17.3。
-
 ```text
 devkit/
-├── pyproject.toml
-├── uv.lock
+├── package.json            # name、scripts、engines.bun、packageManager 固定
+├── bun.lock                # 文本锁文件
+├── .bun-version            # 固定 Bun 版本（1.4.5）
+├── tsconfig.json           # strict, noUncheckedIndexedAccess, verbatimModuleSyntax
+├── biome.json              # 格式与 lint
 ├── README.md
 ├── AGENTS.md
 ├── .gitignore
 ├── docs/
 │   ├── design.md
-│   ├── adr-001-cli.md     # 命令架构决策与测试矩阵
-│   ├── migration.md
+│   ├── coding-standards.md # TS / Shell / SQL 边界、设计模式与注释规范
+│   ├── adr-001-cli.md      # 命令架构决策与测试矩阵（CLI-01～CLI-12）
+│   ├── adr-002-typescript-bun.md
+│   ├── cli-acceptance.md
 │   ├── commands.md
+│   ├── migration.md
+│   ├── porting-notes.md
 │   └── security.md
 ├── config/
 │   ├── defaults.toml
 │   └── agents.toml
-├── src/devkit/
-│   ├── cli.py             # 入口与模式选择
-│   ├── commands/          # W1.5，按模块注册参数和处理函数
-│   ├── workbench/         # Python 会话、共享候选和可选增强编辑器
-│   ├── ui/                # console, progress, prompts, help, report renderer
-│   ├── migrations/        # 随包发布的 SQL 版本迁移
-│   ├── core/              # config, runner, status, logging, report,
-│   │                      # cache, fingerprint, locking, backup, plan, storage
+├── src/
+│   ├── main.ts             # 入口与模式选择（CLI-01），无业务逻辑
+│   ├── cli/                # CommandSpec、解析、帮助、补全、退出码、输出分流
+│   ├── commands/           # 按模块注册参数和处理函数，无业务
+│   ├── workbench/          # 逐行会话、导航、静态候选（node:readline）
+│   ├── ui/                 # ANSI 样式、表格、进度、宽度计算
+│   ├── migrations/         # *.sql，以文本导入嵌入二进制
+│   ├── core/               # config, db, storage, runner, policy, result, status,
+│   │                       # report, summary, time
 │   ├── modules/
-│   │   ├── skills/        # inventory, unify, scanner, engines
+│   │   ├── skills/         # inventory, unify, audit, engines, parsers, cache,
+│   │   │                   # source, impact, review, isolation, report, models
 │   │   ├── agent/
 │   │   ├── package/
 │   │   ├── git/
@@ -72,10 +73,9 @@ devkit/
 │   │   ├── network/
 │   │   ├── backup/
 │   │   └── project/
-│   └── adapters/          # brew, mise, npm, uv, git, psql, Agent adapters
-├── legacy/                # 原始脚本快照，不包含个人配置
-├── scripts/               # install.sh, uninstall.sh
-└── tests/                 # unit, integration, fixtures
+│   └── adapters/           # 外部工具与 Agent 适配器
+├── scripts/                # install.sh, uninstall.sh（只准备环境/安装/回滚）
+└── test/                   # unit, integration, boundary, pty, fixtures/
 ```
 
 核心层不依赖模块；模块通过统一接口返回结果，适配器封装外部命令。跨模块共享探测结果，不重复执行 CLI。禁止模块互相直接读写内部缓存。
@@ -101,11 +101,17 @@ devkit/
 
 ## 5. 现有 skillsctl 迁移（核心要求）
 
-### 5.1 基线与兼容性
+### 5.1 基线与迁移结果
 
-现有本机文件：`~/bin/skillsctl`、`~/bin/skills-unify.sh`、`~/bin/agent-security-scan.sh`、`~/Documents/Skills维护手册.md`。其中 V4 扫描脚本已存在于本次会话附件。其源码支持默认 4 个引擎任务并发、默认增量、7 天缓存、时间戳报告、双引擎耗时统计。用户实测 V3 快速盘点为 331 个物理目录、85 个内容唯一项；CC Switch 74 个。V4 的真实引擎性能尚待本机验证。迁移前保存真实本机版本和哈希，不能假设历史附件与本机完全一致。
+原有本机脚本（`~/bin/skillsctl`、`~/bin/skills-unify.sh`、`~/bin/agent-security-scan.sh`）已完整迁移至 TypeScript 原生命令并统一由 `~/.local/bin/devctl` 提供：
 
-兼容现有命令：`skillsctl check/apply/doctor/reports`，`scan --full --inventory-only --incremental --refresh --no-cache --jobs N --timeout N --extra PATH --no-open --output-dir PATH`。保留旧报告访问能力；修复 reports 仍指向旧目录的问题。第一阶段通过适配器调用原脚本，待对照测试通过后再逐段迁移至 Python 模块。
+- `skillsctl check [--verbose]` → `devctl skills unify check [--verbose]`（默认只读预演，不写磁盘）
+- `skillsctl apply` → `devctl skills unify apply --yes`（经 `core/policy.ts` 授权，同盘备份并输出 `unify.log` / `summary.md` / `results.csv`）
+- `skillsctl scan ...` → `devctl skills scan ...`（双引擎、去重、缓存、MD/HTML/CSV 报告）
+- `skillsctl reports` → `devctl skills reports`（兼容新旧报告目录）
+- `skillsctl doctor` → `devctl doctor`
+
+原有 `~/bin/` 脚本与旧 `~/.zshrc` PATH 已于 2026-12-13 本地打包备份后移除，统一改由 `devctl` 入口部署。
 
 ### 5.2 扫描范围与分类
 
@@ -222,7 +228,7 @@ network_allowed = false
 
 ## 9. 安装、版本管理与回滚
 
-推荐仓库使用私有 Git；无需立即推送远端。源码、测试、默认配置、SQL 迁移及文档进入 Git；本机配置、报告、缓存、备份、密钥、SQLite 数据库及其 -wal/-shm 文件全部忽略。通过 uv tool install --editable 安装开发态入口；正式发布使用固定版本。安装脚本幂等、检查命令冲突、备份旧 wrapper，禁止覆盖第三方同名命令。卸载只删除本项目拥有的入口，不删除 Skills 或用户数据。回滚通过 Git tag 与旧 wrapper 备份完成。
+源码、测试、默认配置、SQL 迁移及文档进入 Git；`node_modules/`、`dist/`、本机配置、报告、缓存、备份、密钥、SQLite 数据库及其 `-wal/-shm` 文件全部忽略。通过 `bun install --frozen-lockfile` 锁定开发依赖；通过 `scripts/install.sh --build` 编译并安装单文件二进制到 `~/.local/bin/devctl`（仓库内开发可用 `bun run dev -- ...`）。安装脚本幂等、校验冲突并在 `--force` 时备份旧入口，禁止覆盖第三方同名命令。卸载（`scripts/uninstall.sh`）只删除 `.devkit-manifest` 中哈希一致的本项目入口，不删除 Skills 或用户数据。回滚通过 `scripts/uninstall.sh --restore`、Git 标签（`ts-v2.0-cutover` / `py-v1.4-final`）、`legacy-py` 分支及本地备份完成。
 
 ## 10. 实施阶段与验收
 
@@ -340,28 +346,18 @@ devctl skills review list    ──→ skills review list ─┐
 | 等待修改确认 | 拒绝、EOF 或中断取消本次操作，清除待确认状态，不继续执行 |
 | 任务运行中 | 取消传给当前任务，等待清理后再接收命令。已开始的资产移动按 §16.8 核对清单，不能把中断直接记作恢复成功 |
 
-#### 13.2.3 可选增强输入层
+#### 13.2.3 可选增强输入层（TS 版待另立 ADR）
 
-> v2.0：prompt-toolkit 方案仅属 Python 基线。TS 版输入层决定见 §17.6，原有 A–E 行为要求继续作为验收口径。
+TypeScript + Bun 正式版当前提供 `node:readline` 基础工作台（详见 §17.6），保持 `DEVKIT_BASIC=1` 语义，未引入全屏 TUI 框架。实时菜单、模糊候选与会话内 Ctrl+R 历史搜索推迟为后续独立 ADR（优先在 `node:readline` + raw mode 上实现最小非全屏菜单）；下表保留原 W1.6 的 A–F 行为要求作为后续 TS 增强层的验收口径：
 
-**决策**　继续用 Python 实现终端管理工具。参考 Claude Code 的[多行编辑与历史搜索](https://code.claude.com/docs/en/interactive-mode)、[Codex CLI](https://developers.openai.com/codex/cli/features/) 的前台交互，以及 ADR-001 的命令复用方案。DevKit 需要发现子命令、填写参数和核对操作。当前不需要移植模型会话、自动执行或全屏渲染体系。
-
-| 方案 | 能力与成本 | 决定 |
-|---|---|---|
-| argparse + readline + Rich | 基础路径轻，补全和编辑行为依赖终端 | 保留为基础版。无行编辑时退回普通输入 |
-| [prompt_toolkit](https://python-prompt-toolkit.readthedocs.io/en/stable/pages/asking_for_input.html) + Rich | 支持随输入更新的菜单、键绑定、底栏和搜索。新增可选包及 wcwidth，需隔离历史、管理终端切换 | 采用非全屏 PromptSession，只在增强会话加载 |
-| 自研编辑器、Textual、切换 Node.js 或 Rust | 自研要维护光标与字符宽度，全屏框架改变工作流，换语言需要迁移业务和测试 | 现有交互需求可用可选输入组件完成，暂不采用 |
-
-**调用顺序**　`cli.py` 按 §13.2.1 判断入口。直接命令只调用共用分发。会话先选择输入适配器，再把提交的文本交给 Session。导航和补全只消费静态命令信息。每次执行均重新解析 argv，经过配置、授权、处理函数与输出层，最后返回提示符。增强菜单不持有任务、数据库连接或执行权限。
-
-| 阶段 | 交付与验收 |
+| 阶段 | 交付与验收口径 |
 |---|---|
-| A 共享补全 | `commands/registry.py` 读取解析器元数据，`workbench/completion.py` 处理前缀和上下文。已选 `--json` 后排除 `--plain`，支持 `--jobs=4 --e` 和 `--engine=c`，保留可重复选项 |
-| B 可选依赖 | 基础安装不含 prompt-toolkit。增强组声明 >=3.0.48,<4。无依赖、显式基础模式或终端能力不足时仍能使用同一套业务命令 |
-| C 实时菜单 | `enhanced.py` 使用静态候选及帮助描述，无前缀匹配时才尝试按顺序匹配字符。候选选中后回车只填入，下一次提交仍要通过完整解析 |
-| D 编辑与反馈 | 命令和选项高亮，按列宽压缩快捷键提示，尊重 NO_COLOR。输入结束后 Rich 才展示进度和结果，不同时控制光标 |
-| E 历史与确认 | Alt+Enter 编辑多行，按一条命令解析。Ctrl+R 搜索允许的历史。禁止默认自动写历史，确认和搜索使用独立无历史缓冲区。工作台内隔离、恢复先检查显式 --yes，再要求手动输入 yes。确认仅针对当前操作，不能跳过计划、备份与路径检查 |
-| F 后续评估 | 仍同步执行。后台任务、运行中排队和异步输入未实现。若将来有并行操作需求，先设计任务归属、输出协调、逐任务取消、授权时效和退出清理，再评估 asyncio |
+| A 共享补全 | 从 `CommandSpec` 元数据生成静态候选与上下文补全；已选 `--json` 后排除 `--plain`，支持 `--jobs=4 --e` 和 `--engine=c`，保留可重复选项 |
+| B 按需加载与降级 | 直接命令绝不加载增强输入层；显式 `DEVKIT_BASIC=1` 或终端能力不足时退回基础逐行输入，复用同一套业务命令 |
+| C 实时菜单 | 仅使用静态候选及帮助描述，无前缀匹配时才按顺序模糊匹配。候选选中后回车只填入，下一次提交仍须经完整精确解析 |
+| D 编辑与反馈 | 命令和选项高亮，按列宽压缩快捷键提示，尊重 `NO_COLOR`。输入结束后输出层才展示进度和结果，不同时控制光标 |
+| E 历史与确认 | 多行编辑按一条命令解析；仅允许成功的无参数 `/doctor`、`/modules`、`/status` 进入会话内历史，禁止持久化原始输入。工作台内 `requiresYes` 操作须先过 `--yes` 校验再由独立无历史缓冲区要求手动输入 `yes` |
+| F 后续评估 | 同步执行；若将来引入后台任务或队列，须另行设计任务归属、逐任务取消、授权时效与退出清理 |
 
 降级顺序、按键与使用示例见[命令说明](commands.md)，版本、启动实测与回退见[验收记录](cli-acceptance.md)。增强输入的集成测试必须在实际安装 extra 的环境执行，基础环境中跳过专属测试不能作为增强验收依据。
 
@@ -433,43 +429,37 @@ W0 实施统一主题、帮助、输出模式、静态模板、SQLite 最小存�
 
 ### 14.1 架构红线与依赖预算
 
-> v2.0：语言和依赖清单以 §17.2、§17.4 为准；本节“禁止服务、ORM、全屏 TUI、联网遥测、插件平台”等红线原样继承。
+DevKit 是按需运行的本地 CLI，而不是服务型平台。基线为 Bun（`.bun-version` 固定）、TypeScript strict、`bun:sqlite`、Bun 内置 TOML、`Bun.spawn`、`node:readline`。**运行时第三方依赖预算为 0**；开发依赖仅 `typescript`、`@types/bun`、`@biomejs/biome`，通过 `bun.lock` 固定。Cisco/NVIDIA、Git、Maven、psql 等是按模块探测的外部工具，缺失不得导致其他模块无法启动。
 
-DevKit 是按需运行的本地 CLI，而不是服务型平台。Python 3.11+、argparse、Rich、sqlite3、tomllib、concurrent.futures、subprocess、pathlib 为基线。核心直接第三方运行时依赖只有 Rich。可选 workbench 组增加 prompt-toolkit，项目通过 uv.lock 固定直接与传递依赖；pytest、Ruff 仅开发使用。Cisco/NVIDIA、Git、Maven、psql 等是按模块探测的外部工具，缺失不得导致其他模块无法启动。
+- 允许 SQLite；禁止 PostgreSQL/MySQL/Redis 等作为 DevKit 自身存储依赖，禁止 ORM、Drizzle、消息队列、HTTP 服务、容器化运行前提及后台守护进程。
+- 禁止 React/Vue/Electron/Ink/OpenTUI 等全屏或重型框架；报告仍为离线 HTML/CSS/原生 JS，无 CDN、外部字体包或运行时网络依赖。
+- 不新增 AI SDK、不默认联网、不遥测、不自动上传报告。新增任何运行时依赖必须记录替代方案、实际收益、体积与启动成本并获得用户批准。
+- 优先直白函数及少量接口/类，不建立通用插件平台、事件总线、依赖注入容器或复杂仓储继承体系。
+- 数据库只在需要持久化的命令中延迟打开；`--help`/`--version` 不初始化存储或扫描器。默认不创建后台进程或监听端口。
 
-- 允许 SQLite；禁止 PostgreSQL/MySQL/Redis 等作为 DevKit 自身存储依赖，禁止 ORM、SQLAlchemy、消息队列、HTTP 服务、容器化运行前提及后台守护进程。
-- 禁止 React/Vue/Electron/全屏 TUI 等重型框架；报告仍为离线 HTML/CSS/原生 JS。无需 Node 构建、CDN、字体包或外部网络。
-- 不新增 AI SDK、不默认联网、不遥测、不自动上传报告。新增核心依赖必须记录替代方案、实际收益、启动/安装成本并获得用户批准。
-- 优先直白函数及少量数据类，不建立通用插件平台、事件总线、依赖注入容器、通用 ORM 或复杂仓储继承体系。
-- 数据库只在需要持久化的命令中延迟打开；help/version 不初始化存储、扫描器或 Rich。默认不创建后台进程或监听端口。
+#### 14.1.1 Shell 与 TypeScript 编码边界
 
-#### 14.1.1 Shell 与 Python 编码边界
-
-> v2.0：迁移后改为“Shell 与 TypeScript 边界”，规则见 §17.5。
-
-按职责选语言。脚本只需准备环境或启动既有入口时可以用 Shell。一旦需要理解业务数据、判断结果或决定修改哪些用户文件，就把这部分放进 Python。代码行数不影响选择。
+按职责选语言。脚本只需准备环境、安装或转发既有入口时才用 Shell。一旦需要理解业务数据、判断结果或决定修改哪些用户文件，必须写在 TypeScript（`src/`）。代码行数不影响选择。
 
 | 场景 | 放在哪里 | 示例 |
 |---|---|---|
-| 开发环境初始化、启动检查 | `scripts/*.sh` | `install.sh` 切到仓库根目录，运行 `uv sync` 和 `uv run devctl --version` |
-| 命令入口与参数 | `src/devkit/cli.py`，W1.5 已拆出 `commands/` | `argparse` 解析选项、校验参数并映射退出码，入口由 `pyproject.toml` 注册 |
-| 业务规则和外部工具适配 | `src/devkit/modules/<模块>/` | Skills 的目录发现、去重、行为分析、双引擎调度、超时、解析和缓存失效 |
-| 多模块共用能力 | `src/devkit/core/`、`src/devkit/ui/` | 通用存储、状态、报告基础能力和终端展示，模块特有判定留在模块内 |
-| 旧命令迁移 | [迁移说明](migration.md) | 保留快照。如需兼容，由 Python 适配器显式调用核对过的版本，先做行为对照 |
-
-例如，新增扫描选项时，在 Python CLI 定义参数，在 Skills 模块实现执行与判定。避免另写 `scan.sh` 用 `grep` 统计发现或根据退出码宣告安全。
+| 安装、卸载、环境准备 | `scripts/*.sh` | `install.sh` 校验前提、编译单文件并安全安装至 `~/.local/bin/devctl` |
+| 命令入口与参数 | `src/main.ts`、`src/cli/`、`src/commands/` | `CommandSpec` 解析选项、校验参数并映射退出码 |
+| 业务规则和外部工具适配 | `src/modules/<模块>/`、`src/adapters/` | Skills 的发现、去重、整理（`unify`）、双引擎调度、超时、解析与缓存失效 |
+| 多模块共用能力 | `src/core/`、`src/ui/` | 通用存储、进程执行（`runner.ts`）、授权策略（`policy.ts`）、报告基础能力与终端展示 |
 
 **编码要求**
 
-- 新增源码和文档使用 UTF-8、LF。Python 文本读写显式指定编码，外部工具输出按其契约解码，解码失败须保留失败状态。
-- Shell 明确声明解释器。`#!/bin/sh` 只用 POSIX 语法，依赖 Bash 时声明 `#!/bin/bash`，兼容目标 macOS。路径变量用双引号，检查关键步骤的失败并返回非零状态。纯转发可用 `exec uv run devctl "$@"`，不重新拆分参数。禁止 `eval`、拼接命令和通过 heredoc 内嵌业务逻辑。
-- Python 函数按职责拆分，公共接口标注参数与返回类型。将外部进程调用、输出解析、业务判定分开。使用 `subprocess` 参数列表，禁止 `shell=True`。扫描任务设置超时并处理中断，区分工具缺失、执行失败、解析失败与有效发现。
-- 修改用户资产的命令由 Python 统一校验路径和软链接边界，默认只预演，实际写入前完成备份并取得明确确认，保留恢复清单。Shell 不绕过确认、不自动追加 `--yes`。两端均不得打印凭据。
+- 新增源码和文档使用 UTF-8、LF。外部工具输出按契约解码，解码失败须保留失败状态。
+- Shell 明确声明解释器（`#!/bin/sh` 或 `#!/bin/bash`），路径变量用双引号，检查关键步骤失败并返回非零状态。纯转发使用 `exec ... "$@"`，禁止 `eval`、拼接命令和通过 heredoc 内嵌业务逻辑。
+- `src/core/`、`src/modules/`、`src/adapters/` 禁止直接读写 `process.stdout/stdin/stderr`、`console.*` 或导入 `cli/`、`ui/`、`workbench/`、`commands/`（由 `test/boundary.test.ts` 强制）。
+- 外部进程只经 `src/core/runner.ts` 传参数数组调用，禁止 `shell: true`；`Bun.$` 仅限测试中的固定字面量。扫描任务设置超时并处理中断，区分工具缺失、执行失败、解析失败与有效发现。
+- 修改用户资产的命令统一经 `src/core/policy.ts` 授权，默认只预演，实际写入前完成备份并取得明确确认，保留恢复清单。Shell 不绕过确认、不自动追加 `--yes`。两端均不得打印凭据。
 
 **验收与回滚**
 
-- Shell 按 shebang 执行 `sh -n` 或 `bash -n`。涉及转发时，用替身命令验证含空格、中文、空参数和非零退出码的透传。语法检查不能代替行为验证。
-- Python 运行 `uv run ruff check src tests` 和 `uv run pytest -q`。外部调用用离线样本覆盖成功、缺失、超时和异常输出，写操作在临时目录验证预演、拒绝确认、备份与恢复。
+- Shell 执行 `bash -n scripts/install.sh scripts/uninstall.sh`。
+- TypeScript 执行 `bun install --frozen-lockfile`、`bun run typecheck`、`bun run lint`、`bun test`、`GOLDEN_ALL=1 bun test test/golden.test.ts` 与 `bun run build`。
 - 每阶段记录实测范围、未验证项及回滚步骤。代码通过 Git 回退，已变更的用户资产按备份清单恢复。
 
 ### 14.2 数据职责与生命周期
@@ -1058,5 +1048,11 @@ T0 的六项探针（任何一项失败即为方案风险）：
 
 **T0 未完成项**：
 - ~~`py-v1.4-final` 标签未打~~：已在提交 `0cc6afb` 打 `py-v1.4-final`，作为 Python 回滚基线。
-- 迁移的验收阈值（启动耗时、体积）尚未由你确认；目前只记录实测值。
-- macOS 路径 Unicode 规范化与 `Bun.stringWidth` 中文表格宽度仍待在 T2 前验证。
+- 迁移的验收阈值（启动耗时、体积）已获确认并完成 T1–T6 交付。
+- macOS 路径 Unicode 规范化与 `Bun.stringWidth` 中文表格宽度已在 T2–T6 测试中验证通过。
+
+### 17.13 T6 切换、Python 移除与统一部署结果（2026-12-13）
+
+- **T1–T6 完成并切流**：TypeScript + Bun 正式实现通过全量单测、边界测试、黄金契约回放及双平台 CI 矩阵，单文件编译部署至 `~/.local/bin/devctl`，并打里程碑标签 `ts-v2.0-cutover`。
+- **Python 备份与清理**：经用户确认，Python V1.4 已打包备份至本地 `~/Downloads/devkit-python-backup-20261213.tar.gz` 并保留于 `legacy-py` 分支与 `py-v1.4-final` 标签；`main` 分支已彻底移除 Python 代码、依赖文件与 CI Python 任务，SQL 迁移文件独立位于 `src/migrations/`，静态扫描夹具与黄金语料位于 `test/fixtures/`。
+- **首个新增业务能力（`skills unify`）**：补齐原 `skillsctl check/apply`（`skills-unify.sh`）为 TS 原生命令 `devctl skills unify check/apply`；本机旧 `~/bin/` 脚本与 `~/.zshrc` 中的 `$HOME/bin` 已本地备份后清理，实现 `devctl` 统一入口部署。

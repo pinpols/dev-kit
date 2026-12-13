@@ -46,3 +46,18 @@ test("only core/runner.ts spawns processes", () => {
   );
   expect(bad).toEqual([]);
 });
+
+test("only core/db.ts imports bun:sqlite", () => {
+  const bad = walk(root).filter(
+    (f) => !f.endsWith("core/db.ts") && /from\s+["']bun:sqlite["']/.test(readFileSync(f, "utf8")),
+  );
+  expect(bad).toEqual([]);
+});
+
+test("shell scripts under scripts/ never use eval", () => {
+  const scriptsDir = join(import.meta.dir, "..", "scripts");
+  const bad = readdirSync(scriptsDir)
+    .filter((n) => n.endsWith(".sh"))
+    .filter((n) => /\beval\b/.test(readFileSync(join(scriptsDir, n), "utf8")));
+  expect(bad).toEqual([]);
+});

@@ -1,9 +1,9 @@
-import { Database as BunDatabase } from "bun:sqlite";
 import { readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Registry } from "../cli/registry.ts";
 import { type CommandSpec, flag, modeOptions, str } from "../cli/spec.ts";
 import { expandUser } from "../core/config.ts";
+import { openRawReadonly } from "../core/db.ts";
 import type { Args } from "../core/policy.ts";
 import { writeReport } from "../core/report.ts";
 import { type Result, result } from "../core/result.ts";
@@ -60,7 +60,7 @@ function store(args: Args): Result {
     isFile = statSync(path).isFile();
   } catch {}
   if (!isFile) return result({ status: "not initialized" }, "not initialized", 3);
-  const conn = new BunDatabase(resolve(path), { readonly: true });
+  const conn = openRawReadonly(resolve(path));
   try {
     conn.run(`PRAGMA busy_timeout = ${Math.trunc(args.busyTimeoutMs)}`);
     const version = (conn.query("SELECT max(version) AS v FROM schema_migrations").get() as any).v;

@@ -1,7 +1,7 @@
 /** A dashboard must never initialize storage or treat history as live health. */
-import { Database as BunDatabase } from "bun:sqlite";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { openRawReadonly } from "./db.ts";
 
 export function latest(path: string): Record<string, unknown> {
   let isFile = false;
@@ -11,7 +11,7 @@ export function latest(path: string): Record<string, unknown> {
   if (!isFile) return { state: "unchecked" };
   // Readers must not silently ignore uncheckpointed changes.
   if (["-wal", "-journal"].some((s) => existsSync(path + s))) return { state: "busy" };
-  const db = new BunDatabase(resolve(path), { readonly: true });
+  const db = openRawReadonly(resolve(path));
   let row: any;
   try {
     row = db

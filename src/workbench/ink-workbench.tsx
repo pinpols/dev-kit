@@ -590,13 +590,11 @@ function WorkbenchApp({
   const belowCount = Math.max(0, items.length - (windowStart + visibleItems.length));
   const spin = SPINNER[tick % SPINNER.length]!;
 
-  const hairline = "─".repeat(cols);
-
   return (
-    <Box flexDirection="column" width={cols}>
-      {/* Live non-blocking background task bar (Claude-Code style) */}
+    <Box flexDirection="column">
+      {/* Live non-blocking background task bar */}
       {runningTasks.length > 0 && (
-        <Box flexDirection="column" width={cols} paddingX={1}>
+        <Box flexDirection="column" paddingX={1}>
           {runningTasks.map((t) => (
             <Text key={t.id} wrap="truncate-end">
               <Text color="#38BDF8">{spin} </Text>
@@ -610,9 +608,8 @@ function WorkbenchApp({
         </Box>
       )}
 
-      {/* Explicit equal-width top & bottom hairlines (avoids Ink border-box width drift on resize) */}
-      <Text color="#475569">{hairline}</Text>
-      <Box width={cols} paddingX={1}>
+      {/* Clean borderless prompt (no full-width hairlines that reflow into ghost rows on window shrink) */}
+      <Box paddingX={1}>
         <Text wrap="truncate-start">
           {modulePath.length > 0 && (
             <Text color="#F8FAFC" bold>
@@ -642,7 +639,6 @@ function WorkbenchApp({
           )}
         </Text>
       </Box>
-      <Text color="#475569">{hairline}</Text>
 
       {/* Scrollable candidate dropdown OR bottom status bar */}
       {visibleItems.length > 0 ? (
@@ -673,23 +669,24 @@ function WorkbenchApp({
           </Box>
         </Box>
       ) : (
-        <Box width="100%" paddingX={1} justifyContent="space-between" flexDirection="row">
+        <Box paddingX={1}>
           <Text wrap="truncate-end">
             <Text color="#38BDF8">[DevKit v{VERSION}]</Text> <Text color="#34D399">离线只读</Text>
             {runningTasks.length > 0 && (
               <Text color="#FBBF24"> · {runningTasks.length} 个任务运行中</Text>
             )}
             {modulePath.length > 0 && <Text color="#94A3B8"> /{modulePath.join(" / ")}</Text>}
+            {cols >= 68 && (
+              <Text color="#64748B">
+                {"  ·  "}
+                {runningTasks.length > 0
+                  ? "Ctrl-C 取消 · /tasks 管理 · /exit 退出"
+                  : buf.startsWith("/") && buf.endsWith(" ")
+                    ? "Enter 执行 · - 添加参数 · Ctrl+U 清空"
+                    : "Tab 补全 · /tasks 任务 · /exit 退出"}
+              </Text>
+            )}
           </Text>
-          {cols >= 68 && (
-            <Text color="#64748B">
-              {runningTasks.length > 0
-                ? "Ctrl-C 取消任务 · /tasks 管理 · /exit 退出"
-                : buf.startsWith("/") && buf.endsWith(" ")
-                  ? "Enter 直接执行 · 输入 - 添加参数 · Ctrl+U 清空"
-                  : "Tab 补全 · /tasks 任务 · /exit 退出"}
-            </Text>
-          )}
         </Box>
       )}
     </Box>

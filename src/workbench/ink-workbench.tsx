@@ -56,18 +56,21 @@ function printWelcomeHeader(statusText: string | null, cwd: string): void {
   const white = (s: string) => `\x1b[1;38;2;248;250;252m${s}\x1b[0m`;
   const slate = (s: string) => `\x1b[38;2;148;163;184m${s}\x1b[0m`;
   const muted = (s: string) => `\x1b[38;2;100;116;139m${s}\x1b[0m`;
+  const border = (s: string) => `\x1b[38;2;51;65;85m${s}\x1b[0m`;
   const sky = (s: string) => `\x1b[1;38;2;56;189;248m${s}\x1b[0m`;
   const indigo = (s: string) => `\x1b[1;38;2;129;140;248m${s}\x1b[0m`;
 
+  const barW = Math.min(68, Math.max(36, (process.stdout.columns || 80) - 6));
   const lines = [
     "",
     `  ${sky("╭──╮")}  ${white("DevKit")} ${slate(`v${VERSION}`)}  ${muted("·")}  ${slate("多 Agent 安全与开发工作站中控台")}`,
-    `  ${indigo("│")}${sky("❯")}${white("_")}${indigo("│")}  ${muted(tildePath(cwd))}`,
-    "",
+    `  ${indigo("╰")}${sky("❯")}${white("_")}${indigo("╯")}  ${muted(tildePath(cwd))}`,
+    `  ${border("─".repeat(barW))}`,
   ];
   if (statusText) {
-    lines.push(`  ${muted(statusText)}`, "");
+    lines.push(`  ${muted(statusText)}`);
   }
+  lines.push("");
   process.stdout.write(`${lines.join("\n")}\n`);
 }
 

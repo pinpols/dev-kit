@@ -253,9 +253,23 @@ export function buildCatFrame(mood: CatMood, tick: number): CatFrame {
   };
 }
 
+function groundTrack(mood: CatMood, tick: number): string {
+  if (mood === "working") {
+    // Subtle scrolling ground pebbles while sprinting (strictly CAT_STAGE_WIDTH chars)
+    const offset = tick % 4;
+    let out = "";
+    for (let i = 0; i < CAT_STAGE_WIDTH; i++) {
+      out += (i + offset) % 4 === 0 ? "·" : "─";
+    }
+    return out;
+  }
+  return `──${"─".repeat(CAT_STAGE_WIDTH - 4)}──`;
+}
+
 export function CatMascot({ mood, tick }: { mood: CatMood; tick: number }) {
   const f = buildCatFrame(mood, tick);
   const pad = " ".repeat(Math.max(0, f.leftPad));
+  const ground = groundTrack(mood, tick);
 
   return (
     <Box flexDirection="column" width={CAT_STAGE_WIDTH}>
@@ -299,6 +313,7 @@ export function CatMascot({ mood, tick }: { mood: CatMood; tick: number }) {
         </Text>
         {f.botSuffix ? <Text color={f.accentColor}>{f.botSuffix}</Text> : null}
       </Text>
+      <Text color="#334155">{ground}</Text>
     </Box>
   );
 }

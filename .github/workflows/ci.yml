@@ -3,8 +3,11 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  test:
+  python:
+    # Frozen V1.4 reference: remains the official implementation until the
+    # user confirms the T6 entry switch (design §17.8).
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
         python: ['3.11', '3.14']
@@ -17,7 +20,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
-      - run: bash -n scripts/install.sh && uv run --no-sync ruff check src tests
+      - run: bash -n scripts/install.sh scripts/uninstall.sh && uv run --no-sync ruff check src tests
       - run: uv run --no-sync pytest -q
       - name: Test enhanced workbench
         run: |
@@ -34,3 +37,41 @@ jobs:
           check/bin/devctl doctor --json
           uv pip uninstall --python check/bin/python devkit-local
           test ! -e check/bin/devctl
+
+  ts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      # The report/db cross-check tests compare against the frozen Python
+      # reference, so the TS job also provisions it.
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: bash -n scripts/install.sh scripts/uninstall.sh
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun test
+      - run: bun run build
+      - name: Verify compiled binary
+        run: |
+          dist/devctl --help
+          dist/devctl --version
+          dist/devctl doctor --json >/dev/null
+      - name: Install / uninstall / rollback rehearsal
+        run: |
+          prefix="$RUNNER_TEMP/prefix"
+          scripts/install.sh --prefix "$prefix"
+          "$prefix/devctl" --version
+          scripts/install.sh --prefix "$prefix"
+          scripts/uninstall.sh --prefix "$prefix" --dry-run
+          scripts/uninstall.sh --prefix "$prefix"
+          test ! -e "$prefix/devctl"

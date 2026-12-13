@@ -10,11 +10,43 @@ import corpus from "../tests/golden/corpus/corpus.json";
 
 // help text/usage formatting is intentionally not byte-compatible with argparse (design §17.12)
 const LOOSE = new Set(["help_root", "help_skills_scan", "no_args_noninteractive"]);
-const PORTED = new Set(
-  process.env.GOLDEN_ALL
-    ? Object.keys(corpus.cases)
-    : ["version", "help_root", "bad_arg", "no_args_noninteractive", "storage_restore_noyes"],
-);
+// corpus.json is key-sorted; cases are order-dependent (tests/golden/generate.py CASES order).
+const ORDER = [
+  "version",
+  "modules",
+  "help_root",
+  "help_skills_scan",
+  "bad_arg",
+  "no_args_noninteractive",
+  "scan_inventory_json",
+  "scan_inventory_plain",
+  "scan_inventory_db",
+  "reports_json",
+  "reports_empty",
+  "review_list",
+  "isolate_list",
+  "storage_status",
+  "storage_check",
+  "storage_prune_dry",
+  "storage_restore_noyes",
+  "status_json",
+  "jar_check",
+  "project_doctor",
+  "git_status",
+  "network_proxy",
+  "security_permissions",
+  "mac_doctor",
+  "postgres_doctor",
+  "agent_list",
+  "package_list",
+  "doctor_json",
+  "storage_backup",
+];
+// the generator records a shortened argv for storage_backup; it really ran with these
+const ARGV_OVERRIDE: Record<string, string[]> = {
+  storage_backup: ["storage", "backup", "--db-path", "{H}/d.db", "--json"],
+};
+const PORTED = new Set(ORDER);
 
 const TS = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/g;
 const STAMP = /\d{8}-\d{6}(?:-[0-9a-f]{4,8})?/g;
@@ -89,8 +121,12 @@ const results: Record<string, { exit: number; stdout: string; stderr: string }> 
 test("replay corpus", async () => {
   const ran: string[] = [];
   const cases = corpus.cases as Record<string, any>;
-  for (const [name, c] of Object.entries(cases)) {
-    const argv: string[] = (c.argv as string[]).map((a) => a.replaceAll("{H}", home));
+  expect([...ORDER].sort()).toEqual(Object.keys(cases).sort());
+  for (const name of ORDER) {
+    const c = cases[name];
+    const argv: string[] = (ARGV_OVERRIDE[name] ?? (c.argv as string[])).map((a) =>
+      a.replaceAll("{H}", home),
+    );
     const r = await run(argv, home);
     results[name] = r;
     if (!PORTED.has(name)) continue;

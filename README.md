@@ -2,7 +2,19 @@
 
 V1.3 工程骨架上的 V1.4 Skills 安全审计实现（macOS 优先，Python 3.11+，uv）。
 
-> 迁移提案：计划迁移到 TypeScript + Bun，见[设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20)。批准前以下命令仍是 Python 实现。
+> 迁移提案：计划迁移到 TypeScript + Bun，见[设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20)。T0–T6 代码已落地并通过本机门禁（见[验收记录](docs/cli-acceptance.md#typescript--bun-迁移t3t6)），但**本机入口尚未切换，Python 仍是正式实现**；切换需用户确认。
+
+## TypeScript + Bun 开发（迁移中）
+
+```sh
+bun install --frozen-lockfile
+bun run typecheck && bun run lint && bun test
+bun run build            # dist/devctl（单文件）
+scripts/install.sh --prefix /tmp/devkit-prefix   # 安装演练，默认 ~/.local/bin
+scripts/uninstall.sh --prefix /tmp/devkit-prefix --restore
+```
+
+运行时零第三方依赖，`bun:sqlite`、`node:readline`、`Bun.spawn` 均为内置能力。迁移期间 Python 只接受正确性与安全修复，黄金语料由 `GOLDEN_ALL=1 bun test test/golden.test.ts` 对拍。入口切换与 Python 归档须用户另行确认。
 
 开发前请阅读 [AGENTS.md](AGENTS.md) 和 [Shell 与 Python 编码边界](docs/design.md#1411-shell-与-python-编码边界)。
 

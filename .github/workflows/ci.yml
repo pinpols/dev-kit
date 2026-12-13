@@ -3,44 +3,6 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  python:
-    # Frozen V1.4 reference archived under legacy-py/ (design §17.8).
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-        python: ['3.11', '3.14']
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: ${{ matrix.python }}
-      - run: uv sync --locked
-      - run: bash -n scripts/install.sh scripts/uninstall.sh && uv run --no-sync ruff check legacy-py/src legacy-py/tests
-      # The golden corpus is generated on the pinned local environment; argparse
-      # wrapping, JSONDecodeError wording and disk/permission WARN state differ
-      # across runners. Cross-language currency is checked by the TS golden
-      # replay instead (ts job), so skip only this environment-pinned test here.
-      - run: uv run --no-sync pytest -q -k "not test_corpus_is_current"
-      - name: Test enhanced workbench
-        run: |
-          uv sync --locked --extra workbench
-          uv run --no-sync python -c 'import prompt_toolkit'
-          uv run --no-sync pytest -q -k "not test_corpus_is_current"
-      - run: uv build --wheel
-      - name: Verify isolated installation and rollback
-        run: |
-          uv venv "$RUNNER_TEMP/check"
-          uv pip install --python "$RUNNER_TEMP/check/bin/python" dist/*.whl
-          cd "$RUNNER_TEMP"
-          check/bin/devctl --help
-          check/bin/devctl doctor --json
-          uv pip uninstall --python check/bin/python devkit-local
-          test ! -e check/bin/devctl
-
   ts:
     strategy:
       fail-fast: false
@@ -54,15 +16,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      # The report/db cross-check tests compare against the frozen Python
-      # reference, so the TS job also provisions it.
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked
       - run: bash -n scripts/install.sh scripts/uninstall.sh
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
       - run: bun test
+      - run: GOLDEN_ALL=1 bun test test/golden.test.ts
       - run: bun run build
       - name: Verify compiled binary
         run: |

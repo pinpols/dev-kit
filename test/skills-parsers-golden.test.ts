@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import corpus from "../legacy-py/tests/golden/corpus/corpus.json";
 import { parseCisco, parseNvidia } from "../src/modules/skills/parsers.ts";
+import corpus from "./fixtures/golden/corpus.json";
 import { fixtureBytes } from "./skills-helpers.ts";
 
 // Mirrors tests/golden/generate.py parser_corpus() ser(): dataclass fields in

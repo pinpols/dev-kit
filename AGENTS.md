@@ -1,6 +1,6 @@
 # DevKit 开发约束
 
-以 docs/design.md V2.0 为基线：第 1–16 章的安全、只读、离线与报告规则继续有效，第 17 章定义 TypeScript + Bun 架构。T0–T6 迁移与本机入口切换已完成，TypeScript + Bun（`src/`）为当前正式实现；Python V1.4 已按用户确认归档至 `legacy-py/` 作只读对照，未经用户另行批准不得删除。
+以 docs/design.md V2.0 为基线：第 1–16 章的安全、只读、离线与报告规则继续有效，第 17 章定义 TypeScript + Bun 架构。T0–T6 迁移与本机入口切换已完成，`main` 分支现为纯 TypeScript + Bun（`src/`）实现；Python V1.4 已按用户指示本地备份并从 `main` 移除，历史只读归档保留在分支 `legacy-py` 与标签 `py-v1.4-final`。
 
 ## 通用红线（与语言无关，始终有效）
 
@@ -15,7 +15,7 @@
 
 - 方案以 [设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20) 与 [ADR-002](docs/adr-002-typescript-bun.md) 为准：单包 + 目录边界、不引入 zod、增强输入层推迟、发布为单文件。Bun 1.4.5 固定于 `.bun-version` 与 `packageManager`。
 - 输出层写 stdout 须等待写回调或设 `process.exitCode`，不得在大输出后直接 `process.exit()`，并要处理 `EPIPE`（S2 实测会截断管道输出）。
-- `legacy-py/` 为冻结的 Python V1.4 只读对照归档（另有 `py-v1.4-final` 标签可回滚），不再新增功能；SQL 迁移文件以 `src/migrations/*.sql` 为准，并与 `legacy-py/src/devkit/migrations/*.sql` 保持 SHA-256 一致（由 `test/golden-schema.test.ts` 强制）。TS 与 Python 对照时不得同时写同一数据库，须使用独立 `DEVKIT_HOME`。
+- SQL 迁移文件位于 `src/migrations/*.sql`，校验和由 `test/golden-schema.test.ts` 与 `test/fixtures/golden/corpus.json` 强制对齐。
 - 引用 OpenCode、Gemini CLI 的做法必须附固定提交链接（现用 OpenCode `e63e5a4`、Gemini CLI `1ae374f`，见设计 §17.2）；未核对的参考只能标注“未核对”，不得据此新增依赖或结构。OpenCode 的 effect、drizzle、Hono、OpenTUI 不采用。
 
 ## 目标技术栈（TS 阶段适用）
@@ -61,5 +61,4 @@
 ## 验证命令
 
 - TS 正式门禁：`bun install --frozen-lockfile`、`bun run typecheck`（`tsc --noEmit`）、`bun run lint`（Biome）、`bun test`、`GOLDEN_ALL=1 bun test test/golden.test.ts`；发布前 `bun run build` 并验证 `--help`、`doctor --json`、安装与回滚。
-- Python 只读归档对照：`uv sync --locked`、`uv run --no-sync ruff check legacy-py/src legacy-py/tests`、`uv run --no-sync pytest -q`。
 - 修改输入层须复核直接调用不加载编辑器，伪终端、降级、取消、JSON 和历史隔离均正常。

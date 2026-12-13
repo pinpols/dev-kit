@@ -1,6 +1,6 @@
 # DevKit
 
-本地开发者维护与安全审计工具箱（macOS 优先）。运行时采用 TypeScript + Bun 编译单文件，运行时零第三方依赖；Python V1.4 基线已归档至 `legacy-py/` 作只读对照（并保留 `py-v1.4-final` 标签用于回滚）。
+本地开发者维护与安全审计工具箱（macOS 优先）。运行时采用 TypeScript + Bun 编译单文件，运行时零第三方依赖；`main` 分支已移除 Python 代码，Python V1.4 基线保留在本地备份、分支 `legacy-py` 与标签 `py-v1.4-final`。
 
 > 迁移与收尾记录见[设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20)与[验收记录](docs/cli-acceptance.md#typescript--bun-迁移t3t6)。
 
@@ -32,7 +32,7 @@ devctl doctor --report
 
 参阅[命令与配置](docs/commands.md)、[架构决策](docs/adr-001-cli.md)和[验收与回滚记录](docs/cli-acceptance.md)。除 Skills 外，其他十个业务模块已接入首批只读检查，完整路线图见设计第 4 章。
 
-> 增强输入层（实时菜单、模糊候选、Ctrl+R 历史搜索）按设计 §17.6 推迟到迁移后另立 ADR；当前 `DEVKIT_BASIC=1` 语义保持。归档的 Python V1.4 可选增强入口仍位于 `legacy-py/`，仅作只读参照。
+> 增强输入层（实时菜单、模糊候选、Ctrl+R 历史搜索）按设计 §17.6 推迟到迁移后另立 ADR；当前 `DEVKIT_BASIC=1` 语义保持。Python V1.4 可选增强入口保留在 `legacy-py` 分支与 `py-v1.4-final` 标签。
 
 ## Skills 安全审计
 
@@ -57,21 +57,15 @@ devctl skills isolate apply --plan <plan_id> --yes
 devctl skills isolate restore --id <isolation_id> --yes
 ```
 
-默认只读、离线。扫描器未安装时对应引擎记为 `MISSING_ENGINE`，不会把缺失当作安全。Cisco 与 NVIDIA 的退出码、JSON 契约、规则指纹和真实样本回归位于 `legacy-py/tests/fixtures/scans/` 与 `docs/design.md` 第 16 章。
+默认只读、离线。扫描器未安装时对应引擎记为 `MISSING_ENGINE`，不会把缺失当作安全。Cisco 与 NVIDIA 的退出码、JSON 契约、规则指纹和真实样本回归位于 `test/fixtures/scans/` 与 `docs/design.md` 第 16 章。
 
 ## 开发与验证
 
 ```sh
-# TypeScript + Bun 正式门禁
 bun install --frozen-lockfile
 bun run typecheck && bun run lint && bun test
 GOLDEN_ALL=1 bun test test/golden.test.ts
 bun run build                              # 生成 dist/devctl 单文件
-
-# Python 只读归档对照（legacy-py/）
-uv sync --locked
-uv run --no-sync ruff check legacy-py/src legacy-py/tests
-uv run --no-sync pytest -q
 ```
 
 开发前请阅读 [AGENTS.md](AGENTS.md) 和 [设计 §17.5](docs/design.md#175-shell-与-typescript-边界)。
@@ -84,10 +78,10 @@ uv run --no-sync pytest -q
 - NVIDIA 默认 `--no-llm`，属于静态/YARA/行为规则分析，不是完整语义审计。
 - 隔离只保证可恢复移动；执行前仍需确认 Agent 未在使用目标 Skill。
 - 报告只含 MD/HTML/CSV，原始 JSON 仅作证据附件；原生 HTML/CSS/JS，无 CDN。
-- `legacy/`、`legacy-py/` 与 `~/bin/skillsctl` 保持独立只读；不自动覆盖或删除旧入口。
+- `legacy/` 与 `~/bin/skillsctl` 保持独立只读；不自动覆盖或删除旧入口。
 
 ## 回滚
 
 - 入口回滚：`scripts/uninstall.sh --restore` 恢复最近备份入口。
-- 回到 Python V1.4：`git checkout py-v1.4-final` 后按旧流程安装，或使用 `legacy-py/` 参照。
+- 回到 Python V1.4：`git checkout py-v1.4-final`（或切至 `legacy-py` 分支）后按旧流程安装。
 - 数据回滚：数据库迁移失败保留旧库；隔离通过 manifest 恢复；报告目录不自动删除。

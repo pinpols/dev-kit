@@ -1,9 +1,9 @@
-# Python → TypeScript 移植守则（已归档对照）
+# Python → TypeScript 移植守则（历史记录）
 
-参考实现：`legacy-py/src/devkit/**.py`（冻结，tag `py-v1.4-final`）。TS 正式实现位于 `src/`，规则见 AGENTS.md 与设计 §17。
+参考实现已归档于分支 `legacy-py` 与标签 `py-v1.4-final`（`main` 分支已移除 Python）。TS 正式实现位于 `src/`，规则见 AGENTS.md 与设计 §17。
 
 ## 目标
-行为等价，不是重写。同样输入得到同样的 JSON 字段、退出码、SQLite 内容（表、列、值格式）、缓存键、报告文件名与内容（规范化后）。语料：`legacy-py/tests/golden/corpus/corpus.json`，回放：`bun test test/golden.test.ts`（`GOLDEN_ALL=1` 回放全部）。
+行为等价，不是重写。同样输入得到同样的 JSON 字段、退出码、SQLite 内容（表、列、值格式）、缓存键、报告文件名与内容（规范化后）。冻结的黄金语料位于 `test/fixtures/golden/corpus.json`，回放：`GOLDEN_ALL=1 bun test test/golden.test.ts`。
 
 ## 命名与风格
 - 文件名沿用 Python 的单词名，改后缀为 `.ts`，如 `modules/skills/models.py` → `modules/skills/models.ts`；多词用短横线。

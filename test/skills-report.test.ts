@@ -15,7 +15,6 @@ import {
 } from "../src/modules/skills/models.ts";
 import { parseCisco, parseNvidia } from "../src/modules/skills/parsers.ts";
 import { createRunDir, csvEscape, mdEscape, writeReports } from "../src/modules/skills/report.ts";
-import { buildCrossRun } from "./helpers/skills-report-fixture.ts";
 import { fixtureBytes } from "./skills-helpers.ts";
 
 const tmps: string[] = [];
@@ -261,52 +260,3 @@ test("inventory-only report makes no risk claims", () => {
   expect(summary).not.toContain("| 风险 CRITICAL |");
   expect(readFileSync(join(runDir, "index.html"), "utf8")).toContain("UNSCANNED");
 });
-
-// ---- Python cross-check -------------------------------------------------
-
-const FILES = [
-  "summary.md",
-  "index.html",
-  "results.csv",
-  "findings.csv",
-  "coverage.csv",
-  "impact.csv",
-  "reviews.csv",
-  "suppressed.csv",
-  "evidence.csv",
-];
-
-// The cross-check needs the frozen Python reference (`uv sync` venv). When it
-// is unavailable (e.g. a TS-only checkout) these cases skip instead of fail;
-// the TS CI job runs `uv sync --locked` so they execute there.
-const REPO_DIR = join(import.meta.dir, "..");
-const pyProbe = Bun.spawnSync(
-  ["uv", "run", "--no-sync", "python", "-c", "import devkit.modules.skills.report"],
-  { cwd: REPO_DIR, stdout: "ignore", stderr: "ignore" },
-);
-const pyTest = pyProbe.exitCode === 0 ? test : test.skip;
-
-for (const variant of ["full", "inventory"] as const) {
-  pyTest(`cross-check: TS reports are byte-identical to Python (${variant})`, () => {
-    const pyBase = tmp();
-    const proc = Bun.spawnSync(
-      ["uv", "run", "--no-sync", "python", "test/helpers/skills_report_ref.py", pyBase, variant],
-      { cwd: REPO_DIR, stdout: "pipe", stderr: "pipe" },
-    );
-    expect(proc.stderr.toString()).toBe("");
-    expect(proc.exitCode).toBe(0);
-    const pyDir = proc.stdout.toString().trim();
-
-    const tsDir = createRunDir(tmp());
-    writeReports(buildCrossRun(variant === "inventory"), tsDir);
-
-    // Run dir names differ only by stamp/suffix and never appear inside files.
-    expect(basename(pyDir)).toMatch(/^devkit-skills-\d{8}-\d{6}-[0-9a-f]{4}$/);
-    for (const name of FILES) {
-      const py = readFileSync(join(pyDir, name));
-      const ts = readFileSync(join(tsDir, name));
-      expect(ts.toString("utf8"), name).toBe(py.toString("utf8"));
-      expect(ts.equals(py), name).toBe(true);
-    }
-  });
-}

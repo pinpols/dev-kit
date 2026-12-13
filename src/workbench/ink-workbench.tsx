@@ -585,8 +585,8 @@ function WorkbenchApp({
         // Store ONLY argument-free normalized read-only commands in memory (never args/secrets)
         remember(normalizedCmdId.slice(1));
       }
-      if (normalizedCmdId && (res.code === 0 || res.code === 1)) {
-        recordCommandUsage(dbPath, normalizedCmdId);
+      if (normalizedCmdId && (res.code === 0 || res.code === 1 || res.code === 3)) {
+        recordCommandUsage(dbPath, normalizedCmdId, { bypassDebounce: true });
         setUsageScores((prev) => {
           const next = new Map(prev);
           next.set(normalizedCmdId, (next.get(normalizedCmdId) ?? 0) + 1);

@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="docs/assets/devkit-logo.svg" alt="DevKit" width="360" />
+</p>
+
 # DevKit
 
 本地开发者维护与安全审计工具箱（macOS 优先）。运行时采用 TypeScript + Bun 编译单文件，运行时零第三方依赖；`main` 分支已移除 Python 代码，Python V1.4 基线保留在本地备份、分支 `legacy-py` 与标签 `py-v1.4-final`。

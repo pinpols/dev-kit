@@ -128,16 +128,18 @@ test("dry-run classifies PLAN, CONFLICT, SHARED, WARN, KEEP, SKIP without mutati
   expect(lstatSync(join(claude, "same")).isSymbolicLink()).toBe(false);
 
   const brief = formatUnifyText(res, { verbose: false });
-  expect(brief).toContain("[PLAN]");
+  expect(brief).toContain("[PLAN");
   expect(brief).toContain("[CONFLICT]");
-  expect(brief).not.toContain("[SKIP]");
-  expect(brief).not.toContain("[SHARED]");
-  expect(brief).not.toContain("[KEEP]");
+  expect(brief).toContain("待合并 1");
+  expect(brief).toContain("devctl skills unify apply --yes");
+  expect(brief).not.toContain("[SKIP");
+  expect(brief).not.toContain("[SHARED");
+  expect(brief).not.toContain("[KEEP");
 
   const full = formatUnifyText(res, { verbose: true });
-  expect(full).toContain("[SKIP]");
-  expect(full).toContain("[SHARED]");
-  expect(full).toContain("[KEEP]");
+  expect(full).toContain("[SKIP");
+  expect(full).toContain("[SHARED");
+  expect(full).toContain("[KEEP");
 });
 
 test("apply backs up original, replaces with symlink, and subsequent check is SHARED", async () => {

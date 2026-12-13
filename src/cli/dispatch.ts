@@ -96,7 +96,7 @@ export async function executeCaptured(
       throw new UsageError("无法读取配置，请检查 ~/.config/devkit/config.toml");
     }
     if (args.dbPath) args.dbPath = expandUser(args.dbPath);
-    await authorize(args);
+    await authorize(args, undefined, spec);
     const ctx: Ctx = {
       signal: opts.signal,
       progress: opts.progress ?? (() => {}),
@@ -155,7 +155,7 @@ export async function dispatch(
         throw new UsageError("无法读取配置，请检查 ~/.config/devkit/config.toml");
       }
       if (args.dbPath) args.dbPath = expandUser(args.dbPath);
-      await authorize(args, opts.confirm);
+      await authorize(args, opts.confirm, spec);
       const ctx: Ctx = {
         confirm: opts.confirm,
         signal: controller.signal,

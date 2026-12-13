@@ -6,7 +6,7 @@
  * `undefined` but the key is always present, so `"dbPath" in args` tells whether
  * a command declares the option (Python's hasattr).
  */
-import type { Args, Confirm } from "../core/policy.ts";
+import type { Args, Confirm, MutationDescriptor } from "../core/policy.ts";
 import type { Result } from "../core/result.ts";
 
 export type OptionKind = "flag" | "string" | "int" | "append";
@@ -48,6 +48,8 @@ export interface CommandSpec {
   /** True when the command mutates user assets; fail-closed gate enforces requiresYes + --yes. */
   mutates?: boolean;
   requiresYes?: boolean;
+  /** Declarative mutation preview + write targets validated before confirmation/execution. */
+  describeMutation?: (args: Args) => MutationDescriptor;
   handler: (args: Args, ctx: Ctx) => Result | Promise<Result>;
 }
 

@@ -138,7 +138,7 @@ src/main.ts
 6. **公共 UI 与跨平台接口复用**：
    - CLI 报告选项统一复用 `src/cli/spec.ts` 的 `reportOptions()` 与 `src/core/report.ts` 的 `resolveReportFormats()`（默认不写文件，按需 `--report` / `--report-format md|html|csv`）；
    - 任务结果块（`●` + `⎿` + >16 行智能折叠）与报告路径提取统一复用 `src/ui/task-block.ts`；
-   - 写操作二次确认统一复用 `src/workbench/confirm.ts`（`askYesConfirmation`）；
+   - 写操作授权统一走 `src/core/policy.ts`（`authorize` + `assertSafeWritePath`）与 `src/workbench/confirm.ts`（`askYesConfirmation`）：所有 `mutates: true` 命令必须声明 `requiresYes: true`、`--yes` 选项与 `describeMutation`（产出风险等级、目标路径、备份路径与回滚说明），由 `test/policy.test.ts` 自动强检；写目标自动拦截系统目录、`$HOME`、凭据目录（`~/.ssh` / `~/.aws` / `~/.gnupg` / `~/.kube` / Keychains）及符号链接越界；
    - 跨平台差异统一收敛到 `src/core/platform.ts`；
    - 工作台伴侣小猫（`src/workbench/cat-mascot.tsx`）采用 7 态固定优先级状态机：`working` > `happy/warn/error`（3.5s，新按键立即打断）> `typing` > `idle`（活跃 <8s）> `resting`（无操作 ≥8s 自动入睡），全帧严格限制在 `CAT_STAGE_WIDTH`（20 列）内。
 7. **macOS 专属安全细节**：

@@ -1,6 +1,6 @@
 # DevKit
 
-V1.3 设计基线 / 0.1.0 工程骨架。macOS 优先，Python 3.11+，uv。
+V1.3 工程骨架上的 V1.4 Skills 安全审计实现（macOS 优先，Python 3.11+，uv）。
 
 ## 快速开始
 
@@ -10,10 +10,51 @@ uv run devctl --help
 uv run devctl doctor
 uv run devctl doctor --report
 uv run pytest -q
+uv run ruff check src tests
 ```
 
-这是可运行的起步骨架，不是完整 W0/W1。doctor 只检测命令可发现性；报告为三格式初始模板；SQLite 目前只读检查，迁移 SQL 尚未自动应用；各专项模块预留目录。没有注册 skillsctl 等兼容入口，避免覆盖正在使用的工具。legacy 内保留 V4 扫描脚本及历史整理/入口快照，实际本机版本需比对。报告模板还需落实完整排序、分页、原子发布及视觉验收。
+## Skills 安全审计
 
-## 开发顺序
+```sh
+# 只盘点，不调用扫描器
+uv run devctl skills scan --inventory-only --plain
 
-阅读 docs/design.md、AGENTS.md、docs/migration.md；W0 → W1 → W2…W5。先完成测试再发布，原有 ~/bin 脚本保持不动。
+# 双引擎扫描（Cisco Skill Scanner + NVIDIA SkillSpector），报告默认写到 ~/Downloads
+uv run devctl skills scan --no-open
+
+# 只扫前 10 个内容唯一 Skill
+uv run devctl skills scan --limit 10 --plain --no-open
+
+# 人工复核：fingerprint 来自 findings.csv / 终端
+uv run devctl skills review set --fingerprint <fp> --status FALSE_POSITIVE \
+  --note "确认是示例代码" --reviewer <name>
+uv run devctl skills review list
+
+# 可恢复隔离：先计划，再显式 --yes 执行；不提供删除入口
+uv run devctl skills isolate plan --asset-id <asset_id> --reason "人工复核"
+uv run devctl skills isolate apply --plan <plan_id> --yes
+uv run devctl skills isolate restore --id <isolation_id> --yes
+```
+
+默认只读、离线。扫描器未安装时对应引擎记为 `MISSING_ENGINE`，不会把缺失当作安全。Cisco 与 NVIDIA 的退出码、JSON 契约、规则指纹和真实样本回归位于 `tests/fixtures/scans/` 与 `docs/design.md` 第 16 章。
+
+## 当前状态
+
+- W1-D1 设计与真实样本取证：`docs/design.md` 第 16 章、脱敏 fixture、manifest 与来源说明。
+- W1-D2 引擎与解析：Cisco/NVIDIA 适配器、专用解析器、四轴模型、证据 SHA-256、缓存键与失效矩阵。
+- W1-D3 审计编排：库存/指纹、来源校验、跨 Agent 影响、SQLite 复核与缓存、可恢复隔离、MD/HTML/CSV、终端摘要。
+- 回归测试：79 项，覆盖真实样本解析、退出码语义、INFO 非风险、双引擎分歧、超时/解析失败不缓存、缓存失效、误报失效、隔离/恢复（含哈希不匹配回滚）、报告转义、终端摘要与 CLI。
+- 已用本机真实扫描器对 1 个 Skill 做过双引擎端到端冒烟；未做全量真实扫描、视觉验收或性能基准。
+
+## 已知限制
+
+- 扫描器升级可能改变 JSON 字段、退出码或规则；未知契约降级为 `SCHEMA_MISMATCH`，不猜测。
+- 来源校验只检查本地文件系统与清单事实，不验证签名、发布者或网络信誉。
+- NVIDIA 默认 `--no-llm`，属于静态/YARA/行为规则分析，不是完整语义审计。
+- 隔离只保证可恢复移动；执行前仍需确认 Agent 未在使用目标 Skill。
+- 报告只含 MD/HTML/CSV，原始 JSON 仅作证据附件；原生 HTML/CSS/JS，无 CDN。
+- `legacy/` 与 `~/bin` 不被修改；本机 `skillsctl` 哈希与历史快照存在漂移，切换前必须重新比对。
+
+## 回滚
+
+代码用 Git 回退；数据库迁移失败保留旧库；隔离通过 manifest 恢复；报告目录不自动删除。

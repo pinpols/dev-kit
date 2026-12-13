@@ -1,5 +1,5 @@
 /**
- * Claude-Code-style non-blocking interactive workbench powered by React + Ink.
+ * Non-blocking inline interactive workbench powered by React + Ink.
  *
  * Stage F (design §13.2.3):
  *   - Non-mutating commands run in-process via `TaskManager` so the input bar
@@ -111,8 +111,7 @@ function WorkbenchApp({
   const { exit, suspendTerminal } = useApp();
   const { write: writeScrollback } = useStdout();
   const { columns } = useWindowSize();
-  // Keep 4-column safety margin (same SAFETY_MARGIN as Claude Code) so CJK/box
-  // width differences never cause a single row to wrap in macOS Terminal.app.
+  // Keep a 4-column safety margin so CJK/box width differences never wrap in Terminal.app.
   const cols = Math.max(40, (columns || 80) - 4);
 
   const taskManagerRef = useRef<TaskManager>(new TaskManager());
@@ -583,7 +582,7 @@ function WorkbenchApp({
     }
 
     // Mutating (`requiresYes`) commands run through the unified `authorize()` gate
-    // with an inline Claude-Code-style Ink authorization card (no terminal flicker,
+    // with an inline Ink authorization card (no terminal flicker,
     // zero history, default-cancel, never caches approval across calls).
     if (isMutating) {
       const startedAt = Date.now();
@@ -1010,7 +1009,7 @@ function WorkbenchApp({
           </Box>
         )}
 
-        {/* Subtle Claude-Code-style History X/Y bar while stepping with ↑/↓ */}
+        {/* Subtle History X/Y bar while stepping with ↑/↓ */}
         {histPos >= 0 && historyRef.current.length > 0 && (
           <Box paddingLeft={2} paddingRight={1}>
             <Text color="#475569">
@@ -1023,7 +1022,7 @@ function WorkbenchApp({
           </Box>
         )}
 
-        {/* Inline Claude-Code-style authorization card when a mutating command awaits `yes` */}
+        {/* Inline authorization card when a mutating command awaits `yes` */}
         {pendingConfirm ? (
           <ConfirmCard pending={pendingConfirm} input={confirmBuf} width={mainWidth} />
         ) : (

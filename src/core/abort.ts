@@ -1,6 +1,5 @@
 /**
- * Combined AbortSignal with `timer.unref()` (borrowed from Claude Code's
- * `src/utils/combinedAbortSignal.ts` @ 3da94d5).
+ * Combined AbortSignal with `timer.unref()`.
  *
  * Under Bun, `AbortSignal.timeout()` retains native timer memory until the
  * timeout fires. Using explicit `setTimeout` + `clearTimeout` + `timer.unref()`

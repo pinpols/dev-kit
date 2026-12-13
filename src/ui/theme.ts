@@ -1,5 +1,5 @@
 /**
- * Shared terminal design system for DevKit (Claude Code / OpenCode / AGY aesthetic).
+ * Shared terminal design system for DevKit (clean modern CLI aesthetic).
  *
  * Uses TrueColor ANSI (`\x1b[38;2;R;G;Bm`) when supported, falling back to
  * 16-color ANSI, and degrading cleanly to plain text under `--plain`, `NO_COLOR`,
@@ -66,8 +66,7 @@ export function fitVisible(text: string, maxWidth: number): string {
 }
 
 /**
- * Detect whether the current terminal supports OSC 8 clickable hyperlinks
- * (borrowed from Claude Code's `src/utils/hyperlink.ts` @ 3da94d5).
+ * Detect whether the current terminal supports OSC 8 clickable hyperlinks.
  */
 export function supportsHyperlinks(plain = false): boolean {
   if (!shouldUseColor(plain)) return false;
@@ -243,7 +242,7 @@ export function commandIcon(name: string, color: boolean): string {
   return `${p[tone](glyph)} `;
 }
 
-/** 3-line solid pixel-art cat mascot (Claude-Code block style, zero border wrapping). */
+/** 3-line solid pixel-art cat mascot (block style, zero border wrapping). */
 export function logoLines(p: Palette): string[] {
   return [p.brand(" ▐▙███▟▌ "), p.brand(" ▐█▀█▀█▌ "), p.brand(" ▝▀▘ ▝▀▘ ")];
 }

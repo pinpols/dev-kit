@@ -1,8 +1,7 @@
 /**
  * Configurable companion cat mascot (`CatMascot` + narrow-terminal `CatMiniFace`).
  *
- * Combines DevKit's beloved chubby head (`/\___/\` + `( ◕ ᴥ ◕ )`) with
- * Claude Code Buddy mechanics (`pinpols/claude-code-source-code@3da94d5`, `src/buddy/`):
+ * Features:
  *   - 4 curated body silhouettes: `chibi`, `drape`, `sit` (4-row), `classic`
  *   - Optional hat slot (row 0, zero wasted height when `none`):
  *       `crown`, `tophat`, `halo`, `wizard`, `beanie`, `propeller`
@@ -60,7 +59,7 @@ const HAT_ART: Record<Exclude<CatHat, "none">, { text: string; color: string }> 
   propeller: { text: "  -+-  ", color: "#38BDF8" },
 };
 
-// Claude Code Buddy style 5-frame rising heart burst above the sprite on `pet`.
+// 5-frame rising heart burst above the sprite on `pet`.
 const PET_HEARTS = ["  ♥   ♥  ", " ♥ ♥   ♥ ", "♥  ♥  ♥  ", "♥ ♥     ♥", "·   ·  · "] as const;
 
 export const CAT_STAGE_WIDTH = 20;
@@ -659,7 +658,7 @@ export function buildCatFrame(
   };
 }
 
-/** Compact 1-line face for narrow terminals (< 78 cols), inspired by Claude Buddy `renderFace`. */
+/** Compact 1-line face for narrow terminals (< 78 cols). */
 export function buildCompactFace(mood: CatMood, tick: number): { text: string; color: string } {
   const alt = tick % 2 === 0;
   if (mood === "working") return { text: alt ? "=◑ᴥ◑=»" : "=◐ᴥ◐=›", color: "#38BDF8" };

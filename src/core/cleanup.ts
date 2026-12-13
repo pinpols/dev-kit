@@ -1,6 +1,5 @@
 /**
- * Centralized graceful-shutdown cleanup registry (borrowed from Claude Code's
- * `src/utils/cleanupRegistry.ts` @ 3da94d5).
+ * Centralized graceful-shutdown cleanup registry.
  *
  * Keeps cleanup registration decoupled from `main.ts` so locks, subprocesses,
  * and temporary resources can register teardown hooks without import cycles.

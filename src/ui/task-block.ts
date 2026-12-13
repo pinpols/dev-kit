@@ -1,6 +1,6 @@
 /**
- * Pure terminal renderers for completed task blocks (with Claude-Code `⎿`
- * tree connector and smart collapse), task tables, and report path extraction.
+ * Pure terminal renderers for completed task blocks (with `⎿` tree connector
+ * and smart collapse), task tables, and report path extraction.
  *
  * Shared across workbench UI and tests; zero stdout/stderr I/O.
  */

@@ -1,6 +1,5 @@
 /**
- * Bounded circular buffer primitives (borrowed from Claude Code's
- * `src/utils/CircularBuffer.ts` @ 3da94d5).
+ * Bounded circular buffer primitives.
  *
  * Used for keeping the most recent log entries or stderr tail bytes without
  * unbounded memory growth when external tools emit huge error output.

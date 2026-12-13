@@ -1,7 +1,7 @@
 /**
  * Privacy-safe command usage ranking backed by SQLite.
  *
- * Mirrors Claude Code's `skillUsageTracking.ts` (`3da94d5`):
+ * Design invariants:
  *   - Stores ONLY normalized command IDs (e.g. "/skills scan"), NEVER arguments,
  *     file paths, search queries, or confirmation answers.
  *   - 60-second per-command write debounce avoids redundant SQLite I/O.

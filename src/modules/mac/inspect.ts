@@ -64,7 +64,7 @@ export function parseDockerPs(raw: string): Check[] {
   if (lines.length === 0) {
     return [{ name: "docker", status: "OK", detail: "当前没有本机容器" }];
   }
-  return lines.map((line) => {
+  const rows: Check[] = lines.map((line) => {
     const [name = "?", image = "?", statusText = "?", ports = ""] = line.split("\t");
     const kind = MIDDLEWARE_HINTS.find(([re]) => re.test(`${name} ${image}`))?.[1];
     const running = /^Up\b/i.test(statusText);
@@ -74,12 +74,15 @@ export function parseDockerPs(raw: string): Check[] {
     const portPart = ports ? ` · ${ports}` : "";
     const detail = `${tag}${image} · ${statusText}${portPart}`;
     const hint = unhealthy
-      ? `docker logs --tail 50 ${name}`
+      ? `容器不健康，可运行 docker logs --tail 50 ${name} 排查`
       : !running
-        ? `如需启动: docker start ${name}；不再需要可 docker rm ${name}`
+        ? "已停止容器可按需 docker start <name> 启动，或 docker container prune 批量清理"
         : undefined;
     return hint ? { name, status, detail, hint } : { name, status, detail };
   });
+  const rank = (s: string) => (s === "ERROR" ? 0 : s === "OK" ? 1 : 2);
+  rows.sort((a, b) => rank(a.status) - rank(b.status));
+  return rows;
 }
 
 /** 只读查看本机 Docker 容器（识别 PG / Valkey / Kafka / MinIO 状态与端口）。 */

@@ -15,7 +15,8 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, resolve } from "node:path";
 import { Box, render, Text, useApp, useInput, useStdout, useWindowSize } from "ink";
-import { useEffect, useMemo, useRef, useState } from "react";
+import type React from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { executeCaptured } from "../cli/dispatch.ts";
 import { parse } from "../cli/parse.ts";
 import type { Registry } from "../cli/registry.ts";
@@ -57,7 +58,126 @@ function formatFromPath(path: string): string {
 }
 
 const PAGE_SIZE = 8;
+const COLLAPSE_THRESHOLD = 16;
+const COLLAPSE_HEAD = 10;
+const COLLAPSE_TAIL = 4;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+// Claude-Code Buddy style idle sequence: calm rest, occasional ear wiggle, rare blink.
+const IDLE_SEQ = [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0] as const;
+
+type CatMood = "idle" | "working" | "happy" | "warn" | "error";
+
+function CatMascot({ mood, tick }: { mood: CatMood; tick: number }) {
+  let ears = " /\\___/\\ ";
+  let face: React.ReactNode = (
+    <Text>
+      <Text color="#F59E0B">(</Text> <Text color="#FEF3C7">◕</Text> <Text color="#FB7185">ᴥ</Text>{" "}
+      <Text color="#FEF3C7">◕</Text> <Text color="#F59E0B">)</Text>
+    </Text>
+  );
+  let paws: React.ReactNode = (
+    <Text>
+      <Text color="#F59E0B"> ╰─</Text>
+      <Text color="#38BDF8">═══</Text>
+      <Text color="#F59E0B">─╯ </Text>
+    </Text>
+  );
+  let earColor = "#F59E0B";
+
+  if (mood === "working") {
+    const step = tick % 4;
+    ears = step % 2 === 0 ? " /\\___/\\ " : " ╱\\___/╲ ";
+    const eyeL = step === 1 ? "◐" : step === 3 ? "◑" : "◕";
+    const eyeR = step === 1 ? "◐" : step === 3 ? "◑" : "◕";
+    face = (
+      <Text>
+        <Text color="#F59E0B">(</Text> <Text color="#38BDF8">{eyeL}</Text>{" "}
+        <Text color="#FB7185">ᴥ</Text> <Text color="#38BDF8">{eyeR}</Text>{" "}
+        <Text color="#F59E0B">)</Text>
+      </Text>
+    );
+    const keys = step % 2 === 0 ? "▪═▪" : "═▪═";
+    paws = (
+      <Text>
+        <Text color="#F59E0B"> ╰─</Text>
+        <Text color="#38BDF8" bold>
+          {keys}
+        </Text>
+        <Text color="#F59E0B">─╯ </Text>
+      </Text>
+    );
+  } else if (mood === "happy") {
+    earColor = "#34D399";
+    ears = " /\\___/\\ ";
+    face = (
+      <Text>
+        <Text color="#34D399">(</Text> <Text color="#FEF3C7">^</Text> <Text color="#FB7185">ᴥ</Text>{" "}
+        <Text color="#FEF3C7">^</Text> <Text color="#34D399">)</Text>
+      </Text>
+    );
+    paws = (
+      <Text>
+        <Text color="#34D399"> ╰─</Text>
+        <Text color="#34D399">✦✓✦</Text>
+        <Text color="#34D399">─╯ </Text>
+      </Text>
+    );
+  } else if (mood === "warn") {
+    earColor = "#FBBF24";
+    ears = " ╱\\___/╲ ";
+    face = (
+      <Text>
+        <Text color="#FBBF24">(</Text> <Text color="#FBBF24">◉</Text> <Text color="#FB7185">ᴥ</Text>{" "}
+        <Text color="#FBBF24">◉</Text> <Text color="#FBBF24">)</Text>
+      </Text>
+    );
+    paws = (
+      <Text>
+        <Text color="#FBBF24"> ╰─</Text>
+        <Text color="#FBBF24">═!═</Text>
+        <Text color="#FBBF24">─╯ </Text>
+      </Text>
+    );
+  } else if (mood === "error") {
+    earColor = "#F43F5E";
+    ears = " /\\___/\\ ";
+    face = (
+      <Text>
+        <Text color="#F43F5E">(</Text> <Text color="#F43F5E">×</Text> <Text color="#FB7185">ᴥ</Text>{" "}
+        <Text color="#F43F5E">×</Text> <Text color="#F43F5E">)</Text>
+      </Text>
+    );
+    paws = (
+      <Text>
+        <Text color="#F43F5E"> ╰─</Text>
+        <Text color="#F43F5E">═✕═</Text>
+        <Text color="#F43F5E">─╯ </Text>
+      </Text>
+    );
+  } else {
+    const frame = IDLE_SEQ[tick % IDLE_SEQ.length]!;
+    if (frame === 1) ears = " ╱\\___/╲ ";
+    if (frame === 2) {
+      face = (
+        <Text>
+          <Text color="#F59E0B">(</Text> <Text color="#FEF3C7">-</Text>{" "}
+          <Text color="#FB7185">ᴥ</Text> <Text color="#FEF3C7">-</Text>{" "}
+          <Text color="#F59E0B">)</Text>
+        </Text>
+      );
+    }
+  }
+
+  return (
+    <Box flexDirection="column" alignItems="flex-end">
+      <Text color={earColor} bold>
+        {ears}
+      </Text>
+      {face}
+      {paws}
+    </Box>
+  );
+}
 const QUICK_BAR_CMDS: readonly { cmd: string; label: string }[] = [
   { cmd: "skills scan", label: "skills scan" },
   { cmd: "skills unify check", label: "unify" },
@@ -70,9 +190,6 @@ const QUICK_BAR_CMDS: readonly { cmd: string; label: string }[] = [
 ];
 
 function printWelcomeHeader(statusText: string | null, cwd: string): void {
-  const amber = (s: string) => `\x1b[1;38;2;245;158;11m${s}\x1b[0m`;
-  const cream = (s: string) => `\x1b[38;2;254;243;199m${s}\x1b[0m`;
-  const pink = (s: string) => `\x1b[38;2;251;113;133m${s}\x1b[0m`;
   const white = (s: string) => `\x1b[1;38;2;248;250;252m${s}\x1b[0m`;
   const slate = (s: string) => `\x1b[38;2;148;163;184m${s}\x1b[0m`;
   const muted = (s: string) => `\x1b[38;2;100;116;139m${s}\x1b[0m`;
@@ -80,9 +197,8 @@ function printWelcomeHeader(statusText: string | null, cwd: string): void {
 
   const lines = [
     "",
-    `   ${amber("/\\___/\\")}    ${white("DevKit")} ${slate(`v${VERSION}`)}`,
-    `  ${amber("(")} ${cream("◕")} ${pink("ᴥ")} ${cream("◕")} ${amber(")")}   ${slate("多 Agent 安全与开发工作站中控台")}`,
-    `   ${amber("╰─")}${sky("═══")}${amber("─╯")}    ${muted(tildePath(cwd))}`,
+    `  ${white("DevKit")} ${slate(`v${VERSION}`)}  ${muted("·")}  ${slate("多 Agent 安全与开发工作站中控台")}`,
+    `  ${sky(tildePath(cwd))}`,
     "",
   ];
   if (statusText) {
@@ -131,8 +247,23 @@ function WorkbenchApp({
   const prevCwdRef = useRef(cwd);
   const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const [quickIdx, setQuickIdx] = useState(-1); // >= 0 when cycling horizontal quick-bar via ←/→
+  const [moodOverride, setMoodOverride] = useState<CatMood | null>(null);
   const [tick, setTick] = useState(0);
   const lastEscAtRef = useRef(0);
+  const lastFinishedTaskIdRef = useRef<string | null>(null);
+  const moodTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flashMood = useCallback((m: CatMood) => {
+    setMoodOverride(m);
+    if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
+    moodTimerRef.current = setTimeout(() => setMoodOverride(null), 3500);
+  }, []);
+  useEffect(
+    () => () => {
+      if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
+    },
+    [],
+  );
 
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showNotice = (tone: "ok" | "warn" | "err", text: string) => {
@@ -158,6 +289,14 @@ function WorkbenchApp({
     const unsub = tm.subscribe((task, event) => {
       setRunningTasks([...tm.running()]);
       if (event === "finish") {
+        lastFinishedTaskIdRef.current = task.id;
+        flashMood(
+          task.state === "done"
+            ? "happy"
+            : task.state === "cancelled" || task.exitCode === 1 || task.exitCode === 3
+              ? "warn"
+              : "error",
+        );
         // Track generated report files for multi-task `open` picker
         const paths = extractReportPaths(task.stdout);
         if (paths.length > 0) {
@@ -200,9 +339,26 @@ function WorkbenchApp({
         if (bodyRaw) {
           const bodyLines = bodyRaw.split("\n");
           const connector = "\x1b[38;2;71;85;105m⎿\x1b[0m";
-          parts.push(`  ${connector} ${bodyLines[0]!.trimStart()}`);
-          for (const line of bodyLines.slice(1)) {
-            parts.push(`    ${line.startsWith("  ") ? line.slice(2) : line}`);
+          const renderBodyLine = (line: string, first: boolean) =>
+            first
+              ? `  ${connector} ${line.trimStart()}`
+              : `    ${line.startsWith("  ") ? line.slice(2) : line}`;
+
+          if (bodyLines.length > COLLAPSE_THRESHOLD) {
+            const hidden = bodyLines.length - COLLAPSE_HEAD - COLLAPSE_TAIL;
+            bodyLines.slice(0, COLLAPSE_HEAD).forEach((l, idx) => {
+              parts.push(renderBodyLine(l, idx === 0));
+            });
+            parts.push(
+              `    \x1b[38;2;100;116;139m… 已折叠 ${hidden} 行 · 按 Ctrl+O 展开全部（或 tasks show ${task.id}）\x1b[0m`,
+            );
+            for (const l of bodyLines.slice(-COLLAPSE_TAIL)) {
+              parts.push(renderBodyLine(l, false));
+            }
+          } else {
+            bodyLines.forEach((l, idx) => {
+              parts.push(renderBodyLine(l, idx === 0));
+            });
           }
         }
         writeScrollback(`${parts.join("\n")}\n\n`);
@@ -212,14 +368,13 @@ function WorkbenchApp({
       unsub();
       tm.cancelAll();
     };
-  }, [writeScrollback]);
+  }, [writeScrollback, flashMood]);
 
-  // Update spinner & elapsed clock at a calm 500ms cadence while tasks run.
+  // Calm 500ms animation tick for the companion cat (blinking, typing paws, spinner).
   useEffect(() => {
-    if (runningTasks.length === 0) return;
     const id = setInterval(() => setTick((t) => t + 1), 500);
     return () => clearInterval(id);
-  }, [runningTasks.length]);
+  }, []);
 
   const { prefixLen, items } = useMemo(() => {
     if (dismissed || histPos >= 0 || !buf.trim()) {
@@ -322,14 +477,15 @@ function WorkbenchApp({
       );
       return;
     }
-    if (sub === "show" && words[2]) {
-      const t = tm.get(words[2]);
+    if (sub === "show") {
+      const targetId = words[2] ?? lastFinishedTaskIdRef.current;
+      const t = targetId ? tm.get(targetId) : undefined;
       if (!t) {
-        showNotice("err", `未找到任务 ${words[2]}`);
+        showNotice("err", targetId ? `未找到任务 ${targetId}` : "尚无已完成的任务可展开");
         return;
       }
       const body = [
-        `  \x1b[1;38;2;248;250;252m任务 ${t.id}\x1b[0m · ${t.command} · ${t.state} · ${formatElapsed(t.startedAt, t.finishedAt)}`,
+        `  \x1b[1;38;2;248;250;252m展开任务 ${t.id}\x1b[0m · ${t.command} · ${t.state} · ${formatElapsed(t.startedAt, t.finishedAt)}`,
         t.stdout.trimEnd() || "  (无输出)",
         t.stderr.trimEnd(),
       ]
@@ -626,6 +782,11 @@ function WorkbenchApp({
         return;
       }
 
+      if (key.ctrl && input === "o") {
+        handleTasksBuiltin(["tasks", "show"]);
+        return;
+      }
+
       if (key.ctrl && input === "l") {
         void suspendTerminal(() => {
           process.stdout.write("\x1b[2J\x1b[H");
@@ -842,201 +1003,216 @@ function WorkbenchApp({
   const belowCount = Math.max(0, items.length - (windowStart + visibleItems.length));
   const spin = SPINNER[tick % SPINNER.length]!;
 
+  const catMood: CatMood = runningTasks.length > 0 ? "working" : (moodOverride ?? "idle");
+  const showCat = cols >= 76 && visibleItems.length === 0;
+  const mainWidth = showCat ? cols - 13 : cols;
+
   return (
-    <Box flexDirection="column" width={cols}>
-      {/* Live non-blocking background task bar (compact <= 55 cols so window shrink never reflows) */}
-      {runningTasks.length > 0 && (
-        <Box flexDirection="column" width={cols} paddingLeft={2} paddingRight={1}>
-          {runningTasks.map((t) => {
-            const cleanProg = t.progress.replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/, "");
-            const m = cleanProg.match(/(\d+\/\d+\s*\(\d+%\))(?:\s*·\s*(缓存\s*\d+))?/);
-            const compact = m
-              ? [m[1], m[2]].filter(Boolean).join(" · ")
-              : fitVisible(cleanProg, Math.max(12, Math.min(30, cols - 30))).trimEnd();
-            const idPrefix = runningTasks.length > 1 ? `[${t.id}] ` : "";
-            return (
-              <Text key={t.id} wrap="truncate-end">
-                <Text color="#38BDF8">{spin} </Text>
-                <Text color="#F8FAFC" bold>
-                  {idPrefix}
-                  {t.command}
-                </Text>{" "}
-                <Text color="#38BDF8">进行中</Text>
-                {compact ? <Text color="#94A3B8"> · {compact}</Text> : null}{" "}
-                <Text color="#64748B">({formatElapsed(t.startedAt)})</Text>
-              </Text>
-            );
-          })}
-        </Box>
-      )}
-
-      {/* Subtle Claude-Code-style History X/Y bar while stepping with ↑/↓ */}
-      {histPos >= 0 && historyRef.current.length > 0 && (
-        <Box paddingLeft={2} paddingRight={1}>
-          <Text color="#475569">
-            ──{" "}
-            <Text color="#94A3B8">
-              History {historyRef.current.length - histPos}/{historyRef.current.length}
-            </Text>{" "}
-            {"─".repeat(Math.max(12, Math.min(84, cols - 22)))}
-          </Text>
-        </Box>
-      )}
-
-      {/* Clean borderless prompt aligned to 2-space left gutter */}
-      <Box
-        width={cols}
-        paddingLeft={2}
-        paddingRight={1}
-        marginTop={runningTasks.length > 0 ? 1 : 0}
-      >
-        <Text wrap="truncate-start">
-          {modulePath.length > 0 && (
-            <Text color="#F8FAFC" bold>
-              {modulePath.join(" / ")}{" "}
-            </Text>
-          )}
-          <Text color="#38BDF8" bold>
-            ❯{" "}
-          </Text>
-          {buf.length === 0 ? (
-            <>
-              <Text inverse> </Text>
-              <Text color="#64748B">
-                {runningTasks.length > 0
-                  ? "任务运行中，可继续输入命令…"
-                  : recentReports.length > 0
-                    ? `输入 open 打开最新报告 (${recentReports[0]!.command} · ${recentReports[0]!.format})${recentReports.length > 1 ? `，或 open 选编号` : ""}`
-                    : "直接输入命令（或 / 浏览全部）"}
-              </Text>
-            </>
-          ) : (
-            <>
-              <Text color="#F8FAFC">{beforeCursor}</Text>
-              <Text inverse color="#F8FAFC">
-                {atCursor}
-              </Text>
-              <Text color="#F8FAFC">{afterCursor}</Text>
-            </>
-          )}
-        </Text>
-      </Box>
-
-      {/* Scrollable candidate dropdown OR bottom status bar */}
-      {visibleItems.length > 0 ? (
-        <Box flexDirection="column" width="100%" paddingLeft={2} paddingRight={1}>
-          {visibleItems.map(([name, desc], offset) => {
-            const realIdx = windowStart + offset;
-            const isSel = realIdx === selected;
-            const paddedName = name + " ".repeat(Math.max(0, nameW - Bun.stringWidth(name)));
-            return (
-              <Box key={name} width="100%" backgroundColor={isSel ? "#1E293B" : undefined}>
-                <Text wrap="truncate-end">
-                  <Text color={isSel ? "#38BDF8" : "#64748B"}>{isSel ? "❯ " : "  "}</Text>
-                  <Text color={isSel ? "#F8FAFC" : "#38BDF8"} bold={isSel}>
-                    {paddedName}
-                  </Text>
-                  <Text color="#94A3B8">{desc}</Text>
-                </Text>
-              </Box>
-            );
-          })}
-          <Box paddingLeft={2}>
-            <Text color="#64748B" wrap="truncate-end">
-              ↑↓ 选择 · Tab/Enter 选中 · Esc 收起
-              {items.length > PAGE_SIZE
-                ? ` · ${selected + 1}/${items.length}${aboveCount ? ` ↑${aboveCount}` : ""}${belowCount ? ` ↓${belowCount}` : ""}`
-                : ""}
-            </Text>
-          </Box>
-        </Box>
-      ) : (
-        <Box paddingLeft={2} paddingRight={1} marginTop={1}>
-          {notice ? (
-            <Text wrap="truncate-end">
-              <Text
-                color={
-                  notice.tone === "ok" ? "#34D399" : notice.tone === "warn" ? "#FBBF24" : "#FB7185"
-                }
-              >
-                {notice.tone === "ok" ? "✓ " : notice.tone === "warn" ? "▲ " : "✖ "}
-                {notice.text}
-              </Text>
-            </Text>
-          ) : buf.length === 0 && quickIdx >= 0 ? (
-            (() => {
-              const n = QUICK_BAR_CMDS.length;
-              const prev = QUICK_BAR_CMDS[(quickIdx - 1 + n) % n]!;
-              const curr = QUICK_BAR_CMDS[quickIdx]!;
-              const next = QUICK_BAR_CMDS[(quickIdx + 1) % n]!;
+    <Box flexDirection="row" width={cols} alignItems="flex-end">
+      <Box flexDirection="column" width={mainWidth}>
+        {/* Live non-blocking background task bar (compact <= 55 cols so window shrink never reflows) */}
+        {runningTasks.length > 0 && (
+          <Box flexDirection="column" width={mainWidth} paddingLeft={2} paddingRight={1}>
+            {runningTasks.map((t) => {
+              const cleanProg = t.progress.replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/, "");
+              const m = cleanProg.match(/(\d+\/\d+\s*\(\d+%\))(?:\s*·\s*(缓存\s*\d+))?/);
+              const compact = m
+                ? [m[1], m[2]].filter(Boolean).join(" · ")
+                : fitVisible(cleanProg, Math.max(12, Math.min(30, mainWidth - 30))).trimEnd();
+              const idPrefix = runningTasks.length > 1 ? `[${t.id}] ` : "";
               return (
-                <Text wrap="truncate-end">
-                  <Text color="#475569">│ … </Text>
-                  <Text color="#64748B">{prev.label}</Text>
-                  <Text color="#475569"> </Text>
-                  <Text backgroundColor="#1E293B" color="#38BDF8" bold>
-                    {` ${curr.label} `}
-                  </Text>
-                  <Text color="#475569"> </Text>
-                  <Text color="#64748B">{next.label}</Text>
-                  <Text color="#475569"> … │ </Text>
-                  <Text color="#94A3B8">Enter/Tab</Text>
-                  <Text color="#64748B"> 填入</Text>
+                <Text key={t.id} wrap="truncate-end">
+                  <Text color="#38BDF8">{spin} </Text>
+                  <Text color="#F8FAFC" bold>
+                    {idPrefix}
+                    {t.command}
+                  </Text>{" "}
+                  <Text color="#38BDF8">进行中</Text>
+                  {compact ? <Text color="#94A3B8"> · {compact}</Text> : null}{" "}
+                  <Text color="#64748B">({formatElapsed(t.startedAt)})</Text>
                 </Text>
               );
-            })()
-          ) : (
-            <Text wrap="truncate-end">
-              {cwdSwitched && (
-                <>
-                  <Text color="#38BDF8">{tildePath(currentCwd)}</Text>
-                  <Text color="#475569"> │ </Text>
-                </>
-              )}
-              {runningTasks.length > 0 && (
-                <>
-                  <Text color="#FBBF24">● {runningTasks.length} 个任务运行中</Text>
-                  <Text color="#475569"> │ </Text>
-                </>
-              )}
-              {modulePath.length > 0 && (
-                <>
-                  <Text color="#38BDF8">/{modulePath.join(" / ")}</Text>
-                  <Text color="#475569"> │ </Text>
-                </>
-              )}
-              {runningTasks.length > 0 ? (
-                <>
-                  <Text color="#94A3B8">Esc</Text>
-                  <Text color="#64748B"> 取消 · </Text>
-                  <Text color="#94A3B8">tasks</Text>
-                  <Text color="#64748B"> 任务 · </Text>
-                  <Text color="#94A3B8">exit</Text>
-                  <Text color="#64748B"> 退出</Text>
-                </>
-              ) : buf.trim().length > 0 && buf.endsWith(" ") ? (
-                <>
-                  <Text color="#94A3B8">Enter</Text>
-                  <Text color="#64748B"> 执行 · </Text>
-                  <Text color="#94A3B8">-</Text>
-                  <Text color="#64748B"> 参数 · </Text>
-                  <Text color="#94A3B8">Esc</Text>
-                  <Text color="#64748B"> 清空</Text>
-                </>
-              ) : (
-                <>
-                  <Text color="#94A3B8">←→</Text>
-                  <Text color="#64748B"> 快捷 · </Text>
-                  <Text color="#94A3B8">↑↓</Text>
-                  <Text color="#64748B"> 历史 · </Text>
-                  <Text color="#94A3B8">Tab</Text>
-                  <Text color="#64748B"> 补全 · </Text>
-                  <Text color="#94A3B8">Esc×2</Text>
-                  <Text color="#64748B"> 退出</Text>
-                </>
-              )}
+            })}
+          </Box>
+        )}
+
+        {/* Subtle Claude-Code-style History X/Y bar while stepping with ↑/↓ */}
+        {histPos >= 0 && historyRef.current.length > 0 && (
+          <Box paddingLeft={2} paddingRight={1}>
+            <Text color="#475569">
+              ──{" "}
+              <Text color="#94A3B8">
+                History {historyRef.current.length - histPos}/{historyRef.current.length}
+              </Text>{" "}
+              {"─".repeat(Math.max(12, Math.min(72, mainWidth - 22)))}
             </Text>
-          )}
+          </Box>
+        )}
+
+        {/* Clean borderless prompt aligned to 2-space left gutter */}
+        <Box
+          width={mainWidth}
+          paddingLeft={2}
+          paddingRight={1}
+          marginTop={runningTasks.length > 0 ? 1 : 0}
+        >
+          <Text wrap="truncate-start">
+            {modulePath.length > 0 && (
+              <Text color="#F8FAFC" bold>
+                {modulePath.join(" / ")}{" "}
+              </Text>
+            )}
+            <Text color="#38BDF8" bold>
+              ❯{" "}
+            </Text>
+            {buf.length === 0 ? (
+              <>
+                <Text inverse> </Text>
+                <Text color="#64748B">
+                  {runningTasks.length > 0
+                    ? "任务运行中，可继续输入命令…"
+                    : recentReports.length > 0
+                      ? `输入 open 打开最新报告 (${recentReports[0]!.command} · ${recentReports[0]!.format})${recentReports.length > 1 ? `，或 open 选编号` : ""}`
+                      : "直接输入命令（或 / 浏览全部）"}
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text color="#F8FAFC">{beforeCursor}</Text>
+                <Text inverse color="#F8FAFC">
+                  {atCursor}
+                </Text>
+                <Text color="#F8FAFC">{afterCursor}</Text>
+              </>
+            )}
+          </Text>
+        </Box>
+
+        {/* Scrollable candidate dropdown OR bottom status bar */}
+        {visibleItems.length > 0 ? (
+          <Box flexDirection="column" width="100%" paddingLeft={2} paddingRight={1}>
+            {visibleItems.map(([name, desc], offset) => {
+              const realIdx = windowStart + offset;
+              const isSel = realIdx === selected;
+              const paddedName = name + " ".repeat(Math.max(0, nameW - Bun.stringWidth(name)));
+              return (
+                <Box key={name} width="100%" backgroundColor={isSel ? "#1E293B" : undefined}>
+                  <Text wrap="truncate-end">
+                    <Text color={isSel ? "#38BDF8" : "#64748B"}>{isSel ? "❯ " : "  "}</Text>
+                    <Text color={isSel ? "#F8FAFC" : "#38BDF8"} bold={isSel}>
+                      {paddedName}
+                    </Text>
+                    <Text color="#94A3B8">{desc}</Text>
+                  </Text>
+                </Box>
+              );
+            })}
+            <Box paddingLeft={2}>
+              <Text color="#64748B" wrap="truncate-end">
+                ↑↓ 选择 · Tab/Enter 选中 · Esc 收起
+                {items.length > PAGE_SIZE
+                  ? ` · ${selected + 1}/${items.length}${aboveCount ? ` ↑${aboveCount}` : ""}${belowCount ? ` ↓${belowCount}` : ""}`
+                  : ""}
+              </Text>
+            </Box>
+          </Box>
+        ) : (
+          <Box paddingLeft={2} paddingRight={1} marginTop={1}>
+            {notice ? (
+              <Text wrap="truncate-end">
+                <Text
+                  color={
+                    notice.tone === "ok"
+                      ? "#34D399"
+                      : notice.tone === "warn"
+                        ? "#FBBF24"
+                        : "#FB7185"
+                  }
+                >
+                  {notice.tone === "ok" ? "✓ " : notice.tone === "warn" ? "▲ " : "✖ "}
+                  {notice.text}
+                </Text>
+              </Text>
+            ) : buf.length === 0 && quickIdx >= 0 ? (
+              (() => {
+                const n = QUICK_BAR_CMDS.length;
+                const prev = QUICK_BAR_CMDS[(quickIdx - 1 + n) % n]!;
+                const curr = QUICK_BAR_CMDS[quickIdx]!;
+                const next = QUICK_BAR_CMDS[(quickIdx + 1) % n]!;
+                return (
+                  <Text wrap="truncate-end">
+                    <Text color="#475569">│ … </Text>
+                    <Text color="#64748B">{prev.label}</Text>
+                    <Text color="#475569"> </Text>
+                    <Text backgroundColor="#1E293B" color="#38BDF8" bold>
+                      {` ${curr.label} `}
+                    </Text>
+                    <Text color="#475569"> </Text>
+                    <Text color="#64748B">{next.label}</Text>
+                    <Text color="#475569"> … │ </Text>
+                    <Text color="#94A3B8">Enter/Tab</Text>
+                    <Text color="#64748B"> 填入</Text>
+                  </Text>
+                );
+              })()
+            ) : (
+              <Text wrap="truncate-end">
+                {cwdSwitched && (
+                  <>
+                    <Text color="#38BDF8">{tildePath(currentCwd)}</Text>
+                    <Text color="#475569"> │ </Text>
+                  </>
+                )}
+                {runningTasks.length > 0 && (
+                  <>
+                    <Text color="#FBBF24">● {runningTasks.length} 个任务运行中</Text>
+                    <Text color="#475569"> │ </Text>
+                  </>
+                )}
+                {modulePath.length > 0 && (
+                  <>
+                    <Text color="#38BDF8">/{modulePath.join(" / ")}</Text>
+                    <Text color="#475569"> │ </Text>
+                  </>
+                )}
+                {runningTasks.length > 0 ? (
+                  <>
+                    <Text color="#94A3B8">Esc</Text>
+                    <Text color="#64748B"> 取消 · </Text>
+                    <Text color="#94A3B8">tasks</Text>
+                    <Text color="#64748B"> 任务 · </Text>
+                    <Text color="#94A3B8">exit</Text>
+                    <Text color="#64748B"> 退出</Text>
+                  </>
+                ) : buf.trim().length > 0 && buf.endsWith(" ") ? (
+                  <>
+                    <Text color="#94A3B8">Enter</Text>
+                    <Text color="#64748B"> 执行 · </Text>
+                    <Text color="#94A3B8">-</Text>
+                    <Text color="#64748B"> 参数 · </Text>
+                    <Text color="#94A3B8">Esc</Text>
+                    <Text color="#64748B"> 清空</Text>
+                  </>
+                ) : (
+                  <>
+                    <Text color="#94A3B8">←→</Text>
+                    <Text color="#64748B"> 快捷 · </Text>
+                    <Text color="#94A3B8">↑↓</Text>
+                    <Text color="#64748B"> 历史 · </Text>
+                    <Text color="#94A3B8">Ctrl+O</Text>
+                    <Text color="#64748B"> 展开 · </Text>
+                    <Text color="#94A3B8">Esc×2</Text>
+                    <Text color="#64748B"> 退出</Text>
+                  </>
+                )}
+              </Text>
+            )}
+          </Box>
+        )}
+      </Box>
+      {showCat && (
+        <Box width={13} justifyContent="flex-end" paddingRight={1}>
+          <CatMascot mood={catMood} tick={tick} />
         </Box>
       )}
     </Box>

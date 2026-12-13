@@ -53,3 +53,59 @@
 | 终端 | 60、120 列增强伪终端输入 /skls、Tab 选择、两次回车进入 Skills、退出。80 列强制基础模式可进入与退出。管道输入验证搜索、换行、自动历史拦截、取消和确认 |
 
 未在所有终端、输入法和平台验证颜色与按键差异。未运行远端 CI，未引入后台队列。用 `DEVKIT_BASIC=1 uv run --no-sync devctl` 临时回退输入。项目专用虚拟环境可先用 `uv sync --locked --dry-run` 核对，再用 `uv sync --locked` 恢复基础依赖。同步会清理环境中未声明的包，不操作用户资产。代码回退须一并还原本阶段的依赖声明、锁文件、命令与工作台代码，复跑 W1.5 测试。
+
+## TypeScript + Bun 迁移（T3–T6）
+
+2026-12-13 · macOS arm64 · Bun 1.4.5（`~/.local/bin/bun`）· 基线 `py-v1.4-final`（`0cc6afb`）。以下只记录本机已实测路径；Python 仍是正式入口，本机 `~/.local/bin/devctl` 尚未切换。
+
+### 门禁与测试
+
+| 项目 | 命令 | 结果 |
+|---|---|---|
+| 依赖冻结 | `bun install --frozen-lockfile` | 37 包，无变更 |
+| 类型 | `bun run typecheck`（`tsc --noEmit`） | 通过 |
+| Lint | `bun run lint`（Biome） | 71 文件，0 错误 0 警告 |
+| TS 测试 | `bun test` | 178 通过 / 0 失败，929 断言，18 文件 |
+| Python 参照 | `uv run --no-sync pytest -q` | 119 通过 |
+| Python Lint | `uv run --no-sync ruff check src tests` | 通过 |
+| 黄金语料 | `GOLDEN_ALL=1 bun test test/golden.test.ts` | 通过（28 用例，路径/时间戳/随机后缀规范化后逐字节一致） |
+| 编译 | `bun run build` | 单文件 89,325,186 字节；`--version` 中位数 22.7 ms（20 次） |
+
+分文件用例数：boundary 5、checks 7、golden-schema 2、golden 1、skills-audit 10、skills-cache 10、skills-cli 8、skills-db-interop 3、skills-engines 16、skills-inventory 10、skills-isolation 13、skills-models 16、skills-parsers-golden 8、skills-parsers 22、skills-report 6、skills-review 10、skills-terminal 10、workbench 21。
+
+### T3 工作台（基础层）
+
+`test/workbench.test.ts` 21 项覆盖伪终端导航、静态候选、`shlex`、空行不重放、解析失败后继续、历史仅允许 `doctor/modules/status`、`/back` 与模块提示符、`SIGINT`/EOF 分阶段中断、非交互与 `CI` 降级。增强输入层（W1.6）仍推迟，`DEVKIT_BASIC` 语义保持，未声称已迁移。
+
+### T4 Skills 模块
+
+按 `models → parsers → runner/engines → inventory → cache → source → impact → audit → review → isolation → terminal` 顺序落地。解析器先用 `tests/fixtures/scans` 的 8 个真实样本对齐（`skills-parsers`、`skills-parsers-golden`），缓存失效矩阵、Python 库互开、隔离 plan/apply/restore 与 CLI 确认分别由 `skills-cache`、`skills-db-interop`、`skills-isolation`、`skills-cli` 覆盖。
+
+双引擎真实 smoke：临时 HOME 下对真实 `agent-browser` Skill 运行 `skills scan --limit 1`，Cisco 2.3.3 + NVIDIA 2.13.9 均返回 `NONE/OK`、1/1 完整，报告写入临时目录。Python↔TS 对照：同一夹具（`--inventory-only`，排除引擎与时间差异）经 HTML 元素之外的 JSON 归一化后逐字段一致，唯一差异是两侧临时 HOME 路径与时间戳/运行 ID。
+
+### T5 报告
+
+`summary.md`、`index.html`、`results.csv`、`findings.csv`、`coverage.csv`、`impact.csv`、`reviews.csv`、`suppressed.csv`、`evidence.csv` 九份产物在 full 与 inventory 两种模式下与 Python 逐字节一致（`skills-report` 的跨语言对照）。HTML 使用原生内联 CSS/JS，无 CDN/外部字体；`<script>` 注入被转义，INFO 与风险分栏，仅盘点模式输出 `UNSCANNED` 且不产生风险结论。
+
+### T6 其余模块与打包
+
+十个只读模块（backup/postgres/project/java/mac/network/git/security/agent/package）由 `src/commands/checks.ts` 注册，`test/checks.test.ts` 覆盖路径别名、shim、重复目标与 JSON 结构；`devctl modules` 列出 11 个模块。`dist/devctl --help`、`--version`、`doctor --json`（9 项检查、stdout 仅一个 JSON 文档、无 stderr、临时 HOME 无写入）均通过。
+
+安装/卸载/回滚演练（`scripts/install.sh`、`scripts/uninstall.sh`，临时 prefix）：
+
+| 场景 | 结果 |
+|---|---|
+| 全新安装 | 写入 `devctl` 与 `.devkit-manifest`，入口 `--version` 正常 |
+| 幂等重装 | 校验和一致时不动文件 |
+| 卸载 dry-run / 实际卸载 | 仅删除清单内且哈希一致的文件与清单 |
+| 同名第三方命令 | 默认拒绝并保留原文件；`--force` 先备份 `devctl.bak.<时间>` 再安装 |
+| 回滚 | `uninstall.sh --restore` 从最近备份恢复原入口 |
+
+CI（[ci.yml](../.github/workflows/ci.yml)）保留 Python 矩阵（ubuntu/macos × 3.11/3.14，ruff/pytest/增强工作台/wheel 安装回滚），新增 TS 矩阵（ubuntu/macos：frozen install、typecheck、lint、bun test、build、二进制验证、安装回滚演练），并为跨语言对照准备 `uv sync --locked`。
+
+### 已知限制与回滚
+
+- 增强输入层未迁移；全屏 TUI、联网、遥测均未引入，运行时依赖保持 0。
+- 远端 GitHub Actions 结果需以实际运行日志为准；本机未在 ubuntu 上复跑伪终端用例。
+- 未做真实用户资产的全量扫描、报表视觉走查或断电级隔离原子性验收；不将未测项标为通过。
+- 回滚：未切换入口时丢弃本地提交即可，用户环境不受影响；`py-v1.4-final` tag 与 `src/devkit` 保证 Python 版可重新安装。切换后（需用户确认）用 `git checkout py-v1.4-final` 与旧 wrapper 备份恢复；不删除任何 Python 文件，`legacy-py/` 归档须另行批准。

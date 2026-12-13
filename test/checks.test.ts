@@ -1,0 +1,173 @@
+import { Database } from "bun:sqlite";
+import { expect, test } from "bun:test";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checksum, MIGRATIONS } from "../src/core/db.ts";
+import { writeReport } from "../src/core/report.ts";
+
+const MAIN = join(import.meta.dir, "../src/main.ts");
+const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), "devkit-checks-")));
+
+async function devctl(argv: string[], env: Record<string, string> = {}, home = tmp()) {
+  const p = Bun.spawn([process.execPath, MAIN, ...argv], {
+    env: { HOME: home, DEVKIT_HOME: home, PATH: "/usr/bin:/bin", CI: "", NO_COLOR: "1", ...env },
+    cwd: home,
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [out, err] = await Promise.all([
+    new Response(p.stdout).text(),
+    new Response(p.stderr).text(),
+  ]);
+  return { code: await p.exited, out, err, home };
+}
+
+test("path alias, shim and distinct targets", async () => {
+  const t = tmp();
+  const folders = ["a", "b", "shims", "c"].map((n) => {
+    mkdirSync(join(t, n));
+    return join(t, n);
+  });
+  for (const i of [0, 2, 3]) {
+    writeFileSync(join(folders[i]!, "codex"), "must not run");
+    chmodSync(join(folders[i]!, "codex"), 0o700);
+  }
+  symlinkSync(join(folders[0]!, "codex"), join(folders[1]!, "codex"));
+  const r = await devctl(["agent", "duplicates", "--json"], { PATH: folders.join(":") });
+  expect(r.code).toBe(1);
+  const row = JSON.parse(r.out).checks.find((c: any) => c.name === "codex");
+  expect(row.detail).toContain("targets=2, shims=1");
+  expect((await devctl(["package", "list", "--plain"])).code).toBe(0);
+});
+
+test("local git and permissions", async () => {
+  const t = tmp();
+  Bun.spawnSync(["git", "init", "-q", t]);
+  const env = { PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin" };
+  let r = await devctl(["git", "status", "--root", t, "--json"], env);
+  expect(r.code).toBe(0);
+  expect(JSON.parse(r.out).checks[0].detail).toBe("1");
+  const dir = join(t, ".config/devkit");
+  mkdirSync(dir, { recursive: true });
+  chmodSync(dir, 0o755);
+  writeFileSync(join(dir, "secret"), "private-marker");
+  r = await devctl(["security", "permissions", "--json"], {}, t);
+  expect(r.code).toBe(1);
+  expect(r.out).not.toContain("private-marker");
+});
+
+test("jar, mac, proxy", async () => {
+  const t = tmp();
+  const jar = join(t, "app.jar");
+  // minimal ZIP with two stored entries
+  const entry = (name: string, off: number) => {
+    const n = Buffer.from(name);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(n.length, 26);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(n.length, 28);
+    cd.writeUInt32LE(off, 42);
+    return { l: Buffer.concat([local, n]), c: Buffer.concat([cd, n]) };
+  };
+  const e1 = entry("META-INF/MANIFEST.MF", 0);
+  const e2 = entry("a.class", e1.l.length);
+  const cd = Buffer.concat([e1.c, e2.c]);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(2, 8);
+  eocd.writeUInt16LE(2, 10);
+  eocd.writeUInt32LE(cd.length, 12);
+  eocd.writeUInt32LE(e1.l.length + e2.l.length, 16);
+  writeFileSync(jar, Buffer.concat([e1.l, e2.l, cd, eocd]));
+  expect((await devctl(["java", "jar-check", jar, "--json"], {}, t)).code).toBe(0);
+  expect([0, 1]).toContain((await devctl(["mac", "doctor", "--json"], {}, t)).code);
+  const r = await devctl(["network", "proxy", "--json"], { HTTPS_PROXY: "private-marker" }, t);
+  expect(r.code).toBe(0);
+  expect(r.out).not.toContain("private-marker");
+});
+
+test("project, postgres and backup", async () => {
+  const t = tmp();
+  const db = join(t, "test.db");
+  const conn = new Database(db);
+  conn.run("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT)");
+  MIGRATIONS.forEach((m, i) => {
+    conn.run("INSERT INTO schema_migrations VALUES (?, ?)", [i + 1, checksum(m)]);
+  });
+  conn.close();
+  chmodSync(db, 0o600);
+  let r = await devctl(["backup", "verify", db, "--json"], {}, t);
+  expect(r.code).toBe(0);
+  expect(JSON.parse(r.out).checks[1].detail).toBe("0o600");
+  const bad = join(t, "bad.db");
+  const c2 = new Database(bad);
+  c2.run("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT)");
+  c2.run("INSERT INTO schema_migrations VALUES (1, 'x')");
+  c2.close();
+  expect((await devctl(["backup", "verify", bad, "--json"], {}, t)).code).not.toBe(0);
+  expect((await devctl(["backup", "verify", join(t, "none.db"), "--json"], {}, t)).code).toBe(3);
+  expect([0, 1]).toContain((await devctl(["postgres", "doctor", "--json"], {}, t)).code);
+  writeFileSync(join(t, "pom.xml"), "");
+  r = await devctl(["project", "doctor", "--root", t, "--report", "--output-dir", t], {}, t);
+  expect(r.code).toBe(1);
+  expect(readdirSync(t).some((n) => n.startsWith("devkit-project-"))).toBe(true);
+});
+
+test("report escapes and neutralises formulas", () => {
+  const t = tmp();
+  const p = writeReport([{ name: "<script>", status: "WARN", detail: "=1+1" }], t);
+  expect(readFileSync(join(p, "index.html"), "utf8")).toContain("&lt;script&gt;");
+  expect(readFileSync(join(p, "results.csv"), "utf8")).toContain("'=1+1");
+});
+
+test("doctor --json lists 9 checks", async () => {
+  const r = await devctl(["doctor", "--json"]);
+  expect(r.code).toBe(0);
+  expect(JSON.parse(r.out).checks.length).toBe(9);
+});
+
+test("modules lists the full business module surface", async () => {
+  const r = await devctl(["modules"]);
+  expect(r.code).toBe(0);
+  expect(r.out).toContain(
+    [
+      "skills: scan/review/isolate/reports",
+      "backup: verify",
+      "postgres: doctor",
+      "project: doctor",
+      "java: doctor/jar-check",
+      "mac: doctor",
+      "network: proxy",
+      "git: status",
+      "security: permissions",
+      "agent: list/duplicates",
+      "package: list/duplicates",
+    ].join("\n"),
+  );
+});
+
+test("every check leaf has --help", async () => {
+  for (const argv of [
+    ["backup", "verify"],
+    ["java", "jar-check"],
+    ["git", "status"],
+    ["agent", "list"],
+  ]) {
+    const r = await devctl([...argv, "--help"]);
+    expect(r.code).toBe(0);
+    expect(r.out.length).toBeGreaterThan(0);
+  }
+});

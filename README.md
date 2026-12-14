@@ -141,7 +141,7 @@ bun run test:coverage                           # 写入围栏单文件行覆盖
 bun run build                                   # 编译单文件至 dist/devctl，并写 .sha256
 bun run scripts/bench.ts --skills 85 --files 85 --runs 3  # 固定语料性能观测（临时目录）
 bun run bench:ci                                # CI 用的稳定项阈值
-bun run rehearse:assets                         # 复制真实 skills 子集到临时 HOME 演练
+bun run rehearse:assets --limit 5               # 复制真实 skills 子集到临时 HOME 演练（skill 内越界软链会被拒绝）
 ```
 
 黄金语料只有在审阅差异后才允许更新：`bun run golden:accept`。它保留 `parsers`、`generated_by` 等非 cases 字段，并按既有 1 空格缩进与 key 排序写回。

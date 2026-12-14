@@ -2,7 +2,7 @@
 
 2026-12-14 · 审查基线 `main@debba19a92b85d88f295f9f79bb0f08a71245718` · Bun 1.4.5
 
-**已复现 6 项，已修复待验收 6/6，已验收关闭 0/6。** 本文记录审查证据、实施顺序和 2026-12-14 的本地复核结果。阶段一、二共用下表跟踪状态；阶段三至六已按计划落地，后续整改见 [5.7](#57-2026-12-14-补充整改p0p1) 与 [5.8](#58-2026-12-14-后续整改验证面发布与维护)。六项修复已随提交 `bba7818` 推送并通过远端 CI；本轮补齐项随 `3db6b6f` 推送，远端 CLI 工作流 [49241853340](https://github.com/pinpols/devkit/actions/runs/49241853340) 在 `ubuntu-latest` 与 `macos-latest` 均通过，其中 Linux 实跑了覆盖率与性能门槛（policy 89.13%、isolation 90.36%、unify 79.31%、全仓 81.98%；盘点冷 624.4 ms、暖 99.9 ms、凭据扫描 1.8 ms）。但仍未在真实敏感资产、Windows 实机和签名发布产物上完成全部验收，因此状态保持“已修复待验收”，不把 CI 回归等同于发布验收。
+**已复现 6 项，已修复待验收 6/6，已验收关闭 0/6。** 本文记录审查证据、实施顺序和 2026-12-14 的本地复核结果。阶段一、二共用下表跟踪状态；阶段三至六已按计划落地，后续整改见 [5.7](#57-2026-12-14-补充整改p0p1)、[5.8](#58-2026-12-14-后续整改验证面发布与维护) 与 [5.9](#59-2026-12-14-演练脚本复制边界整改p1p2)。六项修复已随提交 `bba7818` 推送并通过远端 CI；本轮补齐项随 `3db6b6f` 推送，远端 CLI 工作流 [49241853340](https://github.com/pinpols/devkit/actions/runs/49241853340) 在 `ubuntu-latest` 与 `macos-latest` 均通过，其中 Linux 实跑了覆盖率与性能门槛（policy 89.13%、isolation 90.36%、unify 79.31%、全仓 81.98%；盘点冷 624.4 ms、暖 99.9 ms、凭据扫描 1.8 ms）。但仍未在真实敏感资产、Windows 实机和签名发布产物上完成全部验收，因此状态保持“已修复待验收”，不把 CI 回归等同于发布验收。
 
 ## 1. 评估与使用建议
 
@@ -138,6 +138,18 @@ P0 优先保护凭据和已有文件，P1 紧接处理误报成功和中断语�
 - **Python 兼容层文档**：新增 [`docs/python-compat.md`](python-compat.md)，说明 `pyjson.ts`、`pyutil.ts`、`models-primitives.ts` 的职责、允许依赖、禁止事项与已知差异，明确不能为“更 TypeScript”而替换排序、转义或错误消息。
 - **平台口径**：Linux 已由远端 CI `ubuntu-latest` 覆盖，macOS 由 `macos-latest` 覆盖同一套门禁；**Windows 明确不支持、未验证**，README 与本节同步。Apple 公证和 Windows Authenticode 缺少证书，仍列为未提供。
 - **本轮门禁**：`bun install --frozen-lockfile`、`bun run typecheck`、`bun run lint`（145 文件）、`bun test`（263 项 / 37 文件）、`GOLDEN_ALL=1 bun test test/golden.test.ts`（70 断言）、`bun run golden:check`、`bun run test:coverage`、`bun run bench:ci`、`bun run build` 均通过。推送后远端 [CI 49241853340](https://github.com/pinpols/devkit/actions/runs/49241853340) 在 ubuntu 与 macOS 矩阵全部成功，新加的 `golden:check` 在两端运行，覆盖率与 bench 门槛按设计只在 Linux 运行。
+
+### 5.9 2026-12-14 演练脚本复制边界整改（P1/P2）
+
+复核发现 [`scripts/rehearse-assets.ts`](../scripts/rehearse-assets.ts) 三处问题：复制时 `dereference: true` 会把 skill 内软链目标（可能在源目录之外）的文件拉进副本；部分复制失败只写 stderr，`ok` 与退出码仍表示成功；源目录只校验存在，普通文件会走到复制阶段抛栈并遗留临时目录。用合成资产复现后按下述方式整改。
+
+- **复制边界**：改为显式递归复制，不再使用 `cpSync(dereference: true)`。`--source` 的顶层条目仍允许是软链（cc-switch 布局），但只解析一次并以其真实目录作为该 skill 的根；skill 内部软链必须是相对路径且解析后仍在同一根内，绝对链接、越界链接和不支持的条目（FIFO、设备等）一律拒绝。拒绝时整个 skill 不进入演练，避免留下半份副本。
+- **完整性状态**：`copySkills` 返回 `requested/copied/failures/complete`，`steps` 新增 `copy` 步骤；任一复制失败都会删除该 skill 的半成品副本、把 `ok` 置为 `false`，并以退出码 1 结束。JSON 升到 `schema_version: 2`，新增 `copy.failed`、`copy.failures` 与 `retained`；`copy.failures` 明细包含 skill 名、skill 内相对路径和原因。
+- **源目录校验**：`checkSource` 在 `mkdtemp` 之前检查存在、是目录、可读、可解析。不存在、不可访问与非目录均返回 2 且不创建临时目录；参数错误同样返回 2，不再打印异常栈。
+- **失败副本**：失败运行保留临时 HOME，JSON 与文本输出都给出保留路径和 `rm -rf` 清理命令；只有全部步骤成功才删除临时树。被拒绝或复制失败的 skill 半成品在 `copySkill` 内即时删除，不留在保留目录中。
+- **回归**：[`test/rehearse-assets.test.ts`](../test/rehearse-assets.test.ts) 9 项覆盖正常嵌套复制、内部相对软链、悬空相对软链、越界相对软链、绝对软链、顶层软链、不支持的文件类型（FIFO）、`checkSource` 与参数校验。`bun test` 通过，`bun run typecheck`、`bun run lint`、`bun run golden:check` 通过。合成复现由「请求 2 / 成功 1 / 失败 1 / `ok: true` / exit 0」变为「`complete: false` / `ok: false` / exit 1」；普通文件作源目录由 exit 1 + 堆栈 + 遗留临时目录变为 exit 2 且无新增临时目录。
+- **真实资产小规模演练**：`bun run rehearse:assets --limit 2 --json` 复制 2 个顶层软链 skill（agent-browser、agent-desktop），`copy.complete: true`，扫描 exit 3（引擎不完整，按 warn 记录），隔离计划/执行/恢复均 ok，整体 `ok: true`，临时目录已删除。本次未做更大规模真实资产演练。
+- **已知限制**：skill 内绝对软链即使指向根内也会被拒绝，宁可漏演练也不复制根外内容；顶层软链会按设计解析到源目录之外的真实 skill 目录。脚本进入覆盖率统计后全仓 80.11%（门槛 75%），policy 89.13%、isolation 90.36%、unify 79.31% 不变。Windows 仍未验证。
 
 ## 6. 关闭规则
 

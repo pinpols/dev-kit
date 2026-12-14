@@ -993,12 +993,14 @@ OpenCode 的 OpenTUI 与 Gemini CLI 的全屏 Ink 界面与 §14.1 的红线冲�
 | 契约 | 兼容要求 | 验证方式 |
 |---|---|---|
 | SQLite 文件 | TS 可打开 Python 创建的库，反向亦然；`schema_migrations` 哈希一致；迁移失败保留旧库 | 双向打开测试，`PRAGMA integrity_check`，表结构 diff |
-| CLI | 命令路径、选项、退出码、stderr/stdout 分流不变 | 黄金契约语料（§17.8 T0） |
+| CLI | 命令路径、选项、退出码、stderr/stdout 分流不变 | 冻结的黄金契约语料（行为基线，见本节说明） |
 | JSON | stdout 仅一个文档；字段名、枚举与空列表类型不变 | 规范化后逐字段对比 |
 | 报告 | MD/HTML/CSV 内容规范化后一致；HTML 转义用例通过；不引入 CDN | 去除时间戳、路径后 diff，XSS 样本 |
 | 缓存键 | 含引擎/规则/可执行文件/参数/深度/内容/路径上下文/超时；旧缓存不迁移 | 键构成测试；首次运行视为冷缓存 |
 | 隔离 manifest | TS 可读取并恢复 Python 生成的 manifest，校验哈希，拒绝覆盖 | 临时 HOME 往返测试 |
 | 配置 | `~/.config/devkit/config.toml` 语义不变 | tomllib 与 Bun TOML 样本对拍 |
+
+黄金语料 `test/fixtures/golden/corpus.json` 冻结自 Python V1.4，现作为 CLI、SQLite schema 与引擎解析器的行为契约基线，而不是持续验证 Python 等价；回放见 `test/golden.test.ts`、`test/golden-schema.test.ts` 与 `test/skills-parsers-golden.test.ts`。生成器只保留在 `legacy-py` 分支的 `tests/golden/generate.py`，`main` 不提供重生成入口。只有确认是有意的行为变更时才更新语料，并在提交中说明原因与影响范围。
 
 两端不得同时写同一个数据库做长期并行运行；双跑期只读对照，或各用独立 `DEVKIT_HOME`。
 
@@ -1054,7 +1056,7 @@ T0 的六项探针（任何一项失败即为方案风险）：
 
 **Python 基线**：`pytest` 119 通过（含新增语料一致性测试），`ruff` 通过。
 
-**黄金契约语料**：[`tests/golden/generate.py`](../tests/golden/generate.py) 在临时 HOME 内运行 28 个命令用例并记录退出码、stdout、stderr（路径、时间戳、随机后缀已规范化）；另含数据库 schema 导出、迁移 SHA-256 及 8 个真实扫描样本的解析结果。连续两次生成完全一致，产物为 [`tests/golden/corpus/corpus.json`](../tests/golden/corpus/corpus.json)。依赖本机环境的用例（`doctor`、`agent`、`package`、`mac`、`network`、`security`、`postgres`）只比较退出码类别与 JSON 结构。
+**黄金契约语料**：T0 生成器 `tests/golden/generate.py`（现仅存于 `legacy-py` 分支）在临时 HOME 内运行 29 个命令用例并记录退出码、stdout、stderr（路径、时间戳、随机后缀已规范化）；另含数据库 schema 导出、迁移 SHA-256 及 8 个真实扫描样本的解析结果。连续两次生成完全一致。语料现位于 [`test/fixtures/golden/corpus.json`](../test/fixtures/golden/corpus.json)，用途与更新规则见 §17.7。依赖本机环境的用例（`doctor`、`agent`、`package`、`mac`、`network`、`security`、`postgres`）只比较退出码类别与 JSON 结构。
 
 | 探针 | 结果 | 结论与约束 |
 |---|---|---|

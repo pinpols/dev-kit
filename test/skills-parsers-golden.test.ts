@@ -4,7 +4,7 @@ import { parseCisco, parseNvidia } from "../src/modules/skills/parsers.ts";
 import corpus from "./fixtures/golden/corpus.json";
 import { fixtureBytes } from "./skills-helpers.ts";
 
-// Mirrors tests/golden/generate.py parser_corpus() ser(): dataclass fields in
+// Mirrors legacy-py tests/golden/generate.py parser_corpus() ser(): dataclass fields in
 // order, enums as .value (already plain strings here), sets sorted.
 function ser(o: unknown): unknown {
   if (Array.isArray(o)) return o.map(ser);

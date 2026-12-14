@@ -70,7 +70,7 @@
 | TS 测试 | `bun test` | 178 通过 / 0 失败，929 断言，18 文件 |
 | Python 参照 | `uv run --no-sync pytest -q` | 119 通过 |
 | Python Lint | `uv run --no-sync ruff check src tests` | 通过 |
-| 黄金语料 | `GOLDEN_ALL=1 bun test test/golden.test.ts` | 通过（28 用例，路径/时间戳/随机后缀规范化后逐字节一致） |
+| 黄金语料 | `GOLDEN_ALL=1 bun test test/golden.test.ts` | 通过（29 用例，路径/时间戳/随机后缀规范化后逐字节一致；冻结自 Python V1.4 的行为基线） |
 | 编译 | `bun run build` | 单文件 89,325,186 字节；`--version` 中位数 22.7 ms（20 次） |
 
 分文件用例数：boundary 5、checks 7、golden-schema 2、golden 1、skills-audit 10、skills-cache 10、skills-cli 8、skills-db-interop 3、skills-engines 16、skills-inventory 10、skills-isolation 13、skills-models 16、skills-parsers-golden 8、skills-parsers 22、skills-report 6、skills-review 10、skills-terminal 10、workbench 21。

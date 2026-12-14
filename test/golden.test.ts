@@ -1,6 +1,7 @@
 /**
- * Replays the frozen golden contract corpus (test/fixtures/golden/corpus.json)
- * against the TypeScript CLI. Cases move into PORTED as their phase lands.
+ * Replays the frozen behavioural-contract corpus (test/fixtures/golden/corpus.json)
+ * against the TypeScript CLI. The corpus was frozen from Python V1.4 and now guards
+ * CLI output drift; update it only when intentionally accepting a behaviour change.
  */
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
@@ -22,7 +23,7 @@ const ENV_EXIT = new Set([
   "agent_list",
   "package_list",
 ]);
-// corpus.json is key-sorted; cases are order-dependent (tests/golden/generate.py CASES order).
+// corpus.json is key-sorted; cases are order-dependent (legacy-py tests/golden/generate.py CASES order).
 const ORDER = [
   "version",
   "modules",

@@ -14,7 +14,7 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { Box, render, Text, useApp, useInput, useStdout, useWindowSize } from "ink";
+import { render, useApp, useInput, useStdout, useWindowSize } from "ink";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { executeCaptured } from "../cli/dispatch.ts";
 import { parse } from "../cli/parse.ts";
@@ -30,65 +30,17 @@ import {
   formatTaskList,
   type SessionReport,
 } from "../ui/task-block.ts";
-import { fitVisible, tildePath } from "../ui/theme.ts";
-import { VERSION } from "../version.ts";
+import { tildePath } from "../ui/theme.ts";
 import { workbenchSuggestions } from "./candidates.ts";
-import {
-  CAT_HAT_LABELS,
-  CAT_STAGE_WIDTH,
-  CAT_STYLE_LABELS,
-  CatMascot,
-  CatMiniFace,
-  type CatMood,
-  type MascotSettings,
-  nextCatHat,
-  nextCatStyle,
-  parseCatHat,
-  parseCatStyle,
-  pickRandomCatHat,
-  pickRandomCatStyle,
-  resolveMascotSettings,
-} from "./cat-mascot.tsx";
-import { ConfirmCard, type PendingConfirmation } from "./confirm-card.tsx";
+import { type MascotSettings, resolveMascotSettings } from "./cat-mascot.tsx";
+import type { PendingConfirmation } from "./confirm-card.tsx";
 import type { Session } from "./session.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
-import { formatElapsed, TaskManager, type TaskRecord } from "./tasks.ts";
+import { TaskManager, type TaskRecord } from "./tasks.ts";
+import { QUICK_BAR_CMDS, SPINNER } from "./ui-constants.ts";
+import { type MascotApi, useMascot } from "./use-mascot.ts";
 import { useTaskFeed } from "./use-task-feed.ts";
-
-const PAGE_SIZE = 8;
-const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
-const QUICK_BAR_CMDS: readonly { cmd: string; label: string }[] = [
-  { cmd: "skills scan", label: "skills scan" },
-  { cmd: "skills unify check", label: "unify" },
-  { cmd: "agent mcp", label: "mcp" },
-  { cmd: "agent rules", label: "rules" },
-  { cmd: "security ports", label: "ports" },
-  { cmd: "mac containers", label: "containers" },
-  { cmd: "mac disk", label: "disk" },
-  { cmd: "git overview", label: "git" },
-];
-
-function printWelcomeHeader(statusText: string | null, cwd: string): void {
-  const white = (s: string) => `\x1b[1;38;2;248;250;252m${s}\x1b[0m`;
-  const slate = (s: string) => `\x1b[38;2;148;163;184m${s}\x1b[0m`;
-  const muted = (s: string) => `\x1b[38;2;100;116;139m${s}\x1b[0m`;
-  const border = (s: string) => `\x1b[38;2;51;65;85m${s}\x1b[0m`;
-  const sky = (s: string) => `\x1b[1;38;2;56;189;248m${s}\x1b[0m`;
-  const indigo = (s: string) => `\x1b[1;38;2;129;140;248m${s}\x1b[0m`;
-
-  const barW = Math.min(68, Math.max(36, (process.stdout.columns || 80) - 6));
-  const lines = [
-    "",
-    `  ${sky("╭──╮")}  ${white("DevKit")} ${slate(`v${VERSION}`)}  ${muted("·")}  ${slate("多 Agent 安全与开发工作站中控台")}`,
-    `  ${indigo("╰")}${sky("❯")}${white("_")}${indigo("╯")}  ${muted(tildePath(cwd))}`,
-    `  ${border("─".repeat(barW))}`,
-  ];
-  if (statusText) {
-    lines.push(`  ${muted(statusText)}`);
-  }
-  lines.push("");
-  process.stdout.write(`${lines.join("\n")}\n`);
-}
+import { printWelcomeHeader, WorkbenchView } from "./workbench-view.tsx";
 
 function WorkbenchApp({
   registry,
@@ -137,47 +89,12 @@ function WorkbenchApp({
   const [currentCwd, setCurrentCwd] = useState(cwd);
   const [cwdSwitched, setCwdSwitched] = useState(false);
   const prevCwdRef = useRef(cwd);
-  const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const [quickIdx, setQuickIdx] = useState(-1); // >= 0 when cycling horizontal quick-bar via ←/→
-  const [moodOverride, setMoodOverride] = useState<CatMood | null>(null);
-  const [mascotEnabled, setMascotEnabled] = useState(initialMascot.enabled);
-  const [catStyle, setCatStyle] = useState(initialMascot.style);
-  const [catHat, setCatHat] = useState(initialMascot.hat);
-  const [petStartTick, setPetStartTick] = useState<number | null>(null);
-  const [tick, setTick] = useState(0);
   const lastEscAtRef = useRef(0);
-  const lastActivityAtRef = useRef(Date.now());
   const lastFinishedTaskIdRef = useRef<string | null>(null);
-  const moodTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const flashMood = useCallback((m: CatMood) => {
-    setMoodOverride(m);
-    if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
-    moodTimerRef.current = setTimeout(() => setMoodOverride(null), 3500);
-  }, []);
-  useEffect(
-    () => () => {
-      if (moodTimerRef.current) clearTimeout(moodTimerRef.current);
-    },
-    [],
-  );
-
-  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showNotice = useCallback(
-    (tone: "ok" | "warn" | "err", text: string) => {
-      setNotice({ tone, text });
-      flashMood(tone === "ok" ? "happy" : tone === "warn" ? "warn" : "error");
-      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-      noticeTimerRef.current = setTimeout(() => setNotice(null), 4500);
-    },
-    [flashMood],
-  );
-  useEffect(
-    () => () => {
-      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    },
-    [],
-  );
+  // The mascot hook owns notice/mood timers; `onFinish` below may fire before
+  // the next render, so it reaches the latest API through a ref.
+  const mascotRef = useRef<MascotApi | null>(null);
 
   const prevSelectedKeyRef = useRef<string | null>(null);
   const historyRef = useRef<string[]>([...initialHistory]);
@@ -188,9 +105,9 @@ function WorkbenchApp({
   const { runningTasks, refresh: refreshRunningTasks } = useTaskFeed({
     manager: taskManagerRef.current,
     onFinish: (task) => {
-      lastActivityAtRef.current = Date.now();
+      mascotRef.current?.markActivity();
       lastFinishedTaskIdRef.current = task.id;
-      flashMood(
+      mascotRef.current?.flashMood(
         task.state === "done"
           ? "happy"
           : task.state === "cancelled" || task.exitCode === 1 || task.exitCode === 3
@@ -215,12 +132,8 @@ function WorkbenchApp({
     },
   });
 
-  // Snappy 260ms cadence while tasks sprint, calm 550ms when idle/typing.
-  const tickMs = runningTasks.length > 0 ? 260 : 550;
-  useEffect(() => {
-    const id = setInterval(() => setTick((t) => t + 1), tickMs);
-    return () => clearInterval(id);
-  }, [tickMs]);
+  const mascot = useMascot({ initial: initialMascot, active: runningTasks.length > 0 });
+  mascotRef.current = mascot;
 
   const { prefixLen, items } = useMemo(() => {
     if (dismissed || histPos >= 0 || !buf.trim()) {
@@ -317,7 +230,7 @@ function WorkbenchApp({
     const sub = words[1];
     if (sub === "cancel") {
       const target = tm.cancel(words[2]);
-      showNotice(
+      mascot.showNotice(
         "warn",
         target ? `已请求取消任务 ${target.id} (${target.command})` : "当前没有运行中的任务",
       );
@@ -327,7 +240,7 @@ function WorkbenchApp({
       const targetId = words[2] ?? lastFinishedTaskIdRef.current;
       const t = targetId ? tm.get(targetId) : undefined;
       if (!t) {
-        showNotice("err", targetId ? `未找到任务 ${targetId}` : "尚无已完成的任务可展开");
+        mascot.showNotice("err", targetId ? `未找到任务 ${targetId}` : "尚无已完成的任务可展开");
         return;
       }
       writeScrollback(`${formatTaskBlock(t, { collapse: false })}\n\n`);
@@ -335,7 +248,7 @@ function WorkbenchApp({
     }
     const all = tm.list();
     if (all.length === 0) {
-      showNotice("warn", "本次会话暂无后台任务记录");
+      mascot.showNotice("warn", "本次会话暂无后台任务记录");
       return;
     }
     writeScrollback(`${formatTaskList(all)}\n\n`);
@@ -359,7 +272,7 @@ function WorkbenchApp({
     }
 
     if (trimmed.startsWith("/ ")) {
-      showNotice("warn", "请输入命令名，或直接输入 / 浏览全部命令");
+      mascot.showNotice("warn", "请输入命令名，或直接输入 / 浏览全部命令");
       return;
     }
 
@@ -370,7 +283,7 @@ function WorkbenchApp({
       words = shlexSplit(commandBody);
     } catch (e) {
       if (e instanceof ShlexError) {
-        showNotice("err", "引号或转义未完成");
+        mascot.showNotice("err", "引号或转义未完成");
         return;
       }
       throw e;
@@ -381,91 +294,10 @@ function WorkbenchApp({
       return;
     }
 
-    if (words[0] === "pet") {
-      setPetStartTick(tick);
-      flashMood("purring");
-      setNotice({ tone: "ok", text: "咪呜~ ♥" });
-      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-      noticeTimerRef.current = setTimeout(() => setNotice(null), 3500);
-      return;
-    }
-
-    if (words[0] === "cat") {
-      const sub = words[1]?.toLowerCase();
-      if (!sub) {
-        const next = nextCatStyle(catStyle);
-        setMascotEnabled(true);
-        setCatStyle(next);
-        showNotice(
-          "ok",
-          `小猫皮肤：${CAT_STYLE_LABELS[next]} (${next}) · 帽子：${CAT_HAT_LABELS[catHat]}`,
-        );
-        return;
-      }
-      if (sub === "off" || sub === "hide") {
-        setMascotEnabled(false);
-        showNotice(
-          "warn",
-          "已隐藏小猫（输入 cat on 重新显示，或配置 ~/.config/devkit/config.toml）",
-        );
-        return;
-      }
-      if (sub === "on" || sub === "show") {
-        setMascotEnabled(true);
-        showNotice("ok", `已显示小猫：${CAT_STYLE_LABELS[catStyle]} (${catStyle})`);
-        return;
-      }
-      if (sub === "random") {
-        const nextS = pickRandomCatStyle();
-        const nextH = pickRandomCatHat();
-        setMascotEnabled(true);
-        setCatStyle(nextS);
-        setCatHat(nextH);
-        showNotice("ok", `已随机抽取：${CAT_STYLE_LABELS[nextS]} + ${CAT_HAT_LABELS[nextH]}`);
-        return;
-      }
-      if (sub === "hat") {
-        const arg = words[2]?.toLowerCase();
-        const nextH = !arg
-          ? nextCatHat(catHat)
-          : arg === "random"
-            ? pickRandomCatHat()
-            : parseCatHat(arg);
-        if (!nextH) {
-          showNotice(
-            "err",
-            "未知帽子 · 可选：none · crown · tophat · halo · wizard · beanie · propeller · random",
-          );
-          return;
-        }
-        setMascotEnabled(true);
-        setCatHat(nextH);
-        showNotice("ok", `小猫帽子：${CAT_HAT_LABELS[nextH]} (${nextH})`);
-        return;
-      }
-      if (sub === "status") {
-        showNotice(
-          "ok",
-          `小猫：${mascotEnabled ? "开" : "关"} · 皮肤 ${CAT_STYLE_LABELS[catStyle]}(${catStyle}) · 帽子 ${CAT_HAT_LABELS[catHat]}(${catHat}) · ${Math.round(initialMascot.sleepMs / 1000)}s入睡`,
-        );
-        return;
-      }
-      const parsed = parseCatStyle(sub);
-      if (parsed) {
-        setMascotEnabled(true);
-        setCatStyle(parsed);
-        showNotice("ok", `小猫皮肤：${CAT_STYLE_LABELS[parsed]} (${parsed})`);
-        return;
-      }
-      showNotice(
-        "err",
-        "用法：cat [chibi|drape|sit|classic|1-4|random] · cat hat [crown|halo|wizard|none] · cat on|off",
-      );
-      return;
-    }
+    if (mascot.handleCommand(words)) return;
 
     if (words[0] === "pwd") {
-      showNotice("ok", `当前工作目录: ${tildePath(currentCwd)}`);
+      mascot.showNotice("ok", `当前工作目录: ${tildePath(currentCwd)}`);
       return;
     }
 
@@ -474,7 +306,7 @@ function WorkbenchApp({
       const targetPath =
         rawTarget === "-" ? prevCwdRef.current : resolve(currentCwd, expandUser(rawTarget));
       if (!isDir(targetPath)) {
-        showNotice("err", `目录不存在: ${rawTarget}`);
+        mascot.showNotice("err", `目录不存在: ${rawTarget}`);
         return;
       }
       try {
@@ -483,9 +315,9 @@ function WorkbenchApp({
         prevCwdRef.current = currentCwd;
         setCurrentCwd(real);
         setCwdSwitched(true);
-        showNotice("ok", `工作目录已切换至 ${tildePath(real)}（报告默认输出至此）`);
+        mascot.showNotice("ok", `工作目录已切换至 ${tildePath(real)}（报告默认输出至此）`);
       } catch {
-        showNotice("err", `无法切换目录: ${rawTarget}`);
+        mascot.showNotice("err", `无法切换目录: ${rawTarget}`);
       }
       return;
     }
@@ -498,7 +330,7 @@ function WorkbenchApp({
       } else if (arg && /^\d+$/.test(arg)) {
         const picked = recentReports[Number(arg) - 1];
         if (!picked) {
-          showNotice("warn", `未找到编号 ${arg} 的报告（共 ${recentReports.length} 份）`);
+          mascot.showNotice("warn", `未找到编号 ${arg} 的报告（共 ${recentReports.length} 份）`);
           return;
         }
         openArgv.push("--path", picked.path);
@@ -510,7 +342,7 @@ function WorkbenchApp({
       const res = await executeCaptured(registry, openArgv);
       const raw = (res.stdout.trimEnd() || res.stderr.trimEnd()).replace(/^ERROR:\s*/, "").trim();
       if (raw) {
-        showNotice(res.code === 0 ? "ok" : "warn", raw);
+        mascot.showNotice(res.code === 0 ? "ok" : "warn", raw);
       }
       return;
     }
@@ -518,7 +350,7 @@ function WorkbenchApp({
     if (commandBody === "back") {
       session.module = [];
       setModulePath([]);
-      showNotice("ok", "已返回根层");
+      mascot.showNotice("ok", "已返回根层");
       return;
     }
 
@@ -529,7 +361,7 @@ function WorkbenchApp({
     }
 
     if (!words.length || words[0]!.startsWith("-")) {
-      showNotice("warn", "请输入完整命令");
+      mascot.showNotice("warn", "请输入完整命令");
       return;
     }
 
@@ -539,7 +371,7 @@ function WorkbenchApp({
       if (child?.children.size) {
         session.module = words;
         setModulePath([...words]);
-        showNotice("ok", `已进入 /${words[0]}（输入 / 查看子命令，/back 返回）`);
+        mascot.showNotice("ok", `已进入 /${words[0]}（输入 / 查看子命令，/back 返回）`);
         return;
       }
     }
@@ -565,7 +397,7 @@ function WorkbenchApp({
     } catch {
       const [, near] = workbenchSuggestions(registry, session.module, trimmed, usageScores);
       const best = [...near.keys()][0];
-      showNotice(
+      mascot.showNotice(
         "err",
         best
           ? `未识别 "${trimmed}"，试试 ${best}（或输入 / 浏览）`
@@ -598,7 +430,7 @@ function WorkbenchApp({
       });
       const finishedAt = Date.now();
       if (res.code === 2 && res.stderr.includes("操作已取消")) {
-        showNotice("warn", res.stderr.replace(/^ERROR:\s*/, "").trim());
+        mascot.showNotice("warn", res.stderr.replace(/^ERROR:\s*/, "").trim());
         return;
       }
       const syntheticTask: TaskRecord = {
@@ -614,7 +446,9 @@ function WorkbenchApp({
         stderr: res.stderr,
         controller: new AbortController(),
       };
-      flashMood(res.code === 0 ? "happy" : res.code === 1 || res.code === 3 ? "warn" : "error");
+      mascot.flashMood(
+        res.code === 0 ? "happy" : res.code === 1 || res.code === 3 ? "warn" : "error",
+      );
       writeScrollback(`${formatTaskBlock(syntheticTask, { collapse: true })}\n\n`);
       return;
     }
@@ -642,7 +476,7 @@ function WorkbenchApp({
   };
 
   useInput((input, key) => {
-    lastActivityAtRef.current = Date.now();
+    mascot.markActivity();
 
     // Isolated zero-history input handler while inline ConfirmCard is active.
     // Default-cancel on Esc, Ctrl+C, Ctrl+D, empty Enter, or any input !== "yes".
@@ -731,7 +565,7 @@ function WorkbenchApp({
         exit();
       } else {
         lastEscAtRef.current = now;
-        showNotice("warn", "再按一次 Esc 退出工作台");
+        mascot.showNotice("warn", "再按一次 Esc 退出工作台");
       }
       return;
     }
@@ -904,8 +738,7 @@ function WorkbenchApp({
     }
 
     if (input && !key.ctrl && !key.meta) {
-      setNotice(null);
-      setMoodOverride(null);
+      mascot.clearTransient();
       setHistPos(-1);
       setQuickIdx(-1);
       setBuf((b) => b.slice(0, cursor) + input + b.slice(cursor));
@@ -915,300 +748,38 @@ function WorkbenchApp({
     }
   });
 
-  const beforeCursor = buf.slice(0, cursor);
-  const atCursor = [...buf.slice(cursor)][0] ?? " ";
-  const afterCursor = buf.slice(cursor + (cursor < buf.length ? atCursor.length : 0));
-
-  const windowStart = Math.max(
-    0,
-    Math.min(selected - Math.floor(PAGE_SIZE / 2), Math.max(0, items.length - PAGE_SIZE)),
-  );
-  const visibleItems = items.slice(windowStart, windowStart + PAGE_SIZE);
-  const nameW = Math.min(
-    Math.floor(cols * 0.4),
-    Math.max(12, ...visibleItems.map(([k]) => Bun.stringWidth(k))) + 2,
-  );
-  const aboveCount = windowStart;
-  const belowCount = Math.max(0, items.length - (windowStart + visibleItems.length));
-  const spin = SPINNER[tick % SPINNER.length]!;
-
-  const trimmedHead = buf.slice(0, cursor).trimStart();
-  const bodyHead = trimmedHead.startsWith("/") ? trimmedHead.slice(1) : trimmedHead;
-  const isCatHatPicker = visibleItems.length > 0 && /^cat\s+hat(?:\s|$)/i.test(bodyHead);
-  const isCatSkinPicker =
-    visibleItems.length > 0 && !isCatHatPicker && /^cat(?:\s|$)/i.test(bodyHead);
-  const isCatPicker = isCatSkinPicker || isCatHatPicker;
-  const highlightedCatKey = isCatPicker ? items[selected]?.[0] : undefined;
-  const highlightedCatParts = highlightedCatKey
-    ? (highlightedCatKey.startsWith("/") ? highlightedCatKey.slice(1) : highlightedCatKey).split(
-        /\s+/,
-      )
-    : [];
-  const displayCatStyle =
-    (isCatSkinPicker ? parseCatStyle(highlightedCatParts[1]) : null) ?? catStyle;
-  const displayCatHat = (isCatHatPicker ? parseCatHat(highlightedCatParts[2]) : null) ?? catHat;
-
-  const isSleeping =
-    runningTasks.length === 0 &&
-    buf.length === 0 &&
-    !moodOverride &&
-    Date.now() - lastActivityAtRef.current >= initialMascot.sleepMs;
-  const catMood: CatMood =
-    pendingConfirm !== null
-      ? "warn"
-      : runningTasks.length > 0
-        ? "working"
-        : isCatPicker
-          ? "idle"
-          : (moodOverride ?? (buf.length > 0 ? "typing" : isSleeping ? "resting" : "idle"));
-  const petFrame =
-    petStartTick !== null && tick - petStartTick >= 0 && tick - petStartTick < 5
-      ? tick - petStartTick
-      : undefined;
-  const catBoxW = CAT_STAGE_WIDTH + 2;
-  const showCat =
-    (mascotEnabled || isCatPicker) &&
-    cols >= 78 &&
-    (visibleItems.length === 0 || isCatPicker || pendingConfirm !== null);
-  const showMiniCat = mascotEnabled && cols < 78 && visibleItems.length === 0 && !pendingConfirm;
-  const mainWidth = showCat ? cols - catBoxW : cols;
+  const spin = SPINNER[mascot.tick % SPINNER.length]!;
+  const isSleeping = mascot.isSleeping(buf.length === 0);
 
   return (
-    <Box flexDirection="row" width={cols} alignItems="flex-end">
-      <Box flexDirection="column" width={mainWidth}>
-        {/* Live non-blocking background task bar (compact <= 55 cols so window shrink never reflows) */}
-        {runningTasks.length > 0 && (
-          <Box flexDirection="column" width={mainWidth} paddingLeft={2} paddingRight={1}>
-            {runningTasks.map((t) => {
-              const cleanProg = t.progress.replace(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/, "");
-              const m = cleanProg.match(/(\d+\/\d+\s*\(\d+%\))(?:\s*·\s*(缓存\s*\d+))?/);
-              const compact = m
-                ? [m[1], m[2]].filter(Boolean).join(" · ")
-                : fitVisible(cleanProg, Math.max(12, Math.min(30, mainWidth - 30))).trimEnd();
-              const idPrefix = runningTasks.length > 1 ? `[${t.id}] ` : "";
-              return (
-                <Text key={t.id} wrap="truncate-end">
-                  <Text color="#38BDF8">{spin} </Text>
-                  <Text color="#F8FAFC" bold>
-                    {idPrefix}
-                    {t.command}
-                  </Text>{" "}
-                  <Text color="#38BDF8">进行中</Text>
-                  {compact ? <Text color="#94A3B8"> · {compact}</Text> : null}{" "}
-                  <Text color="#64748B">({formatElapsed(t.startedAt)})</Text>
-                </Text>
-              );
-            })}
-          </Box>
-        )}
-
-        {/* Subtle History X/Y bar while stepping with ↑/↓ */}
-        {histPos >= 0 && historyRef.current.length > 0 && (
-          <Box paddingLeft={2} paddingRight={1}>
-            <Text color="#475569">
-              ──{" "}
-              <Text color="#94A3B8">
-                History {historyRef.current.length - histPos}/{historyRef.current.length}
-              </Text>{" "}
-              {"─".repeat(Math.max(12, Math.min(72, mainWidth - 22)))}
-            </Text>
-          </Box>
-        )}
-
-        {/* Inline authorization card when a mutating command awaits `yes` */}
-        {pendingConfirm ? (
-          <ConfirmCard pending={pendingConfirm} input={confirmBuf} width={mainWidth} />
-        ) : (
-          <>
-            {/* Clean borderless prompt aligned to 2-space left gutter */}
-            <Box
-              width={mainWidth}
-              paddingLeft={2}
-              paddingRight={1}
-              marginTop={runningTasks.length > 0 ? 1 : 0}
-            >
-              <Text wrap="truncate-start">
-                {modulePath.length > 0 && (
-                  <Text color="#F8FAFC" bold>
-                    {modulePath.join(" / ")}{" "}
-                  </Text>
-                )}
-                <Text color="#38BDF8" bold>
-                  ❯{" "}
-                </Text>
-                {buf.length === 0 ? (
-                  <>
-                    <Text inverse> </Text>
-                    <Text color="#64748B">
-                      {runningTasks.length > 0
-                        ? "任务运行中，可继续输入命令…"
-                        : recentReports.length > 0
-                          ? `输入 open 打开最新报告 (${recentReports[0]!.command} · ${recentReports[0]!.format})${recentReports.length > 1 ? `，或 open 选编号` : ""}`
-                          : "直接输入命令（或 / 浏览全部）"}
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Text color="#F8FAFC">{beforeCursor}</Text>
-                    <Text inverse color="#F8FAFC">
-                      {atCursor}
-                    </Text>
-                    <Text color="#F8FAFC">{afterCursor}</Text>
-                  </>
-                )}
-              </Text>
-            </Box>
-
-            {/* Scrollable candidate dropdown OR bottom status bar */}
-            {visibleItems.length > 0 ? (
-              <Box flexDirection="column" width="100%" paddingLeft={2} paddingRight={1}>
-                {visibleItems.map(([name, desc], offset) => {
-                  const realIdx = windowStart + offset;
-                  const isSel = realIdx === selected;
-                  const paddedName = name + " ".repeat(Math.max(0, nameW - Bun.stringWidth(name)));
-                  const needsYes = desc.endsWith(" [需 --yes]");
-                  const mainDesc = needsYes ? desc.slice(0, -" [需 --yes]".length) : desc;
-                  return (
-                    <Box key={name} width="100%" backgroundColor={isSel ? "#1E293B" : undefined}>
-                      <Text wrap="truncate-end">
-                        <Text color={isSel ? "#38BDF8" : "#64748B"}>{isSel ? "❯ " : "  "}</Text>
-                        <Text color={isSel ? "#F8FAFC" : "#38BDF8"} bold={isSel}>
-                          {paddedName}
-                        </Text>
-                        <Text color="#94A3B8">{mainDesc}</Text>
-                        {needsYes && (
-                          <Text color="#FBBF24" bold>
-                            {" "}
-                            ▲ 需确认
-                          </Text>
-                        )}
-                      </Text>
-                    </Box>
-                  );
-                })}
-                <Box paddingLeft={2}>
-                  <Text color="#64748B" wrap="truncate-end">
-                    ↑↓ 选择 · Tab/Enter 选中 · Esc 收起
-                    {items.length > PAGE_SIZE
-                      ? ` · ${selected + 1}/${items.length}${aboveCount ? ` ↑${aboveCount}` : ""}${belowCount ? ` ↓${belowCount}` : ""}`
-                      : ""}
-                  </Text>
-                </Box>
-              </Box>
-            ) : (
-              <Box paddingLeft={2} paddingRight={1} marginTop={1}>
-                {notice ? (
-                  <Text wrap="truncate-end">
-                    <Text
-                      color={
-                        notice.tone === "ok"
-                          ? "#34D399"
-                          : notice.tone === "warn"
-                            ? "#FBBF24"
-                            : "#FB7185"
-                      }
-                    >
-                      {notice.tone === "ok" ? "✓ " : notice.tone === "warn" ? "▲ " : "✖ "}
-                      {notice.text}
-                    </Text>
-                  </Text>
-                ) : buf.length === 0 && quickIdx >= 0 ? (
-                  (() => {
-                    const n = QUICK_BAR_CMDS.length;
-                    const prev = QUICK_BAR_CMDS[(quickIdx - 1 + n) % n]!;
-                    const curr = QUICK_BAR_CMDS[quickIdx]!;
-                    const next = QUICK_BAR_CMDS[(quickIdx + 1) % n]!;
-                    return (
-                      <Text wrap="truncate-end">
-                        <Text color="#475569">│ … </Text>
-                        <Text color="#64748B">{prev.label}</Text>
-                        <Text color="#475569"> </Text>
-                        <Text backgroundColor="#1E293B" color="#38BDF8" bold>
-                          {` ${curr.label} `}
-                        </Text>
-                        <Text color="#475569"> </Text>
-                        <Text color="#64748B">{next.label}</Text>
-                        <Text color="#475569"> … │ </Text>
-                        <Text color="#94A3B8">Enter/Tab</Text>
-                        <Text color="#64748B"> 填入</Text>
-                      </Text>
-                    );
-                  })()
-                ) : (
-                  <Text wrap="truncate-end">
-                    {cwdSwitched && (
-                      <>
-                        <Text color="#38BDF8">{tildePath(currentCwd)}</Text>
-                        <Text color="#475569"> │ </Text>
-                      </>
-                    )}
-                    {runningTasks.length > 0 && (
-                      <>
-                        <Text color="#FBBF24">● {runningTasks.length} 个任务运行中</Text>
-                        <Text color="#475569"> │ </Text>
-                      </>
-                    )}
-                    {modulePath.length > 0 && (
-                      <>
-                        <Text color="#38BDF8">/{modulePath.join(" / ")}</Text>
-                        <Text color="#475569"> │ </Text>
-                      </>
-                    )}
-                    {runningTasks.length > 0 ? (
-                      <>
-                        <Text color="#94A3B8">Esc</Text>
-                        <Text color="#64748B"> 取消 · </Text>
-                        <Text color="#94A3B8">tasks</Text>
-                        <Text color="#64748B"> 任务 · </Text>
-                        <Text color="#94A3B8">exit</Text>
-                        <Text color="#64748B"> 退出</Text>
-                      </>
-                    ) : buf.trim().length > 0 && buf.endsWith(" ") ? (
-                      <>
-                        <Text color="#94A3B8">Enter</Text>
-                        <Text color="#64748B"> 执行 · </Text>
-                        <Text color="#94A3B8">-</Text>
-                        <Text color="#64748B"> 参数 · </Text>
-                        <Text color="#94A3B8">Esc</Text>
-                        <Text color="#64748B"> 清空</Text>
-                      </>
-                    ) : (
-                      <>
-                        <Text color="#94A3B8">←→</Text>
-                        <Text color="#64748B"> 快捷 · </Text>
-                        <Text color="#94A3B8">↑↓</Text>
-                        <Text color="#64748B"> 历史 · </Text>
-                        <Text color="#94A3B8">Ctrl+O</Text>
-                        <Text color="#64748B"> 展开 · </Text>
-                        <Text color="#94A3B8">Esc×2</Text>
-                        <Text color="#64748B"> 退出</Text>
-                      </>
-                    )}
-                    {showMiniCat && (
-                      <>
-                        <Text color="#475569"> </Text>
-                        <CatMiniFace mood={catMood} tick={tick} />
-                      </>
-                    )}
-                  </Text>
-                )}
-              </Box>
-            )}
-          </>
-        )}
-      </Box>
-      {showCat && (
-        <Box width={catBoxW} justifyContent="flex-end" paddingRight={1}>
-          <CatMascot
-            mood={catMood}
-            tick={tick}
-            style={displayCatStyle}
-            hat={displayCatHat}
-            petFrame={petFrame}
-          />
-        </Box>
-      )}
-    </Box>
+    <WorkbenchView
+      cols={cols}
+      spin={spin}
+      runningTasks={runningTasks}
+      histPos={histPos}
+      history={historyRef.current}
+      pendingConfirm={pendingConfirm}
+      confirmBuf={confirmBuf}
+      modulePath={modulePath}
+      buf={buf}
+      cursor={cursor}
+      recentReports={recentReports}
+      notice={mascot.notice}
+      quickIdx={quickIdx}
+      cwdSwitched={cwdSwitched}
+      currentCwd={currentCwd}
+      items={items}
+      selected={selected}
+      mascot={{
+        tick: mascot.tick,
+        enabled: mascot.enabled,
+        style: mascot.style,
+        hat: mascot.hat,
+        moodOverride: mascot.moodOverride,
+        isSleeping,
+        petFrame: mascot.petFrame,
+      }}
+    />
   );
 }
 

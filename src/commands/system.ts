@@ -4,6 +4,7 @@ import type { Registry } from "../cli/registry.ts";
 import { type CommandSpec, flag, modeOptions, reportOptions, str } from "../cli/spec.ts";
 import { expandUser } from "../core/config.ts";
 import { openRawReadonly } from "../core/db.ts";
+import { throwIfAborted } from "../core/interrupt.ts";
 import type { Args } from "../core/policy.ts";
 import { primaryReportFile, resolveReportFormats, writeReport } from "../core/report.ts";
 import { type Result, result, UsageError } from "../core/result.ts";
@@ -65,13 +66,15 @@ function diagnose(args: Args): Result {
   return present(args, rows, true);
 }
 
-function store(args: Args): Result {
+function store(args: Args, ctx: { signal: AbortSignal }): Result {
   const path = expandUser(args.dbPath);
   if (args.action === "check") {
     const state = storage.check(path);
     return result({ status: state }, state, state === "ok" ? 0 : 3);
   }
   if (args.action === "restore") {
+    // Snapshot restore writes a brand-new file; refuse before the copy starts.
+    throwIfAborted(ctx.signal);
     const restored = storage.restore(expandUser(args.source), path, { confirmed: args.yes });
     return result({ restored }, restored);
   }

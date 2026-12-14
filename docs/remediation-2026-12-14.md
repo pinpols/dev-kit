@@ -38,7 +38,7 @@ P0 优先保护凭据和已有文件，P1 紧接处理误报成功和中断语�
 | P0-02 [入口回滚](../scripts/uninstall.sh#L39-L63) | 临时前缀中放置已变更入口、不匹配的清单和旧备份。执行 `--restore` 先提示保留，随后覆盖当前入口 | 目标存在且无法证明归属时拒绝覆盖，返回非零，保留清单和备份。校验冲突前后三者哈希，另测正常恢复、缺失清单、无备份及 dry-run | 已修复待验收 |
 | P0-03 [备份路径](../src/commands/skills.ts#L461-L469) | 空主仓库下将 `--backup-dir` 指向临时 HOME 的 .ssh 子目录。经 `--yes` 执行后实际创建了目录 | 将备份、默认候选和最终修改目标纳入 [policy](../src/core/policy.ts)。确认前、写入前均校验。直接路径与软链指向禁区时均拒绝，连空目录也不创建，合法路径仍可用 | 已修复待验收 |
 | P1-01 [相对软链](../src/modules/skills/unify.ts#L324-L335) | 在同一工作目录准备 master/demo 和 extra/demo，两份 SKILL.md 一致。传相对 master 和 extra，预演 PLAN，执行 OK，随后无法从 extra/demo 读取文件 | 使用规范化绝对源路径。创建后验证真实指向和内容，换工作目录后仍可读。失败时仅撤回本次创建的链接，恢复原件。目标被占用时保留备份并报告冲突 | 已修复待验收 |
-| P1-02 [执行中断](../src/cli/dispatch.ts#L166) | 在确认回调结束时注入 SIGINT，分发返回 130 时原目录尚在，约一秒后已变为链接 | [命令处理器](../src/commands/skills.ts#L290)传递取消信号，停止新操作，等待在途步骤完成或回滚再返回。分别测试确认、签名、移动后和多项之间的中断，返回后文件状态不得再变化，列明已完成与未执行项 | 已修复待验收 |
+| P1-02 [执行中断](../src/cli/dispatch.ts#L238) | 在确认回调结束时注入 SIGINT，分发返回 130 时原目录尚在，约一秒后已变为链接 | [命令处理器](../src/commands/skills.ts#L191)传递取消信号，停止新操作，等待在途步骤完成或回滚再返回。分别测试确认、签名、移动后和多项之间的中断，返回后文件状态不得再变化，列明已完成与未执行项 | 已修复待验收 |
 | P1-03 [空扫描](../src/modules/security/inspect.ts#L71-L82) | `security secrets --root` 指向不存在的目录，返回 0 个文件、OK、退出码 0 | [遍历层](../src/adapters/secrets.ts#L137)区分读取失败与正常空集。根目录错误返回 ERROR/3，部分失败或触及上限返回 WARN/1，正常无可检查文件返回 SKIP/0，仅完成有效检查且无发现返回 OK/0。文本、JSON 和报告一致 | 已修复待验收 |
 
 ### 阶段一验收与回退
@@ -55,7 +55,7 @@ P0 优先保护凭据和已有文件，P1 紧接处理误报成功和中断语�
 
 | 阶段 | 范围与依据 | 验收证据 | 回退及限制 |
 |---|---|---|---|
-| 三 · 写入与检查完整性 | 复核[隔离声明](../src/commands/skills.ts#L389-L412)与[实际移动](../src/modules/skills/isolation.ts#L424)的原路径、隔离区、恢复路径。保留已有计划绑定与哈希复核。让 [xattr 检查](../src/modules/skills/unify.ts#L114)区分无属性与检查失败 | 注入备份失败、路径变化、同名占用、属性检查超时，验证未知时保留原件。扫描统计已读、跳过及失败原因，覆盖深度、文件大小、长行、占位符及发现数量限制 | 按命令退回预演，保留清单和数据库。隔离绕过尚未实证，不据此判定已发生越界 |
+| 三 · 写入与检查完整性 | 复核[隔离声明](../src/commands/skills.ts#L191-L238)与[实际移动](../src/modules/skills/isolation.ts#L419-L441)的原路径、隔离区、恢复路径。保留已有计划绑定与哈希复核。让 [xattr 检查](../src/modules/skills/unify.ts#L114)区分无属性与检查失败 | 注入备份失败、路径变化、同名占用、属性检查超时，验证未知时保留原件。扫描统计已读、跳过及失败原因，覆盖深度、文件大小、长行、占位符及发现数量限制 | 按命令退回预演，保留清单和数据库。隔离绕过尚未实证，不据此判定已发生越界 |
 | 四 · 发布验证 | [CI](../.github/workflows/ci.yml) 对每个脚本分别执行 bash -n。现有回滚步骤只做重复安装和卸载，补正常恢复与冲突保护 | Linux、macOS 临时前缀验证编译、安装、重复安装、卸载、恢复及文件哈希。检查 JSON、管道、取消、历史隔离 | 保留上个已验证产物和独立副本，冲突时停止切换。Windows 实机单列 |
 | 五 · 维护性 | 合并 [dispatch 与 executeCaptured](../src/cli/dispatch.ts) 的解析、配置、授权和失败映射。按输入与任务、领域与序列化、报告格式、扫描调度拆分 [工作台](../src/workbench/ink-workbench.tsx)、[模型](../src/modules/skills/models.ts)、[报告](../src/modules/skills/report.ts)、[审计](../src/modules/skills/audit.ts) | CLI-01 至 12、黄金语料及边界测试通过，同参数两入口结果与副作用一致。保留核心零第三方依赖和单文件发布 | 每次只拆一项，保留公开接口，按模块回退。行数仅作定位参考 |
 | 六 · 能力与性能 | 对齐 README、命令手册和 AGENTS.md 中 Ink、开发依赖及阶段说明。优先评估风险变化、配置漂移和处置后复查 | 记录固定样本数量、唯一内容数、引擎版本、并发、冷暖缓存耗时、峰值内存、缓存命中和结果一致性。缺失引擎单列 | 无实测不承诺容量。新功能另行决策，可独立撤回文案或实验 |
@@ -102,7 +102,7 @@ P0 优先保护凭据和已有文件，P1 紧接处理误报成功和中断语�
 
 - `src/cli/dispatch.ts` 抽取共享 `prepare()`，统一解析、配置、授权和失败映射；`dispatch` 与 `executeCaptured` 复用，修复 captured 失败时 `machine` 不跟随 `--json` 的问题。
 - 按模块拆分并保留公开导出：`audit.ts` 780 行 + `audit-worker.ts` 201 行；`report.ts` 605 行 + `report-html.ts` 293 行 + `report-helpers.ts` 241 行；`models.ts` 1058 行 + `models-primitives.ts` 112 行；`ink-workbench.tsx` 1262 行 + `use-task-feed.ts` 44 行。
-- 工作台仍是一个 React 组件，本次只抽出任务订阅与完成回调；更大范围拆分涉及多处共享状态，未在缺少 UI 回归的情况下强行重排。`models.ts` 只抽出无 I/O 的 Python 兼容原语，领域模型与序列化仍保持同文件，避免循环依赖。
+- 工作台仍是一个 React 组件，本次只抽出任务订阅与完成回调；更大范围拆分涉及多处共享状态，未在缺少 UI 回归的情况下强行重排。`models.ts` 只抽出无 I/O 的 Python 兼容原语，领域模型与序列化仍保持同文件，避免循环依赖。该限制已在 [5.7](#57-2026-12-14-补充整改p0p1) 的补充整改中解除。
 - 全量测试、黄金语料和 `test/boundary.test.ts` 通过；核心、命令、业务模块与适配器仍未导入 Ink/React。
 
 ### 5.6 阶段六性能观测
@@ -119,6 +119,12 @@ P0 优先保护凭据和已有文件，P1 紧接处理误报成功和中断语�
 - 结果一致性检查盘点数量与凭据发现数，三种规模均一致；扫描为主要耗时，且受双引擎子进程影响。以上只是单机观测，不构成容量承诺；缺失引擎应单列为 `MISSING_ENGINE`，不能据此判定安全。
 - 文档对齐：`README.md` 说明整改状态与 Ink 例外；`AGENTS.md` 补齐 `@types/react` 和 W1.6 现状；`docs/commands.md` 继续记录 Ink 工作台、`DEVKIT_BASIC=1` 与直接命令一致性；`docs/design.md` 与 ADR-002 修正“不采用 Ink”的旧表述。
 - 风险变化、配置漂移和处置后复查本次只做了文档口径核对，未新增命令或自动追踪能力，留作后续独立评估。
+
+### 5.7 2026-12-14 补充整改（P0/P1）
+
+- 中断语义：新增 [`src/core/interrupt.ts`](../src/core/interrupt.ts) 提供 `InterruptedError`、`isAborted` 与 `throwIfAborted`，[dispatch](../src/cli/dispatch.ts#L238) 统一映射退出码 130；`skills isolate apply/restore`、`storage restore`、`skills unify apply`、`review record` 在入口和最后一个可中断边界检查取消信号。未开始写入即中断返回 130 且零改动；已开始的同步写入完成并报告真实结果，不在写入途中返回 130。`test/interrupt.test.ts` 覆盖未开始、复制中途、恢复拒绝和 CLI 层 130。
+- 维护性拆分（保留公开导出，行为零变化）：[`models.ts`](../src/modules/skills/models.ts) 1058 → 32 行 barrel，拆为 `models-enums`、`models-coerce`、`models-finding`、`models-engine`、`models-source`、`models-audit`；[`audit.ts`](../src/modules/skills/audit.ts) 780 → 624 行并新增 `audit-record.ts`；[`cat-mascot.tsx`](../src/workbench/cat-mascot.tsx) 722 → 177 行并新增 `cat-frames.ts`；[`ink-workbench.tsx`](../src/workbench/ink-workbench.tsx) 1262 → 830 行并新增 `ui-constants.ts`、`mascot-view.ts`、`workbench-view.tsx`、`use-mascot.ts`。
+- 全量 `bun test`（261 项）、黄金语料、`bun run lint`、`bun run typecheck` 与工作台 PTY 用例通过。仍未覆盖 Windows 实机、远端 CI（以推送后工作流为准）以及 `review record` 的伪终端中断用例，相关条目继续按“已修复待验收”处理。
 
 ## 6. 关闭规则
 

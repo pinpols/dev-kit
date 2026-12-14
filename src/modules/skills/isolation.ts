@@ -13,12 +13,14 @@ import {
   realpathSync,
   renameSync,
   rmdirSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, normalize, resolve } from "node:path";
 import type { Database } from "../../core/db.ts";
+import { throwIfAborted } from "../../core/interrupt.ts";
 import { assertSafeWritePath } from "../../core/policy.ts";
 import { isoUtc } from "../../core/time.ts";
 import { pyDumps, pySorted } from "./cache.ts";
@@ -357,8 +359,14 @@ function readPlan(planPath: string): IsolationPlan {
   }
 }
 
-export function applyPlan(db: Database | null, planPath: string): Row {
+export function applyPlan(
+  db: Database | null,
+  planPath: string,
+  options: { signal?: AbortSignal } = {},
+): Row {
   if (db === null) throw new IsolationError("database is required to apply an isolation plan");
+  // Refuse before any filesystem change when the caller already asked to stop.
+  throwIfAborted(options.signal);
   const plan = readPlan(planPath);
   if (plan.status !== "PLANNED") {
     throw new IsolationError(`plan status is ${plan.status}, expected PLANNED`);
@@ -408,6 +416,7 @@ export function applyPlan(db: Database | null, planPath: string): Row {
   if (exists(quarantine) || isSymlink(quarantine)) {
     throw new IsolationError("quarantine destination already exists");
   }
+  throwIfAborted(options.signal);
   const payload = join(quarantine, "payload");
   const manifestPath = join(quarantine, "manifest.json");
   mkdirSync(quarantine, { mode: 0o700 });
@@ -419,6 +428,16 @@ export function applyPlan(db: Database | null, planPath: string): Row {
   }
   if (currentHash(backup) !== plan.expected_hash || currentHash(real) !== plan.expected_hash) {
     throw new IsolationError("backup verification failed; no move attempted");
+  }
+  // Last abortable boundary: the move below is the single irreversible step.
+  // Clean up the pure-copy scaffolding so an interrupted apply leaves nothing behind.
+  try {
+    throwIfAborted(options.signal);
+  } catch (error) {
+    try {
+      rmSync(quarantine, { recursive: true, force: true });
+    } catch {}
+    throw error;
   }
   try {
     renameSync(real, payload);
@@ -486,9 +505,10 @@ export function applyPlan(db: Database | null, planPath: string): Row {
 export function restore(
   db: Database | null,
   isolationId: string,
-  options: { operator: string },
+  options: { operator: string; signal?: AbortSignal },
 ): Row {
   if (db === null) throw new IsolationError("database is required to restore an isolation record");
+  throwIfAborted(options.signal);
   const row = db.get("SELECT * FROM isolation_records WHERE isolation_id = ?", [isolationId]);
   if (row === undefined) throw new IsolationError(`isolation record ${isolationId} not found`);
   if (row.status !== "APPLIED") {
@@ -535,6 +555,7 @@ export function restore(
   if (!exists(resolve(original, ".."))) {
     throw new IsolationError("original parent directory is missing");
   }
+  throwIfAborted(options.signal);
   try {
     renameSync(payload, original);
   } catch (error) {

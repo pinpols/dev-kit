@@ -172,7 +172,12 @@ test("workbench text layouts match reviewed fixtures", () => {
     const node = cloneElement(scenario.node as ReactElement<WorkbenchViewProps>, {
       cols: scenario.cols,
     });
-    const rendered = stripAnsi(renderToString(node, { columns: scenario.cols }));
+    // Elapsed time is wall-clock dependent; pin it so the layout snapshot
+    // cannot flake when the runner is slow between module load and render.
+    const rendered = stripAnsi(renderToString(node, { columns: scenario.cols })).replace(
+      /\(\d+:\d{2}\)/g,
+      "(ELAPSED)",
+    );
     for (const needle of scenario.expect) expect(rendered, scenario.name).toContain(needle);
     const path = join(FIXTURES, `${scenario.name}.txt`);
     if (accept) {

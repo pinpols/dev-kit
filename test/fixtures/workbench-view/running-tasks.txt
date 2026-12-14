@@ -1,5 +1,5 @@
-  ⠋ [01] skills scan --inventory-only 进行中 · 12/20 (60%) · 缓存 8 (1:05)
-  ⠋ [02] skills scan --engine nvidia 进行中 · 3/20 (15%) (1:05)
+  ⠋ [01] skills scan --inventory-only 进行中 · 12/20 (60%) · 缓存 8 (ELAPSED)
+  ⠋ [02] skills scan --engine nvidia 进行中 · 3/20 (15%) (ELAPSED)
   ── History 2/3 ────────────────────────────────────────────────────────────────────            \^^^/
                                                                                                 ╱\___/\
   ❯  任务运行中，可继续输入命令…                                                               ( ◑ ᴥ ◑ )

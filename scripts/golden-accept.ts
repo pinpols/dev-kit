@@ -14,6 +14,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   ARGV_OVERRIDE,
+  ENV_EXIT,
   LOOSE,
   normalizeGolden,
   ORDER,
@@ -55,6 +56,7 @@ async function main(): Promise<void> {
   const cases = corpus.cases as Dict;
   const next: Dict = {};
   const changed: string[] = [];
+  const exitDrift: string[] = [];
 
   for (const name of ORDER) {
     const existing = cases[name] as Dict;
@@ -66,6 +68,12 @@ async function main(): Promise<void> {
 
     let updated: Dict;
     if (existing.mode === "shape") {
+      // Shape cases record `exit_class` (0/1), not the raw exit. Environment
+      // dependent classes are exempt; everything else must stay in its class,
+      // otherwise this is a behaviour change the corpus cannot absorb.
+      if (!ENV_EXIT.has(name) && Math.min(run.exit, 1) !== (existing.exit_class ?? 0)) {
+        exitDrift.push(`${name}: exit ${run.exit} (expected class ${existing.exit_class ?? 0})`);
+      }
       let stdoutShape: unknown = "not-json";
       try {
         stdoutShape = shape(JSON.parse(run.stdout));
@@ -89,6 +97,14 @@ async function main(): Promise<void> {
   const extra = Object.keys(cases).filter((name) => !(name in next));
   if (extra.length > 0) {
     console.error(`corpus contains cases outside ORDER: ${extra.join(", ")}`);
+    process.exit(1);
+  }
+
+  if (exitDrift.length > 0) {
+    console.error(
+      "shape-case exit classes drifted; fix the behaviour, --accept cannot absorb this:",
+    );
+    for (const row of exitDrift) console.error(`  - ${row}`);
     process.exit(1);
   }
 

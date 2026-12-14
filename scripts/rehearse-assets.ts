@@ -125,6 +125,10 @@ function copySkills(source: string, destination: string, limit: number): string[
 
 async function main(): Promise<void> {
   const args = parseArgs(Bun.argv.slice(2));
+  if (!statExists(args.source)) {
+    console.error(`源目录不存在或不可访问: ${args.source}`);
+    process.exit(2);
+  }
   const source = realpathSync(args.source);
   const root = realpathSync(mkdtempSync(join(tmpdir(), "devkit-rehearsal-")));
   const home = join(root, "home");
@@ -148,6 +152,7 @@ async function main(): Promise<void> {
   const common = ["--db-path", dbPath, "--output-dir", reports, "--extra", workspace, "--no-open"];
 
   let ok = true;
+  let completed = false;
   try {
     const copied = copySkills(source, workspace, args.limit);
     if (copied.length === 0) throw new Error(`no skill directories found under ${source}`);
@@ -307,6 +312,7 @@ async function main(): Promise<void> {
       steps,
       ok,
     };
+    completed = true;
     if (args.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
@@ -322,8 +328,9 @@ async function main(): Promise<void> {
     }
     if (!ok) process.exitCode = 1;
   } finally {
-    // Keep the temp tree on failure for inspection; delete it on success.
-    if (ok) {
+    // Keep the temp tree on failure or an early throw for inspection; delete
+    // only a fully completed, successful run.
+    if (completed && ok) {
       try {
         rmSync(root, { recursive: true, force: true });
       } catch {}

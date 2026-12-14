@@ -27,6 +27,13 @@ jobs:
       - run: bun run lint
       - run: bun test
       - run: GOLDEN_ALL=1 bun test test/golden.test.ts
+      - run: bun run golden:check
+      - name: Coverage gate (line floors on write fences)
+        if: runner.os == 'Linux'
+        run: bun run test:coverage
+      - name: Benchmark floors (engine-independent)
+        if: runner.os == 'Linux'
+        run: bun run bench:ci
       - run: bun run build
       - name: Verify compiled binary, JSON and pipe output
         run: |

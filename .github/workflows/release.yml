@@ -1,0 +1,91 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: devctl-linux-x64
+          - os: macos-latest
+            artifact: devctl-macos-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun test
+      - run: GOLDEN_ALL=1 bun test test/golden.test.ts
+      - run: bun run build
+      - name: Verify compiled binary
+        run: |
+          dist/devctl --help >/dev/null
+          dist/devctl --version
+          dist/devctl doctor --json > doctor.json
+          python3 -c 'import json; json.load(open("doctor.json"))'
+          dist/devctl --help | head -n 1 >/dev/null
+      - name: Package artifact and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact="${{ matrix.artifact }}"
+          mkdir -p release
+          cp dist/devctl "release/${artifact}"
+          hash="$(shasum -a 256 "release/${artifact}" | awk '{print $1}')"
+          printf '%s  %s\n' "${hash}" "${artifact}" > "release/${artifact}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: release/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Generate release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous="$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
+          {
+            echo "## Changes"
+            if [ -n "$previous" ]; then
+              git log --pretty=format:'- %s (%h)' "${previous}..${GITHUB_REF_NAME}"
+            else
+              git log --pretty=format:'- %s (%h)' -n 20
+            fi
+            echo
+            echo
+            echo "## Artifacts"
+            echo "- Linux x64 and macOS arm64 single-file binaries"
+            echo "- Each binary has a matching \`.sha256\` sidecar"
+            echo
+            echo "> These builds are unsigned and not notarized. Verify the SHA-256 sidecar before running."
+          } > release-notes.md
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/* \
+            --title "DevKit ${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md
+

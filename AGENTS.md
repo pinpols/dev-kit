@@ -62,5 +62,7 @@
 
 ## 验证命令
 
-- TS 正式门禁：`bun install --frozen-lockfile`、`bun run typecheck`（`tsc --noEmit`）、`bun run lint`（Biome）、`bun test`、`GOLDEN_ALL=1 bun test test/golden.test.ts`；发布前 `bun run build` 并验证 `--help`、`doctor --json`、安装与回滚。
-- 修改输入层须复核直接调用不加载编辑器，伪终端、降级、取消、JSON 和历史隔离均正常。
+- TS 正式门禁：`bun install --frozen-lockfile`、`bun run typecheck`（`tsc --noEmit`）、`bun run lint`（Biome）、`bun test`、`GOLDEN_ALL=1 bun test test/golden.test.ts`、`bun run golden:check`、`bun run test:coverage`、`bun run bench:ci`；发布前 `bun run build` 并验证 `--help`、`doctor --json`、安装与回滚以及 `dist/devctl.sha256`。
+- 黄金语料默认只读；只有在审阅差异后才允许用 `bun run golden:accept` 写回 `test/fixtures/golden/corpus.json`，并保留非 cases 字段、1 空格缩进与 key 排序。
+- 涉及真实 Skills 资产的改动，用 `bun run rehearse:assets` 在临时 HOME 的副本上验证 `scan`、`isolate` 全生命周期，禁止直接写 `~/.claude/skills`。
+- 修改输入层须复核直接调用不加载编辑器，伪终端、降级、取消、JSON 和历史隔离均正常；工作台布局变更用 `test/workbench-view.test.tsx` 的文本快照比对，仅在审阅后以 `DEVKIT_ACCEPT_WORKBENCH=1` 接受。

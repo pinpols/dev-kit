@@ -443,6 +443,33 @@ describe("pseudo-terminal", () => {
     expect(await p.exit()).toBe(0);
   });
 
+  test("enhanced Ink workbench routes cat/pet through the mascot state machine", async () => {
+    const p = open([], { NO_COLOR: "", TERM: "xterm-256color", DEVKIT_BASIC: "" });
+    await p.waitFor("直接输入命令");
+
+    let m = p.mark;
+    await p.type("/cat\r");
+    await p.waitFor("小猫皮肤", m);
+    m = p.mark;
+    await p.type("/cat hat wizard\r");
+    await p.waitFor("小猫帽子", m);
+    m = p.mark;
+    await p.type("/pet\r");
+    await p.waitFor("咪呜", m);
+    m = p.mark;
+    await p.type("/cat status\r");
+    await p.waitFor("小猫：开", m);
+    m = p.mark;
+    await p.type("/cat off\r");
+    await p.waitFor("已隐藏小猫", m);
+    m = p.mark;
+    await p.type("/cat on\r");
+    await p.waitFor("已显示小猫", m);
+
+    await p.type("/exit\r");
+    expect(await p.exit()).toBe(0);
+  });
+
   test("enhanced Ink workbench renders inline ConfirmCard for requiresYes and cancels on Esc", async () => {
     const p = open([], { NO_COLOR: "", TERM: "xterm-256color", DEVKIT_BASIC: "" });
     await p.waitFor("直接输入命令");

@@ -1,7 +1,12 @@
 /**
  * Fixed-corpus performance smoke benchmark (remediation phase 6).
  *
- * Usage: bun run scripts/bench.ts [--skills 85] [--files 85] [--runs 3] [--json]
+ * Usage: bun run scripts/bench.ts [--skills 85] [--files 85] [--runs 3] [--json] [--ci]
+ *
+ * `--ci` keeps only the engine-independent checks (inventory + secrets scan)
+ * and exits 1 when a generous wall-clock floor, corpus count or consistency
+ * check fails. Engine-dependent scan timings are reported but never gated:
+ * shared runners may have no scanner installed and that is not a regression.
  *
  * Everything runs in a temporary directory with synthetic skill bodies; no user
  * files, config, database or cache are read or written. This records observed
@@ -20,18 +25,29 @@ interface Args {
   files: number;
   runs: number;
   json: boolean;
+  ci: boolean;
 }
 
+/** Engine-independent CI floors, deliberately loose for shared runners. */
+const CI_FLOORS = {
+  inventory_cold_ms: 5_000,
+  inventory_warm_ms: 5_000,
+  secrets_ms: 3_000,
+};
+
 function parseArgs(argv: string[]): Args {
-  const out: Args = { skills: 85, files: 85, runs: 3, json: false };
+  const out: Args = { skills: 85, files: 85, runs: 3, json: false, ci: false };
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i]!;
     if (word === "--json") out.json = true;
+    else if (word === "--ci") out.ci = true;
     else if (word === "--skills") out.skills = Number(argv[++i]);
     else if (word === "--files") out.files = Number(argv[++i]);
     else if (word === "--runs") out.runs = Number(argv[++i]);
     else if (word === "-h" || word === "--help") {
-      console.log("用法: bun run scripts/bench.ts [--skills N] [--files N] [--runs N] [--json]");
+      console.log(
+        "用法: bun run scripts/bench.ts [--skills N] [--files N] [--runs N] [--json] [--ci]",
+      );
       process.exit(0);
     } else {
       console.error(`未知参数: ${word}`);
@@ -194,6 +210,52 @@ async function main(): Promise<void> {
     max_rss_kib: usage.maxRSS,
   };
 
+  const checks = args.ci
+    ? [
+        {
+          name: "inventory_cold_ms",
+          value: inventoryCold,
+          limit: CI_FLOORS.inventory_cold_ms,
+          ok: inventoryCold <= CI_FLOORS.inventory_cold_ms,
+        },
+        {
+          name: "inventory_warm_ms",
+          value: inventoryWarm,
+          limit: CI_FLOORS.inventory_warm_ms,
+          ok: inventoryWarm <= CI_FLOORS.inventory_warm_ms,
+        },
+        {
+          name: "secrets_ms",
+          value: secretsMs,
+          limit: CI_FLOORS.secrets_ms,
+          ok: secretsMs <= CI_FLOORS.secrets_ms,
+        },
+        {
+          name: "inventory_skills_stable",
+          value: `${inventorySkills}/${inventoryWarmSkills}`,
+          limit: "cold == warm, > 0",
+          ok: inventorySkills === inventoryWarmSkills && inventorySkills > 0,
+        },
+        {
+          name: "secrets_findings",
+          value: secretFindings,
+          limit: secretCorpus.matches,
+          ok: secretFindings === secretCorpus.matches,
+        },
+        {
+          name: "consistency",
+          value: result.consistency.consistent,
+          limit: true,
+          ok: result.consistency.consistent,
+        },
+      ]
+    : [];
+  const ciOk = checks.every((check) => check.ok);
+  if (args.ci) {
+    (result as Record<string, unknown>).ci_ok = ciOk;
+    (result as Record<string, unknown>).ci_checks = checks;
+  }
+
   rmSync(root, { recursive: true, force: true });
   if (args.json) {
     console.log(JSON.stringify(result, null, 2));
@@ -219,7 +281,16 @@ async function main(): Promise<void> {
       `  consistency: ${result.consistency.consistent ? "OK" : "MISMATCH"} (skills ${inventorySkills}/${inventoryWarmSkills}, findings ${secretFindings}/${secretCorpus.matches})`,
     );
     console.log(`  max RSS observed: ${(usage.maxRSS / 1024).toFixed(1)} MiB`);
+    if (args.ci) {
+      console.log("  CI checks (engine-independent):");
+      for (const check of checks) {
+        console.log(
+          `    ${check.ok ? "OK  " : "FAIL"} ${check.name}: ${String(check.value)} (limit ${String(check.limit)})`,
+        );
+      }
+    }
   }
+  if (args.ci && !ciOk) process.exit(1);
 }
 
 main().catch((error) => {

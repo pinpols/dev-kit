@@ -18,6 +18,11 @@
     "lint": "biome check src test scripts",
     "format": "biome format --write src test scripts",
     "test": "bun test",
+    "test:coverage": "bun run scripts/coverage-gate.ts",
+    "golden:check": "bun run scripts/golden-accept.ts --check",
+    "golden:accept": "bun run scripts/golden-accept.ts --accept",
+    "bench:ci": "bun run scripts/bench.ts --ci --skills 85 --files 85 --runs 1",
+    "rehearse:assets": "bun run scripts/rehearse-assets.ts",
     "build": "bun run scripts/build.ts"
   },
   "devDependencies": {

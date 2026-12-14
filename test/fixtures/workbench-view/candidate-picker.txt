@@ -1,0 +1,5 @@
+  ❯ /sk
+    /skills       Skills 安全审计
+  ❯ /skills scan  盘点并扫描
+    /storage      SQLite 检查与快照
+    ↑↓ 选择 · Tab/Enter 选中 · Esc 收起

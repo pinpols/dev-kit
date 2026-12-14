@@ -2,7 +2,7 @@
 
 2026-12-14 · 审查基线 `main@debba19a92b85d88f295f9f79bb0f08a71245718` · Bun 1.4.5
 
-**已复现 6 项，已修复待验收 6/6，已验收关闭 0/6。** 本文记录审查证据、实施顺序和 2026-12-14 的本地复核结果。阶段一、二共用下表跟踪状态；阶段三至六已按计划落地。修复仅存在于当前工作区，尚未提交或发布，因此不把本地回归等同于发布验收。
+**已复现 6 项，已修复待验收 6/6，已验收关闭 0/6。** 本文记录审查证据、实施顺序和 2026-12-14 的本地复核结果。阶段一、二共用下表跟踪状态；阶段三至六已按计划落地，后续整改见 [5.7](#57-2026-12-14-补充整改p0p1) 与 [5.8](#58-2026-12-14-后续整改验证面发布与维护)。六项修复已随提交 `bba7818` 推送并通过远端 CI，但仍未在真实敏感资产、Windows 实机和发布产物上完成全部验收，因此状态保持“已修复待验收”，不把本地回归等同于发布验收。
 
 ## 1. 评估与使用建议
 
@@ -125,6 +125,19 @@ P0 优先保护凭据和已有文件，P1 紧接处理误报成功和中断语�
 - 中断语义：新增 [`src/core/interrupt.ts`](../src/core/interrupt.ts) 提供 `InterruptedError`、`isAborted` 与 `throwIfAborted`，[dispatch](../src/cli/dispatch.ts#L238) 统一映射退出码 130；`skills isolate apply/restore`、`storage restore`、`skills unify apply`、`review record` 在入口和最后一个可中断边界检查取消信号。未开始写入即中断返回 130 且零改动；已开始的同步写入完成并报告真实结果，不在写入途中返回 130。`test/interrupt.test.ts` 覆盖未开始、复制中途、恢复拒绝和 CLI 层 130。
 - 维护性拆分（保留公开导出，行为零变化）：[`models.ts`](../src/modules/skills/models.ts) 1058 → 32 行 barrel，拆为 `models-enums`、`models-coerce`、`models-finding`、`models-engine`、`models-source`、`models-audit`；[`audit.ts`](../src/modules/skills/audit.ts) 780 → 624 行并新增 `audit-record.ts`；[`cat-mascot.tsx`](../src/workbench/cat-mascot.tsx) 722 → 177 行并新增 `cat-frames.ts`；[`ink-workbench.tsx`](../src/workbench/ink-workbench.tsx) 1262 → 830 行并新增 `ui-constants.ts`、`mascot-view.ts`、`workbench-view.tsx`、`use-mascot.ts`。
 - 全量 `bun test`（261 项）、黄金语料、`bun run lint`、`bun run typecheck` 与工作台 PTY 用例通过。仍未覆盖 Windows 实机、远端 CI（以推送后工作流为准）以及 `review record` 的伪终端中断用例，相关条目继续按“已修复待验收”处理。
+
+### 5.8 2026-12-14 后续整改（验证面、发布与维护）
+
+- **真实资产副本演练**：新增 [`scripts/rehearse-assets.ts`](../scripts/rehearse-assets.ts)，把 `~/.claude/skills` 前 N 个目录复制到临时 HOME，再跑 `skills scan --inventory-only`、`skills scan`、`skills isolate plan/apply/restore`。本机限额 5 的结果：盘点 88.5 ms、扫描 30,775.2 ms（退出 3，3 项 partial，属不完整而非崩溃，按 warn 记录）、计划 41.5 ms、执行 33.4 ms、恢复 35.3 ms，恢复后内容哈希与原目录一致、payload 已移除、隔离区备份保留。演练前后 `~/.claude/skills` 未被写入；失败时保留临时目录供检查。
+- **覆盖率门槛**：新增 [`scripts/coverage-gate.ts`](../scripts/coverage-gate.ts)，跑一次全量测试并解析 lcov，对写入围栏设单文件行覆盖下限：`core/policy.ts` 89.13%（门槛 85%）、`skills/isolation.ts` 90.36%（85%）、`skills/unify.ts` 79.31%（75%），全仓 82.01%（75%）。Bun 只提供全仓 `coverageThreshold`，单文件门槛由脚本承担。
+- **黄金语料维护路径**：把 `ORDER`、`ARGV_OVERRIDE`、归一化与 setup 抽到 [`scripts/golden-cases.ts`](../scripts/golden-cases.ts)，`test/golden.test.ts` 与 [`scripts/golden-accept.ts`](../scripts/golden-accept.ts) 共用。`--check` 只读比对并以非零退出报告漂移；`--accept` 才写回 `corpus.json`，保留 `parsers`、`generated_by`，维持 1 空格缩进与 key 排序。本机 `--check` 输出“no changes”。
+- **工作台渲染回归**：新增 [`test/workbench-view.test.tsx`](../test/workbench-view.test.tsx)，用 Ink `renderToString`（不写 stdout）对空闲+通知、双任务运行、确认卡、候选列表、窄屏五类场景做文本快照，fixture 位于 `test/fixtures/workbench-view/`；仅在 `DEVKIT_ACCEPT_WORKBENCH=1` 时重写。`test/workbench.test.ts` 增加 `cat`/`pet` 伪终端用例，覆盖皮肤、帽子、抚摸、状态与开关。
+- **性能 CI 门槛**：`scripts/bench.ts --ci` 只对引擎无关项设阈值：盘点冷/暖各 5 s、凭据扫描 3 s、盘点数量冷/暖一致且非零、发现数与语料一致、整体一致。双引擎耗时只记录不设门槛，共享 runner 未装扫描器不视为回归。本机通过。
+- **发布治理**：[`scripts/build.ts`](../scripts/build.ts) 在构建后写 `dist/devctl.sha256`；新增 [`.github/workflows/release.yml`](../.github/workflows/release.yml)，tag 触发，在 Linux x64 与 macOS arm64 跑类型、静态检查、测试、黄金语料、构建、二进制校验，各自打包并生成 `.sha256`，再由 Ubuntu job 汇总发布。签名与公证仍**未提供**，release notes 明确要求先比对哈希。
+- **审计继续拆分**：`audit.ts` 624 → 141 行 barrel；执行体拆到 `audit-execute.ts`（310 行），引擎收集到 `audit-engines.ts`（214 行），纯盘点组装到 `audit-inventory.ts`（77 行）。`runAudit`、`scanOptions`、`ScanOptions`、`ProgressFn` 等公开导出保持不变，`skills-*` 32 项测试通过。
+- **Python 兼容层文档**：新增 [`docs/python-compat.md`](python-compat.md)，说明 `pyjson.ts`、`pyutil.ts`、`models-primitives.ts` 的职责、允许依赖、禁止事项与已知差异，明确不能为“更 TypeScript”而替换排序、转义或错误消息。
+- **平台口径**：Linux 已由远端 CI `ubuntu-latest` 覆盖，macOS 由 `macos-latest` 覆盖同一套门禁；**Windows 明确不支持、未验证**，README 与本节同步。Apple 公证和 Windows Authenticode 缺少证书，仍列为未提供。
+- **本轮门禁**：`bun install --frozen-lockfile`、`bun run typecheck`、`bun run lint`（145 文件）、`bun test`（263 项 / 37 文件）、`GOLDEN_ALL=1 bun test test/golden.test.ts`（70 断言）、`bun run golden:check`、`bun run test:coverage`、`bun run bench:ci`、`bun run build` 均通过。仍以推送后的远端 CI 结果为准。
 
 ## 6. 关闭规则
 

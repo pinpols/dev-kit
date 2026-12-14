@@ -136,20 +136,27 @@ devctl skills isolate restore --id <isolation_id> --yes
 bun install --frozen-lockfile
 bun run typecheck && bun run lint && bun test
 GOLDEN_ALL=1 bun test test/golden.test.ts
-bun run build                                 # 编译单文件至 dist/devctl
+bun run golden:check                            # 黄金语料只读比对
+bun run test:coverage                           # 写入围栏单文件行覆盖门槛
+bun run build                                   # 编译单文件至 dist/devctl，并写 .sha256
 bun run scripts/bench.ts --skills 85 --files 85 --runs 3  # 固定语料性能观测（临时目录）
+bun run bench:ci                                # CI 用的稳定项阈值
+bun run rehearse:assets                         # 复制真实 skills 子集到临时 HOME 演练
 ```
+
+黄金语料只有在审阅差异后才允许更新：`bun run golden:accept`。它保留 `parsers`、`generated_by` 等非 cases 字段，并按既有 1 空格缩进与 key 排序写回。
 
 架构与规范文档：
 - [命令与配置手册](docs/commands.md)
 - [编码与分层边界规范](docs/coding-standards.md)（由 `test/boundary.test.ts` 自动强制）
+- [Python 兼容层说明](docs/python-compat.md)
 - [系统设计文档 V2.1](docs/design.md) · [ADR-001 CLI](docs/adr-001-cli.md) · [ADR-002 TypeScript + Bun](docs/adr-002-typescript-bun.md) · [验收与回滚记录](docs/cli-acceptance.md)
 
 ---
 
 ## 已知限制与回滚
 
-- **平台验收范围**：macOS 已验证的场景见[本机验收](docs/cli-acceptance.md)；`src/core/platform.ts` 与 `scripts/bootstrap.ps1` 的 Windows / Linux 分支已过单测但尚未在真机跑端到端验证。
+- **平台验收范围**：Linux 由远端 CI `ubuntu-latest` 覆盖类型、静态检查、全量测试、黄金语料、覆盖率门槛、性能门槛、构建与安装/恢复演练；macOS 由 `macos-latest` 覆盖同一套门禁。macOS 本机验收场景见[本机验收](docs/cli-acceptance.md)。**Windows 明确不支持、未验证**：`src/core/platform.ts` 与 `scripts/bootstrap.ps1` 的 Windows 分支只有单测，没有真机端到端结果，不能据此声明可用。
 - **扫描器契约边界**：Cisco / NVIDIA 引擎未安装时记为 `MISSING_ENGINE`，绝不把未检查标为安全；未知版本输出降级为 `SCHEMA_MISMATCH`。NVIDIA 默认 `--no-llm`，属静态/YARA/行为规则分析，不替代人工审计。
 - **回滚方案**：
   - 入口已修改或归属不明确时，勿执行 `scripts/uninstall.sh --restore`，请先独立备份并核对入口和备份的哈希。
@@ -164,6 +171,7 @@ bun run scripts/bench.ts --skills 85 --files 85 --runs 3  # 固定语料性能�
 - **第三方软件声明**：核心业务、CLI 解析、SQLite 存储、安全适配器与报告生成均保持 **0 第三方运行时依赖**；单文件产物基于 Bun 运行时构建，仅交互式 TTY 工作台按需加载 `react`（MIT）与 `ink`（MIT），`DEVKIT_BASIC=1` 与直接命令行不加载；Cisco Skill Scanner / NVIDIA SkillSpector / Git / Docker 等外部工具**不打包、不分发**，仅在用户本机已安装时以只读子进程调用。
 - **代码签名与证书声明**：
   - 本项目以开源源码本地编译单文件方式分发，**默认未附加 Apple Developer ID 公证签名或 Windows Authenticode 代码签名证书**；本机安装与卸载均通过 `.devkit-manifest` 中的 SHA-256 校验文件完整性；
+  - `bun run build` 生成 `dist/devctl.sha256`；tag 触发的 [release 工作流](.github/workflows/release.yml) 会为 Linux x64 与 macOS arm64 各生成一个二进制和同名 `.sha256` 文件，但不签名、不公证。下载后请先比对 SHA-256，再决定是否运行；
   - DevKit **绝不安装、信任、修改或导出任何系统根证书（CA）、TLS 证书或钥匙串（Keychain）条目**，且路径安全围栏硬性拦截对 `~/Library/Keychains`、`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.kube` 及系统目录的一切写入；
   - 安全审计结果仅作本机静态/启发式诊断参考，按 Apache-2.0 第 7 条“按现状（AS IS）”提供，不构成第三方安全认证或合规背书。
 

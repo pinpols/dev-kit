@@ -65,12 +65,17 @@ async function main(): Promise<void> {
   );
   const code = await proc.exited;
   if (code !== 0) {
+    rmSync(coverageDir, { recursive: true, force: true });
     console.error(`coverage: test suite failed with exit ${code}`);
     process.exit(code);
   }
 
-  const lcov = readFileSync(join(coverageDir, "lcov.info"), "utf8");
-  rmSync(coverageDir, { recursive: true, force: true });
+  let lcov: string;
+  try {
+    lcov = readFileSync(join(coverageDir, "lcov.info"), "utf8");
+  } finally {
+    rmSync(coverageDir, { recursive: true, force: true });
+  }
   const coverage = parseLcov(lcov);
 
   let globalFound = 0;

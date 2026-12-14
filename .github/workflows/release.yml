@@ -12,8 +12,10 @@ jobs:
         include:
           - os: ubuntu-latest
             artifact: devctl-linux-x64
+            arch: x86_64
           - os: macos-latest
             artifact: devctl-macos-arm64
+            arch: arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           artifact="${{ matrix.artifact }}"
+          test "$(uname -m)" = "${{ matrix.arch }}"
           mkdir -p release
           cp dist/devctl "release/${artifact}"
           hash="$(shasum -a 256 "release/${artifact}" | awk '{print $1}')"

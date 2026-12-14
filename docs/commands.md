@@ -91,13 +91,17 @@ sleep_seconds = 8     # 无操作入睡秒数（1..600）
 | agent | `list`、`duplicates`、`mcp`、`rules` | 查 PATH 目标/重复安装，跨 Agent 盘点 MCP Server（断链/明文键）与全局指令、Hooks 及高权限放行策略 |
 | package | `list`、`duplicates` | 仅检查预设命令的 PATH 目标，按设备和 inode 去重。shim 单列，来源为路径线索 |
 | git | `status`、`worktrees`、`branches`、`overview`（均支持 `--root DIR`） | 统计 worktree 归属/失效状态、本地分支差异及多项目未提交/未推送总览，不 fetch，不修改仓库 |
-| security | `permissions`、`ports`、`secrets [--root DIR]` | 检查 DevKit 目录权限、本机监听 TCP 端口（识别 PG/Valkey/Kafka/MinIO 及全网卡暴露）与离线明文凭据扫描（预览可能包含敏感字段，需核对扫描文件数） |
+| security | `permissions`、`ports`、`secrets [--root DIR]` | 检查 DevKit 目录权限、本机监听 TCP 端口（识别 PG/Valkey/Kafka/MinIO 及全网卡暴露）与离线明文凭据扫描（仅保留文件、行号与规则，不显示同行原值；统计跳过与截断原因） |
 | java | `doctor`、`jar-check FILE` | 工具路径、JDK/`JAVA_HOME`/Maven/`pom.xml` 版本一致性校验，JAR 类与清单统计，不运行 Java 或解压 |
 | mac | `doctor`、`disk`、`containers` | 系统架构与磁盘余量、开发缓存大户体积排行（只读不删）、本机 Docker 容器状态（PG/Valkey/Kafka/MinIO） |
 | network | `proxy` | 只显示代理变量是否设置，不输出值、不联网 |
 | postgres | `doctor` | 只看客户端工具，不连接数据库 |
 | backup | `verify FILE` | 仅 DevKit SQLite 快照 |
 | project | `doctor [--root DIR]` | 根目录构建清单、锁文件或 wrapper，不执行构建 |
+
+`security secrets` 的根目录不存在或不可读返回 ERROR/3；部分子目录失败或触及发现上限返回 WARN/1；目录内没有可检查文件返回 SKIP/0；只有完成有效检查且无发现才返回 OK/0。文本、JSON 与报告使用同一结论。
+
+`skills unify apply` 在目标带扩展属性、属性检查失败、目标被占用或链接指向异常时保留原件并报告冲突；中断后按清单回滚本次已完成步骤，返回 130。
 
 ## 配置优先级
 

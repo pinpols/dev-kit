@@ -7,7 +7,7 @@ import { VERSION } from "../version.ts";
 import { writeErr, writeOut } from "./output.ts";
 import { parse } from "./parse.ts";
 import type { Registry } from "./registry.ts";
-import type { Ctx } from "./spec.ts";
+import type { CommandSpec, Ctx } from "./spec.ts";
 
 export { VERSION };
 
@@ -50,6 +50,52 @@ export async function render(result: Result, machine: boolean): Promise<number> 
 
 class Interrupted extends Error {}
 
+type Prepared =
+  | { kind: "help"; text: string }
+  | { kind: "version" }
+  | { kind: "requiresYes"; machine: boolean }
+  | { kind: "ready"; spec: CommandSpec; args: Args; machine: boolean }
+  | { kind: "failure"; result: Result; machine: boolean };
+
+/**
+ * Shared front half of both execution paths: parse, configure, authorize and map
+ * failures exactly once. Only the terminal/output strategy differs afterwards.
+ */
+async function prepare(
+  registry: Registry,
+  argv: string[],
+  opts: {
+    confirm?: Confirm;
+    signal: AbortSignal;
+    /** Workbench capture returns a sentinel instead of failing on missing confirmation. */
+    captureRequiresYes?: boolean;
+  },
+): Promise<Prepared> {
+  let machine = argv.includes("--json");
+  try {
+    const parsed = parse(registry, argv);
+    if (parsed.kind === "help") return { kind: "help", text: parsed.text };
+    if (parsed.kind === "version") return { kind: "version" };
+    const { spec, args } = parsed;
+    machine = Boolean(args.json);
+    if (spec.requiresYes && !opts.confirm && opts.captureRequiresYes) {
+      return { kind: "requiresYes", machine };
+    }
+    try {
+      configure(args);
+    } catch (e) {
+      if (e instanceof UsageError) throw e;
+      throw new UsageError("无法读取配置，请检查 ~/.config/devkit/config.toml");
+    }
+    if (args.dbPath) args.dbPath = expandUser(args.dbPath);
+    await authorize(args, opts.confirm, spec);
+    if (opts.signal.aborted) throw new Interrupted();
+    return { kind: "ready", spec, args, machine };
+  } catch (e) {
+    return { kind: "failure", result: toFailure(e), machine };
+  }
+}
+
 export interface CapturedExecution {
   code: number;
   stdout: string;
@@ -69,7 +115,6 @@ export async function executeCaptured(
     signal: new AbortController().signal,
   },
 ): Promise<CapturedExecution> {
-  let machine = argv.includes("--json");
   const aborted = new Promise<never>((_, reject) => {
     if (opts.signal.aborted) {
       reject(new Interrupted());
@@ -79,35 +124,39 @@ export async function executeCaptured(
   });
   aborted.catch(() => {});
 
+  const prepared = await prepare(registry, argv, {
+    confirm: opts.confirm,
+    signal: opts.signal,
+    captureRequiresYes: true,
+  });
+  if (prepared.kind === "help") return { code: 0, stdout: `${prepared.text}\n`, stderr: "" };
+  if (prepared.kind === "version") return { code: 0, stdout: `${VERSION}\n`, stderr: "" };
+  if (prepared.kind === "requiresYes") {
+    return { code: 2, stdout: "", stderr: "", requiresYes: true };
+  }
+
   let result: Result;
-  try {
-    const parsed = parse(registry, argv);
-    if (parsed.kind === "help") return { code: 0, stdout: `${parsed.text}\n`, stderr: "" };
-    if (parsed.kind === "version") return { code: 0, stdout: `${VERSION}\n`, stderr: "" };
-    const { spec, args } = parsed;
-    if (spec.requiresYes && !opts.confirm) {
-      return { code: 2, stdout: "", stderr: "", requiresYes: true };
-    }
-    machine = Boolean(args.json);
-    try {
-      configure(args);
-    } catch (e) {
-      if (e instanceof UsageError) throw e;
-      throw new UsageError("无法读取配置，请检查 ~/.config/devkit/config.toml");
-    }
-    if (args.dbPath) args.dbPath = expandUser(args.dbPath);
-    await authorize(args, opts.confirm, spec);
+  if (prepared.kind === "failure") {
+    result = prepared.result;
+  } else {
+    const { spec, args } = prepared;
     const ctx: Ctx = {
       confirm: opts.confirm,
       signal: opts.signal,
       progress: opts.progress ?? (() => {}),
       registry,
     };
-    result = await Promise.race([Promise.resolve(spec.handler(args, ctx)), aborted]);
-  } catch (e) {
-    result = toFailure(e);
+    try {
+      result = spec.mutates
+        ? await Promise.resolve(spec.handler(args, ctx))
+        : await Promise.race([Promise.resolve(spec.handler(args, ctx)), aborted]);
+    } catch (e) {
+      result = toFailure(e);
+    }
   }
 
+  const machine =
+    prepared.kind === "ready" || prepared.kind === "failure" ? prepared.machine : false;
   let out = "";
   if (machine) {
     out = `${toJson(result.data)}\n`;
@@ -124,7 +173,6 @@ export async function dispatch(
   argv: string[],
   opts: { confirm?: Confirm; progress?: (t: string) => void } = {},
 ): Promise<number> {
-  let machine = argv.includes("--json");
   const controller = new AbortController();
   let onSigint: (() => void) | undefined;
   const interrupted = new Promise<never>((_, reject) => {
@@ -136,36 +184,42 @@ export async function dispatch(
   });
   interrupted.catch(() => {});
   let result: Result;
+  let machine = argv.includes("--json");
   try {
-    try {
-      const parsed = parse(registry, argv);
-      if (parsed.kind === "help") {
-        await writeOut(`${parsed.text}\n`);
-        return 0;
-      }
-      if (parsed.kind === "version") {
-        await writeOut(`${VERSION}\n`);
-        return 0;
-      }
-      const { spec, args } = parsed;
-      machine = Boolean(args.json);
-      try {
-        configure(args);
-      } catch (e) {
-        if (e instanceof UsageError) throw e;
-        throw new UsageError("无法读取配置，请检查 ~/.config/devkit/config.toml");
-      }
-      if (args.dbPath) args.dbPath = expandUser(args.dbPath);
-      await authorize(args, opts.confirm, spec);
+    const prepared = await prepare(registry, argv, {
+      confirm: opts.confirm,
+      signal: controller.signal,
+    });
+    if (prepared.kind === "help") {
+      await writeOut(`${prepared.text}\n`);
+      return 0;
+    }
+    if (prepared.kind === "version") {
+      await writeOut(`${VERSION}\n`);
+      return 0;
+    }
+    if (prepared.kind === "failure") {
+      result = prepared.result;
+      machine = prepared.machine;
+    } else if (prepared.kind === "requiresYes") {
+      result = toFailure(new UsageError("需要本次显式 --yes，操作已取消"));
+      machine = prepared.machine;
+    } else {
+      const { spec, args } = prepared;
+      machine = prepared.machine;
       const ctx: Ctx = {
         confirm: opts.confirm,
         signal: controller.signal,
         progress: opts.progress ?? ((t) => void writeErr(t)),
         registry,
       };
-      result = await Promise.race([Promise.resolve(spec.handler(args, ctx)), interrupted]);
-    } catch (e) {
-      result = toFailure(e);
+      try {
+        result = spec.mutates
+          ? await Promise.resolve(spec.handler(args, ctx))
+          : await Promise.race([Promise.resolve(spec.handler(args, ctx)), interrupted]);
+      } catch (e) {
+        result = toFailure(e);
+      }
     }
   } finally {
     if (onSigint) process.off("SIGINT", onSigint);

@@ -1,6 +1,6 @@
 # DevKit CLI 本机验收与回滚
 
-> 2026-12-14 在 `debba19` 上新增六项异常场景复现，涵盖凭据预览、入口恢复、备份目录、相对软链、中断与空扫描。旧版验收记录保留，最新问题状态见[安全与可靠性整改计划](remediation-2026-12-14.md)。
+> 2026-12-14 在 `debba19` 上新增六项异常场景复现，涵盖凭据预览、入口恢复、备份目录、相对软链、中断与空扫描。修复与本地复核结果见[整改计划 §5](remediation-2026-12-14.md#5-2026-12-14-本地实施与验收记录)。旧版验收记录保留。
 
 2026-12-13 · macOS Apple Silicon · 变更基于 1fad6b3，范围为本地工作区。这里只记录已验证的路径，不代表发布或各阶段全部功能验收。
 
@@ -77,7 +77,7 @@
 
 ### T3 工作台（基础层）
 
-`test/workbench.test.ts` 21 项覆盖伪终端导航、静态候选、`shlex`、空行不重放、解析失败后继续、历史仅允许 `doctor/modules/status`、`/back` 与模块提示符、`SIGINT`/EOF 分阶段中断、非交互与 `CI` 降级。增强输入层（W1.6）仍推迟，`DEVKIT_BASIC` 语义保持，未声称已迁移。
+`test/workbench.test.ts` 21 项覆盖伪终端导航、静态候选、`shlex`、空行不重放、解析失败后继续、历史仅允许 `doctor/modules/status`、`/back` 与模块提示符、`SIGINT`/EOF 分阶段中断、非交互与 `CI` 降级。2026-12-14 后交互入口默认使用非全屏 inline React + Ink 工作台，`DEVKIT_BASIC=1` 回退 `node:readline` 基础层；任务订阅已抽出 `src/workbench/use-task-feed.ts`。W1.6 的会话内 Ctrl+R 搜索仍未评估。
 
 ### T4 Skills 模块
 
@@ -103,11 +103,11 @@
 | 同名第三方命令 | 默认拒绝并保留原文件；`--force` 先备份 `devctl.bak.<时间>` 再安装 |
 | 回滚 | `uninstall.sh --restore` 从最近备份恢复原入口 |
 
-CI（[ci.yml](../.github/workflows/ci.yml)）保留 Python 矩阵（ubuntu/macos × 3.11/3.14，ruff/pytest/增强工作台/wheel 安装回滚），新增 TS 矩阵（ubuntu/macos：frozen install、typecheck、lint、bun test、build、二进制验证、安装回滚演练），并为跨语言对照准备 `uv sync --locked`。
+CI（[ci.yml](../.github/workflows/ci.yml)）为 TS 单一矩阵（ubuntu/macos：frozen install、typecheck、lint、bun test、build、二进制验证、安装/恢复/冲突演练）；Python 任务与 `uv sync` 已在归档时移除。
 
 ### 已知限制与回滚
 
-- 增强输入层未迁移；全屏 TUI、联网、遥测均未引入，运行时依赖保持 0。
+- 非全屏 inline Ink 工作台已提供；全屏 TUI、联网、遥测均未引入。核心、命令、报告与适配器运行时依赖保持 0，`ink` + `react` 仅在交互入口按需加载。
 - 远端 GitHub Actions 已通过 `main` 提交 `10adbb9` 的 6 个任务：Python（ubuntu/macos × 3.11/3.14，ruff、pytest、增强工作台、wheel 安装回滚）与 TS（ubuntu/macos，frozen install、typecheck、lint、bun test、build、二进制验证、安装回滚演练）。CI 中的 Python 只跳过 `test_corpus_is_current`：该语料绑定生成环境（argparse 换行、JSONDecodeError 文案、磁盘 WARN 状态），跨语言一致性由 TS 黄金回放保障。`py-v1.4-final` 标签当时的旧工作流运行失败属于历史记录，不改动标签。
 - 未做真实用户资产的全量扫描、报表视觉走查或断电级隔离原子性验收；不将未测项标为通过。
 - 回滚：未切换入口时丢弃本地提交即可，用户环境不受影响；`py-v1.4-final` tag 与 `src/devkit` 保证 Python 版可重新安装。切换后（需用户确认）用 `git checkout py-v1.4-final` 与旧 wrapper 备份恢复；不删除任何 Python 文件，`legacy-py/` 归档须另行批准。
@@ -130,3 +130,18 @@ CI（[ci.yml](../.github/workflows/ci.yml)）保留 Python 矩阵（ubuntu/macos
 - 里程碑标签：`ts-v2.0-cutover`（与 `py-v1.4-final` 对应）。
 
 回滚：`scripts/uninstall.sh --restore` 恢复备份入口；需要回到 Python 时 `git checkout py-v1.4-final` 后按旧流程安装。卸载只删除 manifest 中哈希一致的文件，不触碰 `~/bin/skillsctl`、Skills 或用户数据。
+
+### 2026-12-14 整改本地复核（工作区，未提交）
+
+在 macOS arm64 / Bun 1.4.5 上，使用临时 HOME、临时安装前缀和合成数据复核：
+
+| 项目 | 结果 |
+|---|---|
+| 门禁 | `bun install --frozen-lockfile`、`bun run typecheck`、`bun run lint`（123 文件，0 错误 0 警告）通过 |
+| 回归 | `bun test`：255 通过 / 0 失败，28,829 次断言，35 文件；`GOLDEN_ALL=1 bun test test/golden.test.ts`：1 通过，70 次断言 |
+| 编译 | `bun run build`：90,002,178 字节，SHA-256 `4a62b4ef1772882b5d1d253a268e1d705aa49dc03275185984331ea45611629c` |
+| 产物冒烟 | `--help` 首行正常，`--help \| head -n 1` 管道不截断；临时 HOME 下 `doctor --json` stdout 单个 JSON、stderr 为空 |
+| 安装/恢复 | 新产物安装哈希一致、重复安装幂等、正常 `--restore` 恢复原入口；清单不匹配与缺失清单均退出 3，目标/清单/备份哈希不变；全部 `scripts/*.sh` 通过 `bash -n` |
+| 性能 | 见[整改计划 §5.6](remediation-2026-12-14.md#56-阶段六性能观测)：85 Skills 扫描冷/暖中位数 27,479.2 / 23,554.0 ms，暖缓存命中 10，峰值 RSS 37.7 MiB |
+
+未运行远端 CI、Linux/Windows 实机、真实用户资产全量扫描或断电级隔离验收；这些项目不记为通过。

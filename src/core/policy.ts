@@ -11,7 +11,7 @@
  *   4. Declarative previews: commands describe their own `MutationDescriptor` on
  *      `CommandSpec` instead of hardcoding command names inside `policy.ts`.
  */
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, normalize, relative, resolve, sep } from "node:path";
 import { expandUser } from "./config.ts";
@@ -56,28 +56,51 @@ function sanitizeDisplay(text: string): string {
 }
 
 /**
- * Resolve a target path canonically even when the final file/folder does not yet exist
- * by walking up to the nearest existing ancestor and calling `realpathSync`.
+ * Resolve a target path canonically even when the final file/folder does not yet exist,
+ * including dangling symlinks pointing into forbidden directories.
  */
-function canonicalizeTarget(rawPath: string): string {
+function canonicalizeTarget(rawPath: string, depth = 0): string {
+  if (depth > 20) {
+    throw new UsageError(`拒绝写入存在软链循环的路径: ${rawPath}`);
+  }
   const expanded = resolve(expandUser(rawPath));
   const tail: string[] = [];
   let cur = expanded;
-  while (!existsSync(cur)) {
+  while (true) {
+    let st: ReturnType<typeof lstatSync> | null = null;
+    try {
+      st = lstatSync(cur);
+    } catch {
+      st = null;
+    }
+    if (st) {
+      if (st.isSymbolicLink()) {
+        try {
+          const base = realpathSync(cur);
+          return tail.length ? resolve(base, ...tail) : base;
+        } catch {
+          // Dangling symlink: resolve its link target recursively so symlinks into
+          // forbidden directories (e.g. ~/.ssh/not-yet-created) are still caught.
+          const linkTarget = readlinkSync(cur);
+          const next = resolve(dirname(cur), linkTarget, ...tail);
+          return canonicalizeTarget(next, depth + 1);
+        }
+      }
+      let base = cur;
+      try {
+        base = realpathSync(cur);
+      } catch {
+        base = cur;
+      }
+      return tail.length ? resolve(base, ...tail) : base;
+    }
     const parent = dirname(cur);
-    if (parent === cur) break;
+    if (parent === cur) {
+      return tail.length ? resolve(cur, ...tail) : cur;
+    }
     tail.unshift(cur.slice(parent.length + (parent.endsWith(sep) ? 0 : 1)));
     cur = parent;
   }
-  let base = cur;
-  if (existsSync(cur)) {
-    try {
-      base = realpathSync(cur);
-    } catch {
-      base = cur;
-    }
-  }
-  return tail.length ? resolve(base, ...tail) : base;
 }
 
 function isSameOrInside(target: string, root: string): boolean {
@@ -126,7 +149,7 @@ export function assertSafeWritePath(
     throw new UsageError(`拒绝写入受保护根目录: ${rawPath}`);
   }
 
-  const homeRaw = opts.home ?? homedir();
+  const homeRaw = opts.home ?? (process.env.HOME || homedir());
   const home = existsSync(homeRaw) ? realpathSync(homeRaw) : resolve(homeRaw);
 
   // Reject deleting/replacing `$HOME` itself
@@ -194,9 +217,12 @@ export async function authorize(
       };
     }
 
-    // Validate every declared write target BEFORE confirmation or execution.
+    // Validate every declared write target & backup destination BEFORE confirmation or execution.
     for (const target of descriptor.targets ?? []) {
       assertSafeWritePath(target);
+    }
+    if (descriptor.backup) {
+      assertSafeWritePath(descriptor.backup);
     }
 
     const safeDescriptor: MutationDescriptor = {

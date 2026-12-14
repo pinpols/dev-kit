@@ -42,7 +42,7 @@
 | 并发与外部进程 | `Bun.spawn` 统一经 `src/core/runner.ts` 封装 | 参数数组、禁止 `shell: true`、超时、`AbortSignal`、输出上限与进程组终止 |
 | 持久化 | `bun:sqlite` + 嵌入 `src/migrations/*.sql` + TOML/JSON | 嵌入式 SQLite 保存状态、缓存、复核与隔离记录；无 ORM、无独立数据库服务 |
 | 发布 | `bun build --compile` 单文件二进制 | 嵌入 SQL/TOML/前端资源，安装至 `~/.local/bin/devctl`，离线可用 |
-| 测试与质量 | `bun test`、`tsc --noEmit`、Biome、GitHub Actions 双平台矩阵 | 临时 HOME、黄金契约语料、分层边界测试；开发依赖仅 `typescript`、`@types/bun`、`@biomejs/biome` |
+| 测试与质量 | `bun test`、`tsc --noEmit`、Biome、GitHub Actions 双平台矩阵 | 临时 HOME、黄金契约语料、分层边界测试；开发依赖仅 `typescript`、`@types/bun`、`@biomejs/biome`、`@types/react` |
 
 ## 3. 项目结构
 
@@ -364,9 +364,9 @@ devctl skills review list    ──→ skills review list ─┐
 | 等待修改确认 | 拒绝、EOF 或中断取消本次操作，清除待确认状态，不继续执行 |
 | 任务运行中 | 取消传给当前任务，等待清理后再接收命令。已开始的资产移动按 §16.8 核对清单，不能把中断直接记作恢复成功 |
 
-#### 13.2.3 可选增强输入层（TS 版待另立 ADR）
+#### 13.2.3 可选增强输入层（TS 版）
 
-TypeScript + Bun 正式版当前提供 `node:readline` 基础工作台（详见 §17.6），保持 `DEVKIT_BASIC=1` 语义，未引入全屏 TUI 框架。实时菜单、模糊候选与会话内 Ctrl+R 历史搜索推迟为后续独立 ADR（优先在 `node:readline` + raw mode 上实现最小非全屏菜单）；下表保留原 W1.6 的 A–F 行为要求作为后续 TS 增强层的验收口径：
+TypeScript + Bun 正式版提供 `node:readline` 基础工作台与经用户批准的非全屏 inline React + Ink 增强工作台（详见 §17.6），保持 `DEVKIT_BASIC=1` 语义，未引入全屏 TUI 框架。实时菜单、模糊候选与会话内上下键历史已在 Ink 工作台实现；会话内 Ctrl+R 搜索仍待评估。下表保留原 W1.6 的 A–F 行为要求作为验收口径：
 
 | 阶段 | 交付与验收口径 |
 |---|---|
@@ -447,10 +447,10 @@ W0 实施统一主题、帮助、输出模式、静态模板、SQLite 最小存�
 
 ### 14.1 架构红线与依赖预算
 
-DevKit 是按需运行的本地 CLI，而不是服务型平台。基线为 Bun（`.bun-version` 固定）、TypeScript strict、`bun:sqlite`、Bun 内置 TOML、`Bun.spawn`、`node:readline`。**运行时第三方依赖预算为 0**；开发依赖仅 `typescript`、`@types/bun`、`@biomejs/biome`，通过 `bun.lock` 固定。Cisco/NVIDIA、Git、Maven、psql 等是按模块探测的外部工具，缺失不得导致其他模块无法启动。
+DevKit 是按需运行的本地 CLI，而不是服务型平台。基线为 Bun（`.bun-version` 固定）、TypeScript strict、`bun:sqlite`、Bun 内置 TOML、`Bun.spawn`、`node:readline`。**核心、命令、报告与适配器的运行时第三方依赖预算为 0**；经用户批准，唯一运行时依赖是交互工作台按需加载的 `ink` + `react`（§17.6）。开发依赖为 `typescript`、`@types/bun`、`@biomejs/biome` 与仅服务 Ink 类型检查的 `@types/react`，通过 `bun.lock` 固定。Cisco/NVIDIA、Git、Maven、psql 等是按模块探测的外部工具，缺失不得导致其他模块无法启动。
 
 - 允许 SQLite；禁止 PostgreSQL/MySQL/Redis 等作为 DevKit 自身存储依赖，禁止 ORM、Drizzle、消息队列、HTTP 服务、容器化运行前提及后台守护进程。
-- 禁止 React/Vue/Electron/Ink/OpenTUI 等全屏或重型框架；报告仍为离线 HTML/CSS/原生 JS，无 CDN、外部字体包或运行时网络依赖。
+- 禁止 React/Vue/Electron/OpenTUI 等全屏或重型框架；交互式 TTY 工作台是经用户批准的非全屏 inline React + Ink 例外（§17.6），核心、命令、报告与适配器不依赖它。报告仍为离线 HTML/CSS/原生 JS，无 CDN、外部字体包或运行时网络依赖。
 - 不新增 AI SDK、不默认联网、不遥测、不自动上传报告。新增任何运行时依赖必须记录替代方案、实际收益、体积与启动成本并获得用户批准。
 - 优先直白函数及少量接口/类，不建立通用插件平台、事件总线、依赖注入容器或复杂仓储继承体系。
 - 数据库只在需要持久化的命令中延迟打开；`--help`/`--version` 不初始化存储或扫描器。默认不创建后台进程或监听端口。
@@ -974,7 +974,7 @@ devkit/
 | 质量 | TypeScript、Biome | 开发依赖 |
 | 发布 | `bun build --compile` 单文件，macOS arm64 | 嵌入 SQL、CSS、JS、TOML |
 
-运行时第三方依赖预算为 **0**。候选 `zod`（Gemini CLI 与 OpenCode 均使用）用于校验 Cisco/NVIDIA 引擎 JSON 与配置，价值明确但属新增核心依赖，须按 §14.1 流程记录收益与体积并经用户批准；批准前使用手写解析器 + 类型守卫，保持 `parsers` 现有行为。开发依赖仅 `typescript`、`@types/bun`、`@biomejs/biome`。工作台增强输入层不再有可选依赖组，见 §17.6。
+核心、命令、报告与适配器的运行时第三方依赖预算为 **0**；经用户批准，唯一运行时依赖是交互工作台按需加载的 `ink` + `react`（§17.6）。候选 `zod`（Gemini CLI 与 OpenCode 均使用）用于校验 Cisco/NVIDIA 引擎 JSON 与配置，价值明确但属新增核心依赖，须按 §14.1 流程记录收益与体积并经用户批准；批准前使用手写解析器 + 类型守卫，保持 `parsers` 现有行为。开发依赖为 `typescript`、`@types/bun`、`@biomejs/biome` 与仅服务 Ink 类型检查的 `@types/react`。
 
 ### 17.5 Shell 与 TypeScript 边界
 
@@ -982,10 +982,10 @@ devkit/
 
 ### 17.6 工作台与输入层决定
 
-OpenCode 的 OpenTUI 与 Gemini CLI 的 Ink 都是全屏界面，与 §14.1 的红线冲突，**不采用**。决定：
+OpenCode 的 OpenTUI 与 Gemini CLI 的全屏 Ink 界面与 §14.1 的红线冲突，**不采用全屏形态**。经用户批准（2026-12-14），交互入口使用非全屏 inline React + Ink 工作台，仅在无参数 TTY 下按需加载；核心、命令、报告与适配器仍不导入它。决定：
 
-- 基础层用 `node:readline` 的逐行会话与 `completer`，补全只读 `CommandSpec` 静态候选，回车后重新精确解析（CLI-05/06/09）。
-- prompt-toolkit 对应的增强层（实时菜单、模糊展示、会话内历史搜索）**推迟到 T6 之后**，作为单独 ADR；届时优先评估在 `node:readline` 与 raw mode 上自写最小菜单，不引入全屏框架。迁移期间 `DEVKIT_BASIC=1` 语义保持，增强层缺席时行为必须等同基础层，且不得声称 W1.6 已迁移。
+- 基础层继续用 `node:readline` 的逐行会话与 `completer`，补全只读 `CommandSpec` 静态候选，回车后重新精确解析（CLI-05/06/09）；`DEVKIT_BASIC=1` 强制基础层。
+- 增强层为 `workbench/ink-workbench.tsx`：非全屏 inline 渲染，实时菜单与模糊候选只用于展示，选中候选不执行，提交后仍须完整精确解析；会话历史只保留允许的命令名，不持久化参数、确认或原始输入。禁止全屏 TUI、从补全直接执行和后台守护进程。
 - 历史、确认、`requiresYes`、中断与 JSON 纯净规则逐条继承 CLI-07～12，并以伪终端测试验证。
 
 ### 17.7 数据与契约兼容
@@ -1040,8 +1040,8 @@ T0 的六项探针（任何一项失败即为方案风险）：
 
 1. 批准迁移，从 T0 开始，允许在本机安装 Bun。
 2. 单包 + 目录边界；不拆 `packages/core` 与 `packages/cli`。
-3. 不引入 `zod`，运行时第三方依赖保持 0，使用手写校验。
-4. 增强输入层推迟到切换之后。
+3. 不引入 `zod`，核心运行时第三方依赖保持 0，使用手写校验；交互工作台经批准按需加载 `ink` + `react`。
+4. 增强输入层在切换后实现为经用户批准的非全屏 inline React + Ink 工作台。
 5. 发布以 `bun build --compile` 单文件为准；开发期保留 `bun run src/main.ts`，不作为发布形态。
 
 ### 17.11 已知限制

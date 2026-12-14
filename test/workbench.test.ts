@@ -430,6 +430,9 @@ describe("pseudo-terminal", () => {
     let m = p.mark;
     await p.type("/skls");
     await p.waitFor("/skills", m);
+    // The hint line is written after the candidate rows; wait for it so a
+    // chunked write cannot race the assertion on slow runners.
+    await p.waitFor("↑↓ 选择", m);
     expect(p.output.slice(m)).toContain("↑↓ 选择");
 
     // Tab fills candidate WITHOUT executing

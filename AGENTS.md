@@ -13,15 +13,15 @@
 
 ## 架构与归档规则（TypeScript + Bun 正式期）
 
-- 方案以 [设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20) 与 [ADR-002](docs/adr-002-typescript-bun.md) 为准：单包 + 目录边界、不引入 zod、增强输入层推迟、发布为单文件。Bun 1.4.5 固定于 `.bun-version` 与 `packageManager`。
+- 方案以 [设计 §17](docs/design.md#17-typescript--bun-迁移专项设计v20) 与 [ADR-002](docs/adr-002-typescript-bun.md) 为准：单包 + 目录边界、不引入 zod、增强输入层为经批准的非全屏 inline React + Ink 工作台、发布为单文件。Bun 1.4.5 固定于 `.bun-version` 与 `packageManager`。
 - 输出层写 stdout 须等待写回调或设 `process.exitCode`，不得在大输出后直接 `process.exit()`，并要处理 `EPIPE`（S2 实测会截断管道输出）。
 - SQL 迁移文件位于 `src/migrations/*.sql`，校验和由 `test/golden-schema.test.ts` 与 `test/fixtures/golden/corpus.json` 强制对齐。
 - 引用 OpenCode、Gemini CLI 的做法必须附固定提交链接（现用 OpenCode `e63e5a4`、Gemini CLI `1ae374f`，见设计 §17.2）；未核对的参考只能标注“未核对”，不得据此新增依赖或结构。OpenCode 的 effect、drizzle、Hono、OpenTUI 不采用。
 
 ## 目标技术栈（TS 阶段适用）
 
-- 运行时 Bun（版本写入 `.bun-version` 与 `packageManager`），TypeScript strict，`bun:sqlite`、Bun 内置 TOML、`Bun.spawn`；测试 `bun test`；开发依赖仅 `typescript`、`@types/bun`、`@biomejs/biome`。
-- 运行时依赖仅限交互工作台按需加载的 `ink` + `react`（经用户确认引入，非全屏 inline 渲染，直接命令与 `DEVKIT_BASIC=1` 不加载；核心、命令、业务模块与适配器仍保持 0 第三方依赖）。新增任何其他依赖须先写明替代方案、收益、体积与启动成本，并经用户批准；同步更新 `package.json`、`bun.lock`、CI 与回退说明。
+- 运行时 Bun（版本写入 `.bun-version` 与 `packageManager`），TypeScript strict，`bun:sqlite`、Bun 内置 TOML、`Bun.spawn`；测试 `bun test`；开发依赖仅 `typescript`、`@types/bun`、`@biomejs/biome`、`@types/react`（后者仅服务 Ink 工作台类型检查）。
+- 运行时依赖仅限交互工作台按需加载的 `ink` + `react`（经用户确认引入，非全屏 inline 渲染，直接命令与 `DEVKIT_BASIC=1` 不加载；核心、命令、业务模块与适配器仍保持 0 第三方依赖）。`@types/react` 仅为 Ink 工作台类型检查所需的开发依赖，不属于运行时依赖。新增任何其他依赖须先写明替代方案、收益、体积与启动成本，并经用户批准；同步更新 `package.json`、`bun.lock`、CI 与回退说明。
 - 提交 `bun.lock`，用 `bun install --frozen-lockfile`；不得提交 `node_modules`、数据库及其 `-wal/-shm`、报告和凭据。
 - 发布形态为 `bun build --compile` 单文件；资源（SQL、CSS、JS、TOML）以文本导入嵌入，不依赖运行时联网或外部字体。
 
@@ -39,7 +39,7 @@
 - 维护 [W1.5 轻量工作台](docs/design.md#1321-统一入口与轻量工作台) 时，保留 W0/W1 回归和直接命令。各阶段实际范围见[验收记录](docs/cli-acceptance.md)。
 - 新能力先提供可独立调用的 `devctl` 子命令。工作台和兼容入口只转换参数，复用同一份 `CommandSpec` 的定义、校验、执行、确认和结果模型。禁止菜单专属业务、重复参数表或解析终端文本。
 - 仅无参数、标准输入和输出均为 TTY 且非 CI 时允许进入工作台。显式命令不进入会话，非交互调用不得等待输入或污染 JSON。
-- 启动与补全不执行探测或写入。历史只在内存保留允许的命令名，不记录参数、确认或原始输入。工作台不得自动批准操作、执行任意 Shell 或引入全屏 TUI（Ink、OpenTUI 等均不采用）。
+- 启动与补全不执行探测或写入。历史只在内存保留允许的命令名，不记录参数、确认或原始输入。工作台不得自动批准操作、执行任意 Shell 或引入全屏 TUI；OpenTUI 不采用，现有 React + Ink 工作台是经用户批准的非全屏 inline 例外，只在交互入口按需加载。
 - 变更命令时同步更新 [命令说明](docs/commands.md)，验证直接调用与交互调用结果一致，并覆盖非交互和中断场景。
 
 ### W1.5 开发与审查
@@ -53,7 +53,7 @@
 
 ### W1.6 可选交互层
 
-遵循[设计 §13.2.3](docs/design.md#1323-可选增强输入层)与 §17.6。TS 阶段基础层用 `node:readline`；增强层推迟到 T6 之后并另立 ADR，在此之前不得声称 W1.6 已迁移。
+遵循[设计 §13.2.3](docs/design.md#1323-可选增强输入层)与 §17.6。TS 阶段基础层用 `node:readline`；交互入口默认加载非全屏 inline React + Ink 工作台，`DEVKIT_BASIC=1` 回退基础层。实时菜单、模糊候选与历史搜索等 W1.6 行为要求继续按 §13.2.3 验收；新增或替换输入框架仍须另立 ADR。
 
 - 增强层仅在交互入口按需加载，核心、命令注册、报告或业务模块不得导入。输入阶段管理终端，提交后交给执行与输出，任务结束再恢复提示符。
 - 候选、描述、互斥组、可重复选项与枚举均取自 `CommandSpec`。模糊匹配只用于展示。选择候选不得执行，提交后重新精确解析。覆盖 `--key=value`、空格、引号和中文输入。

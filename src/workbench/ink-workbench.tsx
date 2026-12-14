@@ -53,6 +53,7 @@ import { ConfirmCard, type PendingConfirmation } from "./confirm-card.tsx";
 import type { Session } from "./session.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
 import { formatElapsed, TaskManager, type TaskRecord } from "./tasks.ts";
+import { useTaskFeed } from "./use-task-feed.ts";
 
 const PAGE_SIZE = 8;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
@@ -132,7 +133,6 @@ function WorkbenchApp({
   const [dismissed, setDismissed] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmation | null>(null);
   const [confirmBuf, setConfirmBuf] = useState("");
-  const [runningTasks, setRunningTasks] = useState<TaskRecord[]>([]);
   const [recentReports, setRecentReports] = useState<SessionReport[]>([]);
   const [currentCwd, setCurrentCwd] = useState(cwd);
   const [cwdSwitched, setCwdSwitched] = useState(false);
@@ -185,42 +185,35 @@ function WorkbenchApp({
   const savedBufRef = useRef("");
 
   // Subscribe to background TaskManager updates and print completed outputs cleanly into scrollback.
-  useEffect(() => {
-    const tm = taskManagerRef.current;
-    const unsub = tm.subscribe((task, event) => {
-      setRunningTasks([...tm.running()]);
-      if (event === "finish") {
-        lastActivityAtRef.current = Date.now();
-        lastFinishedTaskIdRef.current = task.id;
-        flashMood(
-          task.state === "done"
-            ? "happy"
-            : task.state === "cancelled" || task.exitCode === 1 || task.exitCode === 3
-              ? "warn"
-              : "error",
-        );
-        // Track generated report files for multi-task `open` picker
-        const paths = extractReportPaths(task.stdout);
-        if (paths.length > 0) {
-          setRecentReports((prev) => {
-            const added: SessionReport[] = paths.map((p) => ({
-              taskId: task.id,
-              command: task.command,
-              path: p,
-              format: formatFromPath(p),
-            }));
-            const dedup = [...added, ...prev.filter((r) => !paths.includes(r.path))];
-            return dedup.slice(0, 20);
-          });
-        }
-        writeScrollback(`${formatTaskBlock(task, { collapse: true })}\n\n`);
+  const { runningTasks, refresh: refreshRunningTasks } = useTaskFeed({
+    manager: taskManagerRef.current,
+    onFinish: (task) => {
+      lastActivityAtRef.current = Date.now();
+      lastFinishedTaskIdRef.current = task.id;
+      flashMood(
+        task.state === "done"
+          ? "happy"
+          : task.state === "cancelled" || task.exitCode === 1 || task.exitCode === 3
+            ? "warn"
+            : "error",
+      );
+      // Track generated report files for multi-task `open` picker
+      const paths = extractReportPaths(task.stdout);
+      if (paths.length > 0) {
+        setRecentReports((prev) => {
+          const added: SessionReport[] = paths.map((p) => ({
+            taskId: task.id,
+            command: task.command,
+            path: p,
+            format: formatFromPath(p),
+          }));
+          const dedup = [...added, ...prev.filter((r) => !paths.includes(r.path))];
+          return dedup.slice(0, 20);
+        });
       }
-    });
-    return () => {
-      unsub();
-      tm.cancelAll();
-    };
-  }, [writeScrollback, flashMood]);
+      writeScrollback(`${formatTaskBlock(task, { collapse: true })}\n\n`);
+    },
+  });
 
   // Snappy 260ms cadence while tasks sprint, calm 550ms when idle/typing.
   const tickMs = runningTasks.length > 0 ? 260 : 550;
@@ -645,7 +638,7 @@ function WorkbenchApp({
       }
       return { code: res.code, stdout: res.stdout, stderr: res.stderr };
     });
-    setRunningTasks([...tm.running()]);
+    refreshRunningTasks();
   };
 
   useInput((input, key) => {

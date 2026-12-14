@@ -19,6 +19,7 @@ import {
 import { homedir } from "node:os";
 import { join, normalize, resolve } from "node:path";
 import type { Database } from "../../core/db.ts";
+import { assertSafeWritePath } from "../../core/policy.ts";
 import { isoUtc } from "../../core/time.ts";
 import { pyDumps, pySorted } from "./cache.ts";
 import { fingerprintTree } from "./inventory.ts";
@@ -281,6 +282,9 @@ export function createPlan(db: Database | null, options: CreatePlanOptions): Iso
   if (quarantineRoot === real || quarantineRoot.startsWith(`${real}/`)) {
     throw new IsolationError("quarantine must be outside the target");
   }
+  // Same write fence as every other mutating command: never plan into credentials/system roots.
+  assertSafeWritePath(real);
+  assertSafeWritePath(quarantineRoot);
   const now = new Date();
   const isolationId = `iso-${stampUtc(now)}-${suffix()}`;
   const plan = new IsolationPlan({
@@ -382,11 +386,14 @@ export function applyPlan(db: Database | null, planPath: string): Row {
   }
   const real = pyPath(plan.real_path);
   if (resolved(real) !== real || !exists(real)) throw new IsolationError("target no longer exists");
+  assertSafeWritePath(real);
   if (currentHash(real) !== plan.expected_hash) {
     throw new IsolationError("target content changed after planning; refusing to move");
   }
   const root = pyPath(plan.quarantine_root);
   if (resolved(root) !== root) throw new IsolationError("quarantine path changed after planning");
+  assertSafeWritePath(root);
+  assertSafeWritePath(join(root, plan.isolation_id));
   const rootCreated = !exists(root);
   mkdirSync(root, { recursive: true });
   if (rootCreated) {
@@ -509,6 +516,8 @@ export function restore(
   if (original !== row.real_path || resolved(original) !== original) {
     throw new IsolationError("manifest original path does not match the recorded path");
   }
+  assertSafeWritePath(original);
+  assertSafeWritePath(payload);
   if (exists(original) || isSymlink(original)) {
     throw new IsolationError(
       "original path already exists; refusing to overwrite. Resolve manually.",

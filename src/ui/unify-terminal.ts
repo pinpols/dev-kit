@@ -82,6 +82,11 @@ export function formatUnifyTerminal(
 
   lines.push("");
   lines.push(`${padL}${p.dim("汇总:")} ${parts.join(p.dim(" · ")) || "无记录"}`);
+  if (res.aborted) {
+    lines.push(
+      `${padL}${p.warn("▲ 已中断:")} 已完成 ${res.completed?.length ?? 0} 项，未执行 ${res.unexecuted?.length ?? 0} 项（已停止后续写入）`,
+    );
+  }
   if (res.backup_dir) {
     lines.push(`${padL}${p.dim("备份与报告:")} ${tildePath(res.backup_dir)}`);
   } else if (res.mode === "dry-run") {

@@ -8,7 +8,7 @@
  * KeyboardInterrupt becomes an AbortSignal. No terminal I/O lives here: progress
  * goes through a callback.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -17,15 +17,15 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { expandUser } from "../../core/config.ts";
 import { type Database, openDatabase } from "../../core/db.ts";
 import { ALL_REPORT_FORMATS, type ReportFormat } from "../../core/report.ts";
 import { isoUtc, stampLocal } from "../../core/time.ts";
+import { CacheCopyError, copyEvidence, isFile, worker, writeMeta } from "./audit-worker.ts";
 import {
   CacheKeyInputs,
   DEVKIT_VERSION,
@@ -112,16 +112,6 @@ const utcnow = (): string => isoUtc();
 
 function runId(): string {
   return `run-${stampLocal(new Date())}-${randomBytes(3).toString("hex")}`;
-}
-
-const sha256 = (data: Uint8Array): string => createHash("sha256").update(data).digest("hex");
-
-function writeMeta(path: string, data: Record<string, unknown>): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp`;
-  writeFileSync(tmp, pyDumps(data, { indent: 2 }), "utf8");
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, path);
 }
 
 function recordAssets(
@@ -299,181 +289,6 @@ function missingEngineResult(adapter: EngineAdapterLike, probeError: string): En
     error: probeError || "scanner is not installed",
     scan_depth: adapter.describeDepth(),
   });
-}
-
-class CacheCopyError extends Error {}
-
-function copyEvidence(source: string, target: string): string {
-  mkdirSync(dirname(target), { recursive: true });
-  const data = readFileSync(source);
-  const tmp = `${target}.tmp`;
-  writeFileSync(tmp, data);
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, target);
-  return sha256(data);
-}
-
-function findingsFingerprint(result: EngineResult, contentHash: string | null): void {
-  for (const finding of [...result.findings, ...result.suppressed]) {
-    finding.ensureFingerprint(contentHash);
-  }
-}
-
-interface WorkerArgs {
-  adapter: EngineAdapterLike;
-  asset: Asset;
-  engine: string;
-  artifact: string;
-  metaPath: string;
-  probe: EngineProbe;
-  timeout: number;
-  runDir: string;
-  runFn: RunFn;
-  signal?: AbortSignal;
-}
-
-const isFile = (p: string): boolean => {
-  try {
-    return statSync(p).isFile();
-  } catch {
-    return false;
-  }
-};
-
-async function worker(w: WorkerArgs): Promise<EngineResult> {
-  const { adapter, asset, engine, artifact, metaPath, probe, timeout } = w;
-  let argv: string[] = [];
-  try {
-    argv = adapter.buildArgv(asset.canonical_path, artifact);
-  } catch (exc) {
-    const message = String((exc as Error)?.message ?? exc);
-    return new EngineResult({
-      engine: adapter.engine,
-      display_name: adapter.display_name,
-      status: TaskStatus.MISSING_ENGINE,
-      completeness: Completeness.FAILED,
-      completeness_detail: message,
-      error: message,
-    });
-  }
-  mkdirSync(dirname(artifact), { recursive: true });
-  const proc = await w.runFn(argv, { timeout, cwd: w.runDir, signal: w.signal });
-  if (proc.timed_out) {
-    const result = new EngineResult({
-      engine: adapter.engine,
-      display_name: adapter.display_name,
-      engine_version: probe.version,
-      rules_fingerprint: probe.rules_fingerprint,
-      status: TaskStatus.TIMEOUT,
-      exit_code: null,
-      elapsed_ms: proc.elapsed_ms,
-      completeness: Completeness.FAILED,
-      completeness_detail: `扫描超时（>${timeout}s）`,
-      error: `timeout after ${timeout}s`,
-      command: argv,
-      scan_depth: adapter.describeDepth(),
-    });
-    writeMeta(metaPath, {
-      engine,
-      argv,
-      exit_code: null,
-      timed_out: true,
-      elapsed_ms: proc.elapsed_ms,
-      stderr_bytes: proc.stderr.length,
-    });
-    return result;
-  }
-  if (proc.error && proc.exit_code === null) {
-    const result = new EngineResult({
-      engine: adapter.engine,
-      display_name: adapter.display_name,
-      engine_version: probe.version,
-      rules_fingerprint: probe.rules_fingerprint,
-      status: TaskStatus.EXIT_ERROR,
-      exit_code: null,
-      elapsed_ms: proc.elapsed_ms,
-      completeness: Completeness.FAILED,
-      completeness_detail: proc.error,
-      error: proc.error,
-      command: argv,
-      scan_depth: adapter.describeDepth(),
-    });
-    writeMeta(metaPath, {
-      engine,
-      argv,
-      exit_code: null,
-      error: proc.error,
-      elapsed_ms: proc.elapsed_ms,
-      stderr_bytes: proc.stderr.length,
-    });
-    return result;
-  }
-  if (!isFile(artifact)) {
-    const message = `scanner did not produce a JSON artifact (exit=${proc.exit_code === null ? "None" : proc.exit_code})`;
-    const result = new EngineResult({
-      engine: adapter.engine,
-      display_name: adapter.display_name,
-      engine_version: probe.version,
-      rules_fingerprint: probe.rules_fingerprint,
-      status: TaskStatus.EXIT_ERROR,
-      exit_code: proc.exit_code,
-      elapsed_ms: proc.elapsed_ms,
-      completeness: Completeness.FAILED,
-      completeness_detail: message,
-      error: message,
-      command: argv,
-      scan_depth: adapter.describeDepth(),
-    });
-    writeMeta(metaPath, {
-      engine,
-      argv,
-      exit_code: proc.exit_code,
-      elapsed_ms: proc.elapsed_ms,
-      stderr_bytes: proc.stderr.length,
-    });
-    return result;
-  }
-  let raw: Uint8Array;
-  let readError = "";
-  try {
-    raw = readFileSync(artifact);
-  } catch (exc) {
-    raw = new Uint8Array();
-    readError = String((exc as Error)?.message ?? exc);
-  }
-  const evidenceSha = sha256(raw);
-  const result = adapter.parse(raw, proc.exit_code, {
-    engine_version: probe.version,
-    rules_fingerprint: probe.rules_fingerprint,
-    evidence_path: artifact,
-    evidence_sha256: evidenceSha,
-    command: argv,
-    scan_depth: adapter.describeDepth(),
-    content_hash: asset.content_hash,
-    stderr: proc.stderr.length ? "[omitted]" : "",
-  });
-  result.elapsed_ms = proc.elapsed_ms;
-  result.exit_code = proc.exit_code;
-  if (readError) {
-    result.status = TaskStatus.EXIT_ERROR;
-    result.completeness = Completeness.FAILED;
-    result.error = `cannot read artifact: ${readError}`;
-  }
-  findingsFingerprint(result, asset.content_hash);
-  writeMeta(metaPath, {
-    engine,
-    argv,
-    exit_code: proc.exit_code,
-    elapsed_ms: proc.elapsed_ms,
-    evidence_sha256: evidenceSha,
-    engine_version: probe.version,
-    rules_fingerprint: probe.rules_fingerprint,
-    stderr_bytes: proc.stderr.length,
-    stdout_bytes: proc.stdout.length,
-    status: result.status,
-    completeness: result.completeness,
-  });
-  return result;
 }
 
 export interface RunAuditExtras {

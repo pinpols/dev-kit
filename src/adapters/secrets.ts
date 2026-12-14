@@ -7,15 +7,32 @@
  *   - Skips `.git`, `node_modules`, `dist`, `target`, symlinks, binary files,
  *     and files larger than 512 KB.
  */
-import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
-import { redactSecrets } from "../core/redact.ts";
 
 export interface SecretFinding {
   file: string;
   line: number;
   kind: string;
-  preview: string;
+}
+
+export interface SecretScanSkipped {
+  symlinks: number;
+  binary: number;
+  tooLarge: number;
+  depthLimit: number;
+  empty: number;
+  longLines: number;
+  placeholders: number;
+}
+
+export interface SecretScanResult {
+  findings: SecretFinding[];
+  filesScanned: number;
+  truncated: boolean;
+  rootError?: string;
+  readErrors: number;
+  skipped: SecretScanSkipped;
 }
 
 interface SecretRule {
@@ -100,20 +117,30 @@ function isPlaceholderLine(line: string): boolean {
   );
 }
 
-export function scanTextForSecrets(relPath: string, content: string): SecretFinding[] {
+export function scanTextForSecrets(
+  relPath: string,
+  content: string,
+  stats?: Pick<SecretScanSkipped, "longLines" | "placeholders">,
+): SecretFinding[] {
   const findings: SecretFinding[] = [];
   const lines = content.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (!line || line.length > 4000 || isPlaceholderLine(line)) continue;
+    if (!line) continue;
+    if (line.length > 4000) {
+      if (stats) stats.longLines++;
+      continue;
+    }
+    if (isPlaceholderLine(line)) {
+      if (stats) stats.placeholders++;
+      continue;
+    }
     for (const rule of RULES) {
       if (rule.re.test(line)) {
-        const safePreview = redactSecrets(line.trim()).slice(0, 80);
         findings.push({
           file: relPath,
           line: i + 1,
           kind: rule.kind,
-          preview: safePreview,
         });
         break;
       }
@@ -125,18 +152,47 @@ export function scanTextForSecrets(relPath: string, content: string): SecretFind
 export function scanDirectoryForSecrets(
   baseDir: string,
   opts: { maxDepth?: number; maxFindings?: number } = {},
-): { findings: SecretFinding[]; filesScanned: number; truncated: boolean } {
+): SecretScanResult {
   const maxDepth = opts.maxDepth ?? 6;
   const cap = opts.maxFindings ?? MAX_FINDINGS;
   const findings: SecretFinding[] = [];
   let filesScanned = 0;
   let truncated = false;
+  let readErrors = 0;
+  const skipped: SecretScanSkipped = {
+    symlinks: 0,
+    binary: 0,
+    tooLarge: 0,
+    depthLimit: 0,
+    empty: 0,
+    longLines: 0,
+    placeholders: 0,
+  };
 
   let root: string;
   try {
     root = realpathSync(baseDir);
-  } catch {
-    return { findings, filesScanned, truncated };
+    if (!statSync(root).isDirectory()) {
+      return {
+        findings,
+        filesScanned,
+        truncated,
+        rootError: "目标路径不是目录",
+        readErrors,
+        skipped,
+      };
+    }
+    // Verify root is readable upfront so permission errors on root return rootError.
+    readdirSync(root);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException)?.code;
+    const msg =
+      code === "ENOENT"
+        ? "根目录不存在"
+        : code === "EACCES" || code === "EPERM"
+          ? "根目录无读取权限"
+          : "根目录无法访问";
+    return { findings, filesScanned, truncated, rootError: msg, readErrors, skipped };
   }
 
   const visit = (dir: string, depth: number) => {
@@ -148,6 +204,7 @@ export function scanDirectoryForSecrets(
     try {
       names = readdirSync(dir).sort();
     } catch {
+      readErrors++;
       return;
     }
     for (const name of names) {
@@ -161,27 +218,50 @@ export function scanDirectoryForSecrets(
       try {
         st = lstatSync(full);
       } catch {
+        readErrors++;
         continue;
       }
-      if (st.isSymbolicLink()) continue;
+      if (st.isSymbolicLink()) {
+        skipped.symlinks++;
+        continue;
+      }
       if (st.isDirectory()) {
-        if (depth < maxDepth) visit(full, depth + 1);
+        if (depth < maxDepth) {
+          visit(full, depth + 1);
+        } else {
+          skipped.depthLimit++;
+        }
         continue;
       }
-      if (!st.isFile() || st.size === 0 || st.size > MAX_FILE_BYTES) continue;
-      if (BINARY_EXTS.has(extname(name).toLowerCase())) continue;
+      if (!st.isFile()) continue;
+      if (st.size === 0) {
+        skipped.empty++;
+        continue;
+      }
+      if (st.size > MAX_FILE_BYTES) {
+        skipped.tooLarge++;
+        continue;
+      }
+      if (BINARY_EXTS.has(extname(name).toLowerCase())) {
+        skipped.binary++;
+        continue;
+      }
 
       let buf: Buffer;
       try {
         buf = readFileSync(full);
       } catch {
+        readErrors++;
         continue;
       }
       // Skip binary files containing NUL bytes
-      if (buf.includes(0)) continue;
+      if (buf.includes(0)) {
+        skipped.binary++;
+        continue;
+      }
       filesScanned++;
       const rel = relative(root, full);
-      for (const f of scanTextForSecrets(rel, buf.toString("utf8"))) {
+      for (const f of scanTextForSecrets(rel, buf.toString("utf8"), skipped)) {
         if (findings.length >= cap) {
           truncated = true;
           break;
@@ -192,5 +272,5 @@ export function scanDirectoryForSecrets(
   };
 
   visit(root, 0);
-  return { findings, filesScanned, truncated };
+  return { findings, filesScanned, truncated, readErrors, skipped };
 }

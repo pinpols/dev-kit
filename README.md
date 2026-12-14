@@ -8,7 +8,7 @@
 
 > 纯 TypeScript + Bun 1.4.5 单文件原生编译 · Apache-2.0 开源协议 · 核心业务零第三方依赖 · 默认只读离线零遥测
 
-> **已知风险**　凭据扫描可能显示同一行的其他敏感字段，Skills 合并中断后仍可能修改目录，入口恢复可能覆盖已修改文件。操作前请阅读[安全与可靠性整改计划](docs/remediation-2026-12-14.md)。
+> **整改状态**　凭据预览、入口恢复、备份路径、相对软链、执行中断与空扫描六项问题已在当前工作区修复并通过本地回归，尚未提交或发布；使用已安装的旧版本时仍请阅读[安全与可靠性整改计划](docs/remediation-2026-12-14.md)。
 
 ---
 
@@ -124,9 +124,9 @@ devctl skills isolate restore --id <isolation_id> --yes
 
 - **默认只读、离线、零遥测**：无联网上报、无 AI SDK、无后台服务；`config.toml` 硬性拒绝配置开启 `network_allowed` 与 `auto_open`。
 - **声明式写操作授权闸门（`src/core/policy.ts`）**：所有 `mutates: true` 命令必须声明 `requiresYes: true`、`--yes` 选项与 `describeMutation()`（由 `test/policy.test.ts` 自动审计），每次显式授权、绝不跨次缓存。
-- **路径保护**。`assertSafeWritePath()` 检查已声明的目标，当前 `skills unify apply` 的备份目录未纳入校验。
+- **路径保护**。`assertSafeWritePath()` 在确认前和写入前检查 `skills unify apply` 的备份目录、默认候选与最终目标，以及隔离计划、执行和恢复涉及的路径；直接路径与软链指向保护区时均拒绝。
 - **子进程隔离与环境清洗（`src/core/runner.ts`、`src/core/env.ts`）**：所有外部命令统一参数数组调用（禁止 `shell: true`），启动前自动剥离 `LD_PRELOAD`/`DYLD_INSERT_LIBRARIES`/`NODE_OPTIONS` 等注入变量及 `*_KEY`/`*_TOKEN`/`*_SECRET`/`DATABASE_URL`/`GH_TOKEN` 等凭据环境变量。
-- **输出与隐私**。终端输出经过模式脱敏，仍可能保留未识别的敏感内容。分享前请复核输出和报告，避免在参数、路径或备注中填写凭据。
+- **输出与隐私**。凭据扫描预览只保留文件、行号与规则，不再显示同行原值；终端其他输出仍可能保留未识别的敏感内容。分享前请复核输出和报告，避免在参数、路径或备注中填写凭据。
 
 ---
 
@@ -137,6 +137,7 @@ bun install --frozen-lockfile
 bun run typecheck && bun run lint && bun test
 GOLDEN_ALL=1 bun test test/golden.test.ts
 bun run build                                 # 编译单文件至 dist/devctl
+bun run scripts/bench.ts --skills 85 --files 85 --runs 3  # 固定语料性能观测（临时目录）
 ```
 
 架构与规范文档：

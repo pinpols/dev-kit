@@ -14,18 +14,18 @@
 | Node + npm/pnpm | 生态成熟；缺少内置 SQLite、TOML、单文件编译，依赖更多 |
 | Bun 多包 workspaces（Gemini 式） | 复用边界清晰，但本项目无第二个消费者，增加发布成本。以目录边界 + 测试强制 |
 | yargs / commander | 功能全；先用 `CommandSpec` + `parseArgs` 保持零依赖，解析层过重时再评估 |
-| Ink / OpenTUI 工作台 | 全屏框架，违反轻量红线，不采用 |
+| Ink / OpenTUI 全屏工作台 | 全屏框架违反轻量红线；非全屏 inline React + Ink 后经用户批准作为受限例外（2026-12-14） |
 | 一次性重写 | 风险高；采用逐阶段迁移，黄金契约语料对拍 |
 
 ## 后果
 
-- 正面：单文件分发，不依赖 Python 环境；`bun:sqlite`、TOML、测试、编译内置，运行时第三方依赖为 0。
-- 代价：重写约 6.9k 行与 2.8k 行测试；失去 Rich 与 prompt-toolkit，需自写终端输出和增强输入层（后者推迟）；Bun 在子进程终止、stdout 刷新、编译体积上的行为需 T0 探针验证。
+- 正面：单文件分发，不依赖 Python 环境；`bun:sqlite`、TOML、测试、编译内置，核心运行时第三方依赖为 0。
+- 代价：重写约 6.9k 行与 2.8k 行测试；失去 Rich 与 prompt-toolkit，需自写终端输出与增强输入层（后由非全屏 inline React + Ink 承担）；Bun 在子进程终止、stdout 刷新、编译体积上的行为需 T0 探针验证。
 - 未验证：本机尚未安装 Bun；上游项目未在固定提交上重新核对。
 
 ## 已确认决策
 
-单包 + 目录边界；不引入 zod；增强输入层推迟到切换之后；发布为 `bun build --compile` 单文件。
+单包 + 目录边界；不引入 zod；增强输入层在切换后实现为经用户批准的非全屏 inline React + Ink 工作台，仅在交互入口按需加载；发布为 `bun build --compile` 单文件。
 
 ## T0 结果摘要
 

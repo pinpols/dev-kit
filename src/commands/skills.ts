@@ -7,6 +7,7 @@ import type { Registry } from "../cli/registry.ts";
 import {
   append,
   type CommandSpec,
+  type Ctx,
   flag,
   int,
   type OptionSpec,
@@ -41,7 +42,7 @@ import {
   sortedUnique,
 } from "../modules/skills/pyutil.ts";
 import { findFinding, latestReviews, ReviewStore } from "../modules/skills/review.ts";
-import { runUnify } from "../modules/skills/unify.ts";
+import { defaultCandidateRoots, runUnify } from "../modules/skills/unify.ts";
 import { showSummary, TerminalProgress } from "../ui/skills-terminal.ts";
 import { tildePath } from "../ui/theme.ts";
 import { formatUnifyTerminal } from "../ui/unify-terminal.ts";
@@ -287,12 +288,13 @@ async function listReports(args: Args): Promise<Result> {
   return result(paths, paths.join("\n") || "没有找到扫描报告");
 }
 
-async function unifySkills(args: Args): Promise<Result> {
+async function unifySkills(args: Args, ctx: Ctx): Promise<Result> {
   const res = await runUnify({
     apply: args.unifyCommand === "apply",
     master: args.master,
     extra: [...(args.extra ?? [])],
     backupBase: args.backupDir,
+    signal: ctx.signal,
   });
   const { exitCode, ...data } = res;
   return result(
@@ -461,10 +463,13 @@ export function registerSkills(reg: Registry): void {
     describeMutation: (a) => {
       const master = String(a.master ?? "~/.cc-switch/skills");
       const backupDir = String(a.backupDir ?? "~/skills-reports");
+      const extra = Array.isArray(a.extra) ? a.extra.map(String) : [];
+      const home = process.env.HOME || homedir();
+      const candidates = defaultCandidateRoots(home, extra);
       return {
         summary: `整理重复 Skills 为软链（主仓库 ${master}）`,
         risk: "high",
-        targets: [master, ...(Array.isArray(a.extra) ? a.extra.map(String) : [])],
+        targets: [...new Set([master, ...candidates])],
         backup: backupDir,
         rollback: "被替换的重复目录已完整备份，可随时还原",
       };

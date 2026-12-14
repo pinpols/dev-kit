@@ -20,12 +20,14 @@ import {
   realpathSync,
   renameSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { expandUser } from "../../core/config.ts";
 import { dirSymlinkType, isMac } from "../../core/platform.ts";
+import { assertSafeWritePath } from "../../core/policy.ts";
 import { csvLine, md } from "../../core/report.ts";
 import { run as runCommand } from "../../core/runner.ts";
 import { stampLocal } from "../../core/time.ts";
@@ -41,6 +43,9 @@ export interface UnifyRecord {
   message: string;
 }
 
+export type UnifyStepPhase =
+  "before-signature" | "after-signature" | "before-move" | "after-move" | "after-item";
+
 export interface UnifyOptions {
   apply?: boolean;
   master?: string;
@@ -49,6 +54,9 @@ export interface UnifyOptions {
   backupBase?: string;
   home?: string;
   checkXattr?: boolean;
+  signal?: AbortSignal;
+  /** Optional deterministic hook for tests to trigger cancellation at exact phases. */
+  onStep?: (phase: UnifyStepPhase, target: string) => void | Promise<void>;
 }
 
 export interface UnifyResult {
@@ -58,6 +66,9 @@ export interface UnifyResult {
   backup_dir: string | null;
   counts: Record<string, number>;
   records: UnifyRecord[];
+  aborted?: boolean;
+  completed?: string[];
+  unexecuted?: string[];
   exitCode: number;
 }
 
@@ -77,6 +88,7 @@ const EXTRA_LEGACY_ROOTS = [
 ];
 
 class UnifyKeepError extends Error {}
+class UnifyAbortError extends Error {}
 
 export function isExcludedSkill(name: string): boolean {
   return (
@@ -98,40 +110,56 @@ function lexists(path: string): boolean {
 
 const IGNORED_XATTRS = new Set(["com.apple.provenance"]);
 
-async function hasExtendedAttributes(root: string): Promise<boolean> {
-  if (!isMac()) return false;
+/** tri-state: an unreadable/timeout result must never be treated as "no attributes". */
+export type XattrState = "present" | "absent" | "unknown";
+
+async function probeExtendedAttributes(root: string, signal?: AbortSignal): Promise<XattrState> {
+  if (!isMac()) return "absent";
+  if (signal?.aborted) throw new UnifyAbortError("操作已中断");
   try {
-    const res = await runCommand(["xattr", "-r", root], { timeoutMs: 5000 });
-    if (res.code !== 0) return false;
+    const res = await runCommand(["xattr", "-r", root], { timeoutMs: 5000, signal });
+    if (signal?.aborted) throw new UnifyAbortError("操作已中断");
+    if (res.code !== 0) return "unknown";
     for (const raw of res.stdout.split("\n")) {
       const line = raw.trim();
       if (!line) continue;
       const sep = line.lastIndexOf(": ");
       const attr = sep >= 0 ? line.slice(sep + 2).trim() : line;
-      if (attr && !IGNORED_XATTRS.has(attr)) return true;
+      if (attr && !IGNORED_XATTRS.has(attr)) return "present";
     }
-    return false;
-  } catch {
-    return false;
+    return "absent";
+  } catch (exc) {
+    if (exc instanceof UnifyAbortError || signal?.aborted) throw new UnifyAbortError("操作已中断");
+    return "unknown";
   }
 }
 
+/** Test seam: lets the suite simulate a timeout without spawning `xattr`. */
+export const unifyHooks = {
+  xattr: probeExtendedAttributes,
+};
+
 export async function skillSignature(
   root: string,
-  opts: { checkXattr?: boolean } = {},
+  opts: { checkXattr?: boolean; signal?: AbortSignal } = {},
 ): Promise<string> {
+  if (opts.signal?.aborted) throw new UnifyAbortError("操作已中断");
   if (isSymlink(root)) throw new UnifyKeepError("根目录是软链接");
   const rootStat = lstatSync(root);
   if (!rootStat.isDirectory()) throw new UnifyKeepError("非目录");
 
-  if (opts.checkXattr !== false && (await hasExtendedAttributes(root))) {
-    throw new UnifyKeepError("存在扩展属性，保留原样");
+  if (opts.checkXattr !== false) {
+    const xattr = await unifyHooks.xattr(root, opts.signal);
+    if (xattr === "present") throw new UnifyKeepError("存在扩展属性，保留原样");
+    if (xattr === "unknown") throw new UnifyKeepError("扩展属性检查失败，保留原样");
   }
 
   const entries: Record<string, unknown> = {};
   const visit = (dir: string) => {
+    if (opts.signal?.aborted) throw new UnifyAbortError("操作已中断");
     const names = readdirSync(dir).sort();
     for (const name of names) {
+      if (opts.signal?.aborted) throw new UnifyAbortError("操作已中断");
       const full = join(dir, name);
       const rel = relative(root, full);
       const st = lstatSync(full);
@@ -156,12 +184,12 @@ export async function skillSignature(
 }
 
 function expandPath(path: string, home: string): string {
-  if (path === "~") return home;
-  if (path.startsWith("~/")) return join(home, path.slice(2));
-  return expandUser(path);
+  if (path === "~") return resolve(home);
+  if (path.startsWith("~/")) return resolve(join(home, path.slice(2)));
+  return resolve(expandUser(path));
 }
 
-function defaultCandidateRoots(home: string, extra: string[]): string[] {
+export function defaultCandidateRoots(home: string, extra: string[]): string[] {
   const fromConfig = loadRoots({ home }).map((r) => r.path);
   const fromLegacy = EXTRA_LEGACY_ROOTS.map((rel) => join(home, rel));
   const fromExtra = extra.map((p) => expandPath(p, home));
@@ -220,10 +248,43 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
     };
   }
 
+  const candidates = options.roots
+    ? [
+        ...options.roots.map((r) => expandPath(r, home)),
+        ...(options.extra ?? []).map((p) => expandPath(p, home)),
+      ]
+    : defaultCandidateRoots(home, options.extra ?? []);
+
+  const signal = options.signal;
+  const completed: string[] = [];
+  const unexecuted: string[] = [];
+  let aborted = false;
+
+  if (signal?.aborted) {
+    return {
+      schema_version: "1.0",
+      mode: apply ? "apply" : "dry-run",
+      master,
+      backup_dir: null,
+      counts,
+      records,
+      aborted: true,
+      completed,
+      unexecuted,
+      exitCode: 130,
+    };
+  }
+
   let backupDir: string | null = null;
   if (apply) {
+    assertSafeWritePath(master, { home });
     const base = expandPath(options.backupBase ?? join(home, "skills-reports"), home);
+    assertSafeWritePath(base, { home });
+    for (const cand of candidates) {
+      assertSafeWritePath(cand, { home });
+    }
     backupDir = join(base, `unify-${stampLocal()}-${process.pid}`);
+    assertSafeWritePath(backupDir, { home });
     mkdirSync(backupDir, { recursive: true, mode: 0o700 });
   }
 
@@ -233,19 +294,16 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
   const getMasterSig = async (source: string): Promise<string> => {
     const cached = sigCache.get(source);
     if (cached) return cached;
-    const sig = await skillSignature(source, { checkXattr: options.checkXattr });
+    const sig = await skillSignature(source, { checkXattr: options.checkXattr, signal });
     sigCache.set(source, sig);
     return sig;
   };
 
-  const candidates = options.roots
-    ? [
-        ...options.roots.map((r) => expandPath(r, home)),
-        ...(options.extra ?? []).map((p) => expandPath(p, home)),
-      ]
-    : defaultCandidateRoots(home, options.extra ?? []);
-
   for (const raw of candidates) {
+    if (signal?.aborted) {
+      aborted = true;
+      break;
+    }
     let realDir: string;
     let entryNames: string[];
     try {
@@ -269,9 +327,20 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
       continue;
     }
 
-    for (const name of entryNames) {
+    for (let idx = 0; idx < entryNames.length; idx++) {
+      const name = entryNames[idx]!;
       const target = join(realDir, name);
-      const source = join(master, name);
+      const source = join(masterReal, name);
+      if (signal?.aborted) {
+        aborted = true;
+        for (let rest = idx; rest < entryNames.length; rest++) {
+          const restTarget = join(realDir, entryNames[rest]!);
+          if (!isExcludedSkill(entryNames[rest]!) && isDir(restTarget) && !isSymlink(restTarget)) {
+            unexecuted.push(restTarget);
+          }
+        }
+        break;
+      }
       try {
         if (isExcludedSkill(name)) {
           log("SKIP", target, "独立管理或待审计");
@@ -292,8 +361,40 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
           log("KEEP", target, "主仓库无对应实体 Skill");
           continue;
         }
+        if (options.onStep) await options.onStep("before-signature", target);
+        if (signal?.aborted) {
+          aborted = true;
+          unexecuted.push(target);
+          for (let rest = idx + 1; rest < entryNames.length; rest++) {
+            const restTarget = join(realDir, entryNames[rest]!);
+            if (
+              !isExcludedSkill(entryNames[rest]!) &&
+              isDir(restTarget) &&
+              !isSymlink(restTarget)
+            ) {
+              unexecuted.push(restTarget);
+            }
+          }
+          break;
+        }
         const sourceSig = await getMasterSig(source);
-        const targetSig = await skillSignature(target, { checkXattr: options.checkXattr });
+        const targetSig = await skillSignature(target, { checkXattr: options.checkXattr, signal });
+        if (options.onStep) await options.onStep("after-signature", target);
+        if (signal?.aborted) {
+          aborted = true;
+          unexecuted.push(target);
+          for (let rest = idx + 1; rest < entryNames.length; rest++) {
+            const restTarget = join(realDir, entryNames[rest]!);
+            if (
+              !isExcludedSkill(entryNames[rest]!) &&
+              isDir(restTarget) &&
+              !isSymlink(restTarget)
+            ) {
+              unexecuted.push(restTarget);
+            }
+          }
+          break;
+        }
         if (sourceSig !== targetSig) {
           log("CONFLICT", target, "内容或权限不同，保留");
           continue;
@@ -310,21 +411,89 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
             ? relToHome
             : join("external", createHash("sha256").update(realDir).digest("hex").slice(0, 16));
         const backup = join(backupDir, "backup", relBucket, name);
+        assertSafeWritePath(target, { home });
+        assertSafeWritePath(backup, { home });
         mkdirSync(dirname(backup), { recursive: true, mode: 0o700 });
         if (lexists(backup)) throw new Error(`备份目标已存在: ${backup}`);
 
         // Recheck immediately before mutation.
-        const freshSource = await skillSignature(source, { checkXattr: options.checkXattr });
-        const freshTarget = await skillSignature(target, { checkXattr: options.checkXattr });
+        const freshSource = await skillSignature(source, {
+          checkXattr: options.checkXattr,
+          signal,
+        });
+        const freshTarget = await skillSignature(target, {
+          checkXattr: options.checkXattr,
+          signal,
+        });
         if (freshSource !== freshTarget) {
           log("CONFLICT", target, "内容发生变化");
           continue;
         }
 
+        if (options.onStep) await options.onStep("before-move", target);
+        if (signal?.aborted) {
+          aborted = true;
+          unexecuted.push(target);
+          for (let rest = idx + 1; rest < entryNames.length; rest++) {
+            const restTarget = join(realDir, entryNames[rest]!);
+            if (
+              !isExcludedSkill(entryNames[rest]!) &&
+              isDir(restTarget) &&
+              !isSymlink(restTarget)
+            ) {
+              unexecuted.push(restTarget);
+            }
+          }
+          break;
+        }
+
+        const canonicalSource = realpathSync(source);
         renameSync(target, backup);
+        let createdLink = false;
         try {
-          symlinkSync(source, target, dirSymlinkType());
+          if (options.onStep) await options.onStep("after-move", target);
+          if (signal?.aborted) {
+            if (!lexists(target)) {
+              renameSync(backup, target);
+            } else {
+              log("ERROR", target, `中断回滚时目标被占用，原件保留于 ${backup}`);
+            }
+            aborted = true;
+            unexecuted.push(target);
+            for (let rest = idx + 1; rest < entryNames.length; rest++) {
+              const restTarget = join(realDir, entryNames[rest]!);
+              if (
+                !isExcludedSkill(entryNames[rest]!) &&
+                isDir(restTarget) &&
+                !isSymlink(restTarget)
+              ) {
+                unexecuted.push(restTarget);
+              }
+            }
+            break;
+          }
+
+          symlinkSync(canonicalSource, target, dirSymlinkType());
+          createdLink = true;
+
+          // Verify symlink resolves to canonical source and SKILL.md content matches.
+          if (
+            !isSymlink(target) ||
+            !existsSync(target) ||
+            realpathSync(target) !== canonicalSource ||
+            !isFile(join(target, "SKILL.md")) ||
+            !readFileSync(join(target, "SKILL.md")).equals(
+              readFileSync(join(canonicalSource, "SKILL.md")),
+            )
+          ) {
+            throw new Error(`软链验证失败: ${target} -> ${canonicalSource}`);
+          }
         } catch (exc) {
+          if (createdLink && isSymlink(target)) {
+            try {
+              unlinkSync(target);
+            } catch {}
+          }
           if (!lexists(target)) {
             renameSync(backup, target);
           } else {
@@ -332,8 +501,15 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
           }
           throw exc;
         }
+        completed.push(target);
         log("OK", target, `原件备份: ${backup}`);
+        if (options.onStep) await options.onStep("after-item", target);
       } catch (exc) {
+        if (exc instanceof UnifyAbortError || signal?.aborted) {
+          aborted = true;
+          unexecuted.push(target);
+          break;
+        }
         if (exc instanceof UnifyKeepError) {
           log("KEEP", target, exc.message);
         } else {
@@ -341,6 +517,7 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
         }
       }
     }
+    if (aborted) break;
   }
 
   const payload: Omit<UnifyResult, "exitCode"> = {
@@ -350,12 +527,13 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
     backup_dir: backupDir,
     counts,
     records,
+    ...(aborted ? { aborted: true, completed, unexecuted } : {}),
   };
   if (backupDir) writeBackupSummary(backupDir, payload);
 
   return {
     ...payload,
-    exitCode: (counts.ERROR ?? 0) > 0 ? 3 : 0,
+    exitCode: aborted ? 130 : (counts.ERROR ?? 0) > 0 ? 3 : 0,
   };
 }
 

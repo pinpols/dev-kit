@@ -16,24 +16,61 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - run: bash -n scripts/install.sh scripts/uninstall.sh scripts/bootstrap.sh
+      - name: Syntax-check every shell script
+        run: |
+          for script in scripts/*.sh; do
+            echo "bash -n $script"
+            bash -n "$script"
+          done
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
       - run: bun test
       - run: GOLDEN_ALL=1 bun test test/golden.test.ts
       - run: bun run build
-      - name: Verify compiled binary
+      - name: Verify compiled binary, JSON and pipe output
         run: |
-          dist/devctl --help
+          dist/devctl --help >/dev/null
           dist/devctl --version
-          dist/devctl doctor --json >/dev/null
-      - name: Install / uninstall / rollback rehearsal
+          dist/devctl doctor --json > doctor.json
+          python3 -c 'import json; json.load(open("doctor.json"))'
+          # Large help output through a closed pipe must not crash the writer.
+          dist/devctl --help | head -n 1 >/dev/null
+      - name: Install / reinstall / uninstall / restore rehearsal
+        shell: bash
         run: |
+          set -euo pipefail
           prefix="$RUNNER_TEMP/prefix"
+          sha256_of() { shasum -a 256 "$1" | awk '{print $1}'; }
+
           scripts/install.sh --prefix "$prefix"
           "$prefix/devctl" --version
+          installed_sha="$(sha256_of "$prefix/devctl")"
+
+          # Reinstall is idempotent and keeps the same binary byte-for-byte.
           scripts/install.sh --prefix "$prefix"
+          test "$(sha256_of "$prefix/devctl")" = "$installed_sha"
+
+          # A reinstall over an unowned entry backs it up; --restore must bring it back.
+          printf '#!/bin/sh\necho previous-tool\n' > "$prefix/devctl"
+          chmod 0755 "$prefix/devctl"
+          previous_sha="$(sha256_of "$prefix/devctl")"
+          scripts/install.sh --prefix "$prefix" --force
           scripts/uninstall.sh --prefix "$prefix" --dry-run
-          scripts/uninstall.sh --prefix "$prefix"
-          test ! -e "$prefix/devctl"
+          scripts/uninstall.sh --prefix "$prefix" --restore
+          test "$(sha256_of "$prefix/devctl")" = "$previous_sha"
+          test ! -e "$prefix/.devkit-manifest"
+
+          # Conflict protection: unowned target + mismatched manifest must be preserved.
+          printf '#!/bin/sh\necho third-party\n' > "$prefix/devctl"
+          printf '#!/bin/sh\necho old-backup\n' > "$prefix/devctl.bak.20990101-000000"
+          third_sha="$(sha256_of "$prefix/devctl")"
+          backup_sha="$(sha256_of "$prefix/devctl.bak.20990101-000000")"
+          printf '%064d  %s\n' 0 "$prefix/devctl" > "$prefix/.devkit-manifest"
+          if scripts/uninstall.sh --prefix "$prefix" --restore; then
+            echo "expected --restore to refuse an unowned target" >&2
+            exit 1
+          fi
+          test "$(sha256_of "$prefix/devctl")" = "$third_sha"
+          test "$(sha256_of "$prefix/devctl.bak.20990101-000000")" = "$backup_sha"
+          test -e "$prefix/.devkit-manifest"

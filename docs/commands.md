@@ -103,6 +103,14 @@ sleep_seconds = 8     # 无操作入睡秒数（1..600）
 
 `skills unify apply` 在目标带扩展属性、属性检查失败、目标被占用或链接指向异常时保留原件并报告冲突；中断后按清单回滚本次已完成步骤，返回 130。
 
+### 中断语义
+
+写入型命令（`skills isolate apply`、`skills isolate restore`、`skills unify apply`、`storage restore`、`review record`）在入口和最后一个可中断边界检查取消信号：
+
+- 尚未开始写入即被中断：返回 130，工作区零改动。
+- 写入已经开始：当前同步步骤执行完成后报告真实结果，不在写入途中返回 130。`skills unify apply` 按清单回滚本次已完成步骤；`skills isolate apply` 若在复制完成、替换原目录前被中断，会删除本次创建的隔离目录。
+- 工作台的确认、编辑和执行阶段都可中断；直接命令沿用同一语义，不追加交互问答。
+
 ## 配置优先级
 
 显式参数 > `~/.config/devkit/config.toml` > 打包的 [defaults.toml](../config/defaults.toml)。可只覆盖需要的字段。自动打开和网络授权不接受配置开启。根目录列表独立使用 `~/.config/devkit/agents.toml`，同名 Agent 替换同节内置值，示例见 [agents.toml](../config/agents.toml)。

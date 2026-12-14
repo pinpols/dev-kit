@@ -1,5 +1,6 @@
 import { expandUser, loadConfig } from "../core/config.ts";
 import { DatabaseError } from "../core/db.ts";
+import { InterruptedError, throwIfAborted } from "../core/interrupt.ts";
 import { type Args, authorize, type Confirm } from "../core/policy.ts";
 import { redactSecrets } from "../core/redact.ts";
 import { failure, printable, type Result, toJson, UsageError } from "../core/result.ts";
@@ -48,8 +49,6 @@ export async function render(result: Result, machine: boolean): Promise<number> 
   return result.code;
 }
 
-class Interrupted extends Error {}
-
 type Prepared =
   | { kind: "help"; text: string }
   | { kind: "version" }
@@ -89,7 +88,7 @@ async function prepare(
     }
     if (args.dbPath) args.dbPath = expandUser(args.dbPath);
     await authorize(args, opts.confirm, spec);
-    if (opts.signal.aborted) throw new Interrupted();
+    if (opts.signal.aborted) throw new InterruptedError();
     return { kind: "ready", spec, args, machine };
   } catch (e) {
     return { kind: "failure", result: toFailure(e), machine };
@@ -117,10 +116,10 @@ export async function executeCaptured(
 ): Promise<CapturedExecution> {
   const aborted = new Promise<never>((_, reject) => {
     if (opts.signal.aborted) {
-      reject(new Interrupted());
+      reject(new InterruptedError());
       return;
     }
-    opts.signal.addEventListener("abort", () => reject(new Interrupted()), { once: true });
+    opts.signal.addEventListener("abort", () => reject(new InterruptedError()), { once: true });
   });
   aborted.catch(() => {});
 
@@ -147,6 +146,9 @@ export async function executeCaptured(
       registry,
     };
     try {
+      // Close the gap between `prepare()` and the handler: an interrupt that
+      // landed while the front half was finishing must not start any write.
+      throwIfAborted(ctx.signal);
       result = spec.mutates
         ? await Promise.resolve(spec.handler(args, ctx))
         : await Promise.race([Promise.resolve(spec.handler(args, ctx)), aborted]);
@@ -178,7 +180,7 @@ export async function dispatch(
   const interrupted = new Promise<never>((_, reject) => {
     onSigint = () => {
       controller.abort();
-      reject(new Interrupted());
+      reject(new InterruptedError());
     };
     process.on("SIGINT", onSigint);
   });
@@ -214,6 +216,10 @@ export async function dispatch(
         registry,
       };
       try {
+        // Mutating handlers check `ctx.signal` themselves, so an interrupt that
+        // lands after this point lets the in-flight step finish instead of
+        // reporting 130 while a write is still queued.
+        throwIfAborted(ctx.signal);
         result = spec.mutates
           ? await Promise.resolve(spec.handler(args, ctx))
           : await Promise.race([Promise.resolve(spec.handler(args, ctx)), interrupted]);
@@ -229,7 +235,7 @@ export async function dispatch(
 
 function toFailure(e: unknown): Result {
   if (e instanceof UsageError) return failure(2, e.message);
-  if (e instanceof Interrupted) return failure(130, "已中断，请核对任务状态");
+  if (e instanceof InterruptedError) return failure(130, "已中断，请核对任务状态");
   if (e instanceof DatabaseError || isSqlite(e) || isFs(e)) {
     const name = e instanceof Error ? e.constructor.name : "Error";
     return failure(

@@ -16,6 +16,7 @@ import {
 } from "../cli/spec.ts";
 import { expandUser } from "../core/config.ts";
 import { Database } from "../core/db.ts";
+import { throwIfAborted } from "../core/interrupt.ts";
 import { openCommand } from "../core/platform.ts";
 import type { Args } from "../core/policy.ts";
 import { resolveReportFormats } from "../core/report.ts";
@@ -146,7 +147,7 @@ async function scanSkills(args: Args, ctx: { signal: AbortSignal; progress: (t: 
   );
 }
 
-function reviewSkills(args: Args): Promise<Result> {
+function reviewSkills(args: Args, ctx: Ctx): Promise<Result> {
   return withDatabase(args, (db) => {
     if (args.reviewCommand === "list") {
       const rows = latestReviews(db);
@@ -159,6 +160,9 @@ function reviewSkills(args: Args): Promise<Result> {
         .join("\n");
       return result(rows, text || "没有复核记录。");
     }
+    // `review set` writes a durable record without --yes (local, reversible).
+    // Refuse before the write when the session was already interrupted.
+    throwIfAborted(ctx.signal);
     const record = findFinding(db, args.fingerprint);
     if (record === null) throw new UsageError("未找到该 finding fingerprint 的扫描记录");
     const store = new ReviewStore(db);
@@ -183,7 +187,8 @@ function reviewSkills(args: Args): Promise<Result> {
   });
 }
 
-async function isolateSkills(args: Args): Promise<Result> {
+async function isolateSkills(args: Args, ctx: Ctx): Promise<Result> {
+  throwIfAborted(ctx.signal);
   try {
     return await withDatabase(args, (db): Result => {
       if (args.isolateCommand === "list") {
@@ -214,6 +219,9 @@ async function isolateSkills(args: Args): Promise<Result> {
         );
       }
       let outcome: unknown;
+      // The database open is synchronous, but an interrupt may have landed
+      // while `withDatabase` was resolving; re-check before the mutation.
+      throwIfAborted(ctx.signal);
       if (args.isolateCommand === "apply") {
         let candidate = expandUser(args.plan);
         if (!isFile(candidate)) {
@@ -223,9 +231,12 @@ async function isolateSkills(args: Args): Promise<Result> {
             `${name.endsWith(".json") ? name.slice(0, -5) : name}.json`,
           );
         }
-        outcome = applyPlan(db, candidate);
+        outcome = applyPlan(db, candidate, { signal: ctx.signal });
       } else {
-        outcome = restore(db, args.isolationId, { operator: operatorName(args.operator) });
+        outcome = restore(db, args.isolationId, {
+          operator: operatorName(args.operator),
+          signal: ctx.signal,
+        });
       }
       return result(outcome, pyStr(outcome));
     });

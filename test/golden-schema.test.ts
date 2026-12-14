@@ -1,4 +1,4 @@
-/** DB schema parity with the Python-generated corpus (corpus.schema, migration_sha256). */
+/** DB schema contract baseline frozen from the Python V1.4 corpus (corpus.schema, migration_sha256). */
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";

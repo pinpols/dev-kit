@@ -3,7 +3,7 @@
 参考实现已归档于分支 `legacy-py` 与标签 `py-v1.4-final`（`main` 分支已移除 Python）。TS 正式实现位于 `src/`，规则见 AGENTS.md 与设计 §17。
 
 ## 目标
-行为等价，不是重写。同样输入得到同样的 JSON 字段、退出码、SQLite 内容（表、列、值格式）、缓存键、报告文件名与内容（规范化后）。冻结的黄金语料位于 `test/fixtures/golden/corpus.json`，回放：`GOLDEN_ALL=1 bun test test/golden.test.ts`。
+行为等价，不是重写。同样输入得到同样的 JSON 字段、退出码、SQLite 内容（表、列、值格式）、缓存键、报告文件名与内容（规范化后）。冻结的黄金语料位于 `test/fixtures/golden/corpus.json`，回放：`GOLDEN_ALL=1 bun test test/golden.test.ts`。它是冻结自 Python V1.4 的行为契约基线，用于发现 CLI、schema 与解析器漂移，不再表示持续验证 Python 等价。生成器只保留在 `legacy-py` 分支的 `tests/golden/generate.py`；`main` 上只有确认是有意的行为变更时才更新语料，并在提交中写明原因。
 
 ## 命名与风格
 - 文件名沿用 Python 的单词名，改后缀为 `.ts`，如 `modules/skills/models.py` → `modules/skills/models.ts`；多词用短横线。

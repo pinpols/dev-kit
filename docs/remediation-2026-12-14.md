@@ -2,7 +2,7 @@
 
 2026-12-14 · 审查基线 `main@debba19a92b85d88f295f9f79bb0f08a71245718` · Bun 1.4.5
 
-**已复现 6 项，已修复待验收 6/6，已验收关闭 0/6。** 本文记录审查证据、实施顺序和 2026-12-14 的本地复核结果。阶段一、二共用下表跟踪状态；阶段三至六已按计划落地，后续整改见 [5.7](#57-2026-12-14-补充整改p0p1) 与 [5.8](#58-2026-12-14-后续整改验证面发布与维护)。六项修复已随提交 `bba7818` 推送并通过远端 CI，但仍未在真实敏感资产、Windows 实机和发布产物上完成全部验收，因此状态保持“已修复待验收”，不把本地回归等同于发布验收。
+**已复现 6 项，已修复待验收 6/6，已验收关闭 0/6。** 本文记录审查证据、实施顺序和 2026-12-14 的本地复核结果。阶段一、二共用下表跟踪状态；阶段三至六已按计划落地，后续整改见 [5.7](#57-2026-12-14-补充整改p0p1) 与 [5.8](#58-2026-12-14-后续整改验证面发布与维护)。六项修复已随提交 `bba7818` 推送并通过远端 CI；本轮补齐项随 `3db6b6f` 推送，远端 CLI 工作流 [49241853340](https://github.com/pinpols/devkit/actions/runs/49241853340) 在 `ubuntu-latest` 与 `macos-latest` 均通过，其中 Linux 实跑了覆盖率与性能门槛（policy 89.13%、isolation 90.36%、unify 79.31%、全仓 81.98%；盘点冷 624.4 ms、暖 99.9 ms、凭据扫描 1.8 ms）。但仍未在真实敏感资产、Windows 实机和签名发布产物上完成全部验收，因此状态保持“已修复待验收”，不把 CI 回归等同于发布验收。
 
 ## 1. 评估与使用建议
 
@@ -137,7 +137,7 @@ P0 优先保护凭据和已有文件，P1 紧接处理误报成功和中断语�
 - **审计继续拆分**：`audit.ts` 624 → 141 行 barrel；执行体拆到 `audit-execute.ts`（310 行），引擎收集到 `audit-engines.ts`（214 行），纯盘点组装到 `audit-inventory.ts`（77 行）。`runAudit`、`scanOptions`、`ScanOptions`、`ProgressFn` 等公开导出保持不变，`skills-*` 32 项测试通过。
 - **Python 兼容层文档**：新增 [`docs/python-compat.md`](python-compat.md)，说明 `pyjson.ts`、`pyutil.ts`、`models-primitives.ts` 的职责、允许依赖、禁止事项与已知差异，明确不能为“更 TypeScript”而替换排序、转义或错误消息。
 - **平台口径**：Linux 已由远端 CI `ubuntu-latest` 覆盖，macOS 由 `macos-latest` 覆盖同一套门禁；**Windows 明确不支持、未验证**，README 与本节同步。Apple 公证和 Windows Authenticode 缺少证书，仍列为未提供。
-- **本轮门禁**：`bun install --frozen-lockfile`、`bun run typecheck`、`bun run lint`（145 文件）、`bun test`（263 项 / 37 文件）、`GOLDEN_ALL=1 bun test test/golden.test.ts`（70 断言）、`bun run golden:check`、`bun run test:coverage`、`bun run bench:ci`、`bun run build` 均通过。仍以推送后的远端 CI 结果为准。
+- **本轮门禁**：`bun install --frozen-lockfile`、`bun run typecheck`、`bun run lint`（145 文件）、`bun test`（263 项 / 37 文件）、`GOLDEN_ALL=1 bun test test/golden.test.ts`（70 断言）、`bun run golden:check`、`bun run test:coverage`、`bun run bench:ci`、`bun run build` 均通过。推送后远端 [CI 49241853340](https://github.com/pinpols/devkit/actions/runs/49241853340) 在 ubuntu 与 macOS 矩阵全部成功，新加的 `golden:check` 在两端运行，覆盖率与 bench 门槛按设计只在 Linux 运行。
 
 ## 6. 关闭规则
 

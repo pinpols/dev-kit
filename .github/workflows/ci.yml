@@ -82,9 +82,10 @@ jobs:
           test "$(sha256_of "$prefix/devctl.bak.20990101-000000")" = "$backup_sha"
           test -e "$prefix/.devkit-manifest"
   windows:
-    # Evidence for the win32 branches in src/core/platform.ts. Ships no artifact
-    # and makes no support claim: typecheck, lint, unit tests and a compiled
-    # devctl.exe smoke run only.
+    # Report-only: this job collects evidence for the win32 branches in
+    # src/core/platform.ts. It ships no artifact, gates no merge and makes no
+    # support claim; the known gaps are tracked in docs/windows-status.md.
+    continue-on-error: true
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

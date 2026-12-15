@@ -120,7 +120,8 @@ test("frontmatter name mismatch is advisory not malicious", () => {
   expect(assessment.declared_name).toBe("another-name");
   expect(assessment.advisories.some((t) => t.includes("目录名"))).toBe(true);
   expect(assessment.advisories.some((t) => t.includes("license"))).toBe(true);
-  expect(assessment.advisories[0]).toBe(
+  // Order is not part of the contract: Windows prepends the ACL advisory.
+  expect(assessment.advisories).toContain(
     "frontmatter name='another-name' 与目录名 'dirname' 不一致",
   );
 });

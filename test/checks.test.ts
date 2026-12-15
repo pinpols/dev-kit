@@ -53,7 +53,11 @@ test("path alias, shim and distinct targets", async () => {
   expect(r.code).toBe(1);
   const row = JSON.parse(r.out).checks.find((c: any) => c.name === "codex");
   expect(row.detail).toContain("targets=2, shims=1");
-  expect((await devctl(["package", "list", "--plain"])).code).toBe(0);
+  // The leaf must still run after the agent check; WARN (exit 1) is allowed
+  // because the runner's own PATH may contain duplicate/shimmed tools.
+  const list = await devctl(["package", "list", "--plain"]);
+  expect([0, 1]).toContain(list.code);
+  expect(list.out).toContain("git");
 });
 
 test("local git and permissions", async () => {

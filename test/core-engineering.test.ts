@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { pathToFileURL } from "node:url";
 import { createCombinedAbortSignal } from "../src/core/abort.ts";
 import { CircularBuffer, TailByteBuffer } from "../src/core/buffer.ts";
 import { cleanupCount, registerCleanup, runCleanups } from "../src/core/cleanup.ts";
@@ -68,8 +69,9 @@ test("runner preserves stderr tail when capped", async () => {
 });
 
 test("fileLink emits OSC 8 sequence preserved by printable()", () => {
-  const linked = fileLink("/tmp/demo/index.html", "~/demo/index.html", { force: true });
-  expect(linked).toContain("\x1b]8;;file:///tmp/demo/index.html\x07");
+  const target = "/tmp/demo/index.html";
+  const linked = fileLink(target, "~/demo/index.html", { force: true });
+  expect(linked).toContain(`\x1b]8;;${pathToFileURL(target).href}\x07`);
   expect(printable(linked)).toBe(linked);
 });
 

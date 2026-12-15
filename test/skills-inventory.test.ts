@@ -10,6 +10,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pyIsAbsolute } from "../src/modules/skills/pyutil.ts";
+import { posixModes } from "./helpers/platform.ts";
+
+/** Inventory paths are canonical `/` strings on every platform. */
+const slashed = (p: string) => p.replaceAll("\\", "/");
+
 import { assessImpact } from "../src/modules/skills/impact.ts";
 import {
   AgentRoot,
@@ -51,7 +57,8 @@ test("identical content across agents is one asset with two sources", () => {
   expect(impact.notes.some((n) => n.includes("同内容副本"))).toBe(true);
 });
 
-test("mode change changes content fingerprint", () => {
+// Windows has no mode bits, so this POSIX contract cannot hold there.
+test.skipIf(!posixModes)("mode change changes content fingerprint", () => {
   const skill = makeSkillTree(join(tmp, "root"), "mode");
   const before = fingerprintTree(skill)[0];
   chmodSync(join(skill, "notes.txt"), 0o600);
@@ -79,7 +86,8 @@ test("symlink disables content fingerprint", () => {
   expect(assessment.symlinks).toBe(1);
 });
 
-test("world writable skill is suspicious", () => {
+// POSIX-only: Windows has no group/other write bits to set.
+test.skipIf(!posixModes)("world writable skill is suspicious", () => {
   const skill = makeSkillTree(join(tmp, "root"), "writable");
   chmodSync(skill, 0o777);
   const roots = [new AgentRoot("Agent", join(tmp, "root"), "root")];
@@ -88,6 +96,18 @@ test("world writable skill is suspicious", () => {
   expect(assessment.status).toBe(SourceStatus.SUSPICIOUS);
   expect(assessment.writable_by_others).toBe(true);
   expect(assessment.reasons.some((r) => r.includes("world-writable"))).toBe(true);
+});
+
+test.skipIf(posixModes)("windows reports POSIX permission checks as not applicable", () => {
+  const skill = makeSkillTree(join(tmp, "root"), "winperm");
+  const roots = [new AgentRoot("Agent", join(tmp, "root"), "root")];
+  const [assets] = discoverAssets(roots);
+  const assessment = assessSource(assets[0] as NonNullable<(typeof assets)[0]>, roots);
+  expect(skill).toBeTruthy();
+  // Not a pass and not a failure: the ACL-based check is explicitly not run.
+  expect(assessment.reasons).toEqual([]);
+  expect(assessment.advisories.some((a) => a.includes("ACL"))).toBe(true);
+  expect(assessment.status).toBe(SourceStatus.ADVISORY);
 });
 
 test("frontmatter name mismatch is advisory not malicious", () => {
@@ -100,7 +120,8 @@ test("frontmatter name mismatch is advisory not malicious", () => {
   expect(assessment.declared_name).toBe("another-name");
   expect(assessment.advisories.some((t) => t.includes("目录名"))).toBe(true);
   expect(assessment.advisories.some((t) => t.includes("license"))).toBe(true);
-  expect(assessment.advisories[0]).toBe(
+  // Order is not part of the contract: Windows prepends the ACL advisory.
+  expect(assessment.advisories).toContain(
     "frontmatter name='another-name' 与目录名 'dirname' 不一致",
   );
 });
@@ -147,7 +168,7 @@ test("load_roots reads toml and resolves relative paths", () => {
     ["Agent", ".agent/skills"],
     ["Other", "custom/skills"],
   ]);
-  expect(roots.every((r) => r.path.startsWith("/"))).toBe(true);
+  expect(roots.every((r) => pyIsAbsolute(r.path))).toBe(true);
 });
 
 test("load_roots embedded defaults, full and extra", () => {
@@ -158,9 +179,9 @@ test("load_roots embedded defaults, full and extra", () => {
     extra: ["~/x/y/"],
   });
   expect(roots[0]?.agent).toBe("CC Switch");
-  expect(roots[0]?.path).toBe(`${tmp}/.cc-switch/skills`);
+  expect(roots[0]?.path).toBe(`${slashed(tmp)}/.cc-switch/skills`);
   expect(roots.some((r) => r.declared === ".claude/plugins")).toBe(true);
-  expect(roots[roots.length - 1]).toEqual(new AgentRoot("Custom", `${tmp}/x/y`, "~/x/y/"));
+  expect(roots[roots.length - 1]).toEqual(new AgentRoot("Custom", `${slashed(tmp)}/x/y`, "~/x/y/"));
 });
 
 test("load_roots rejects dangerous entries", () => {

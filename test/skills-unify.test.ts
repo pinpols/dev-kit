@@ -14,13 +14,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatUnifyText, isExcludedSkill, runUnify } from "../src/modules/skills/unify.ts";
+import { isolatedHome } from "./helpers/platform.ts";
 import { makeSkillTree } from "./skills-helpers.ts";
 
 const MAIN = join(import.meta.dir, "..", "src", "main.ts");
 
 async function runCli(argv: string[], home: string) {
   const proc = Bun.spawn([process.execPath, MAIN, ...argv], {
-    env: { HOME: home, DEVKIT_HOME: home, PATH: "/usr/bin:/bin", NO_COLOR: "1" },
+    env: isolatedHome(home, { PATH: "/usr/bin:/bin", NO_COLOR: "1" }),
     cwd: home,
     stdout: "pipe",
     stderr: "pipe",

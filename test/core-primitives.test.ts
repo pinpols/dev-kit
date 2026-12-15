@@ -36,6 +36,7 @@ import {
   writePlanFile,
 } from "../src/core/plan.ts";
 import { check, checksExitCode } from "../src/core/status.ts";
+import { posixModes } from "./helpers/platform.ts";
 
 const tmps: string[] = [];
 const tmp = (): string => {
@@ -83,7 +84,8 @@ test("fs primitives: atomicWriteFile writes restrictively and leaves no temp fil
   atomicWriteFile(target, '{"ok":true}\n');
 
   expect(readFileSync(target, "utf8")).toBe('{"ok":true}\n');
-  expect(statSync(target).mode & 0o777).toBe(0o600);
+  // POSIX mode bits do not exist on Windows (ACL-backed); see docs/windows-status.md.
+  if (posixModes) expect(statSync(target).mode & 0o777).toBe(0o600);
   expect(readdirSync(join(dir, "nested"))).toEqual(["manifest.json"]);
 });
 

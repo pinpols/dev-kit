@@ -131,12 +131,10 @@ test("resolves top-level skill symlinks but still bounds their internal links", 
 
   expect(report.requested).toEqual(["delta"]);
   expect(report.copied).toEqual([]);
+  // The report normalises separators so evidence is stable across platforms.
+  const target = join(root, "outside.txt").replaceAll("\\", "/");
   expect(report.failures).toEqual([
-    {
-      skill: "delta",
-      path: "escape.txt",
-      reason: `absolute symlink target: ${join(root, "outside.txt")}`,
-    },
+    { skill: "delta", path: "escape.txt", reason: `absolute symlink target: ${target}` },
   ]);
   expect(existsSync(join(destination, "delta"))).toBe(false);
 });

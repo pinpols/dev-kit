@@ -22,6 +22,7 @@ import {
   listRecords,
   restore,
 } from "../src/modules/skills/isolation.ts";
+import { posixModes } from "./helpers/platform.ts";
 import { makeSkillTree } from "./skills-helpers.ts";
 
 let tmp: string;
@@ -86,7 +87,8 @@ test("plan does not move; apply/restore roundtrip", () => {
   expect(manifest.content_hash).toBe(original);
   expect(manifest.original_path).toBe(skill);
   expect(manifest.aliases).toEqual([skill]);
-  expect(manifest.mode).toMatch(/^0o7[0-7]{2}$/);
+  // Windows reports libuv's synthetic 0o666 for every directory.
+  if (posixModes) expect(manifest.mode).toMatch(/^0o7[0-7]{2}$/);
   expect(listRecords(db)[0]?.status).toBe("APPLIED");
 
   const restored = restore(db, plan.isolation_id, { operator: "tester" });
@@ -105,7 +107,7 @@ test("plan file is private JSON with Python-style layout", () => {
   const plan = make();
   const text = readFileSync(planFile(plan.plan_id), "utf8");
   expect(text.startsWith('{\n  "schema_version": 1,\n  "plan_id": ')).toBe(true);
-  expect(statSync(planFile(plan.plan_id)).mode & 0o777).toBe(0o600);
+  if (posixModes) expect(statSync(planFile(plan.plan_id)).mode & 0o777).toBe(0o600);
   expect(plan.isolation_id).toMatch(/^iso-\d{8}-\d{6}-[0-9a-f]{8}$/);
   expect(plan.plan_id).toMatch(/^plan-[0-9a-f]{8}$/);
   expect(plan.created_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?\+00:00$/);

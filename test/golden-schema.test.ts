@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import corpus from "./fixtures/golden/corpus.json";
+import { isolatedHome } from "./helpers/platform.ts";
 
 test("skills scan creates the same schema as Python", async () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "devkit-schema-")));
@@ -34,7 +35,7 @@ test("skills scan creates the same schema as Python", async () => {
       join(home, "rep"),
     ],
     {
-      env: { HOME: home, DEVKIT_HOME: home, PATH: "/usr/bin:/bin" },
+      env: isolatedHome(home, { PATH: "/usr/bin:/bin" }),
       cwd: home,
       stdout: "pipe",
       stderr: "pipe",

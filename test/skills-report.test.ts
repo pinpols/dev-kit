@@ -15,6 +15,7 @@ import {
 } from "../src/modules/skills/models.ts";
 import { parseCisco, parseNvidia } from "../src/modules/skills/parsers.ts";
 import { createRunDir, csvEscape, mdEscape, writeReports } from "../src/modules/skills/report.ts";
+import { posixModes } from "./helpers/platform.ts";
 import { fixtureBytes } from "./skills-helpers.ts";
 
 const tmps: string[] = [];
@@ -229,9 +230,11 @@ test("run dir name, permissions, BOM and CRLF", () => {
     expect(statSync(join(runDir, sub)).isDirectory()).toBe(true);
   }
   writeReports(run, runDir);
-  expect(statSync(runDir).mode & 0o777).toBe(0o700);
-  for (const name of readdirSync(runDir).filter((n) => /\.(csv|md|html)$/.test(n))) {
-    expect(statSync(join(runDir, name)).mode & 0o777).toBe(0o600);
+  if (posixModes) {
+    expect(statSync(runDir).mode & 0o777).toBe(0o700);
+    for (const name of readdirSync(runDir).filter((n) => /\.(csv|md|html)$/.test(n))) {
+      expect(statSync(join(runDir, name)).mode & 0o777).toBe(0o600);
+    }
   }
   const csv = readFileSync(join(runDir, "results.csv"));
   expect([...csv.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);

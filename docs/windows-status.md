@@ -12,7 +12,7 @@
 4. `bun run build` 并冒烟：`devctl.exe --help`、`--version`、`doctor --json`、管道截断
 5. 不做安装 / 卸载演练，不产出发布产物
 
-该 job 标记为 `continue-on-error: true`：它只收集证据，不阻断合并，也不代表支持。最近一次快照（2026-12-15，[run 49536995329](https://github.com/pinpols/devkit/actions/runs/49536995329)）：
+该 job 不产出发布产物，也不代表支持：`typecheck`、`lint`、`build` 与冒烟运行是硬门禁，**单元测试步骤为 `continue-on-error`**，因为下列差距尚未关闭。最近一次快照（2026-12-15，[run 49536995329](https://github.com/pinpols/devkit/actions/runs/49536995329)）：
 
 | 指标 | 结果 |
 |---|---|

@@ -81,3 +81,41 @@ jobs:
           test "$(sha256_of "$prefix/devctl")" = "$third_sha"
           test "$(sha256_of "$prefix/devctl.bak.20990101-000000")" = "$backup_sha"
           test -e "$prefix/.devkit-manifest"
+  windows:
+    # Evidence for the win32 branches in src/core/platform.ts. Ships no artifact
+    # and makes no support claim: typecheck, lint, unit tests and a compiled
+    # devctl.exe smoke run only.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
+      - name: Unit tests (golden corpus is POSIX-frozen and excluded)
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=()
+          for file in test/*.test.ts; do
+            case "$file" in
+              */golden.test.ts) continue ;;
+            esac
+            files+=("$file")
+          done
+          bun test "${files[@]}"
+      - run: bun run build
+      - name: Verify compiled Windows binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./dist/devctl.exe --help > /dev/null
+          ./dist/devctl.exe --version
+          ./dist/devctl.exe doctor --json > doctor.json
+          bun -e 'const d = JSON.parse(require("node:fs").readFileSync("doctor.json", "utf8")); if (typeof d !== "object" || d === null) process.exit(1)'
+          # Large help output through a closed pipe must not crash the writer.
+          ./dist/devctl.exe --help | head -n 1 > /dev/null

@@ -1,6 +1,6 @@
 # DevKit — 本地开发与环境维护工具集
 
-> 设计目标与已验证行为的差异及后续验收条件见[安全与可靠性整改计划](remediation-2026-12-14.md)。
+> 设计目标与已验证行为的差异及后续验收条件见[安全与可靠性整改计划](remediation.md)。
 
 版本：v2.1 TypeScript + Bun 正式版 | 2026-12-13
 
@@ -58,14 +58,18 @@ devkit/
 ├── .gitignore
 ├── docs/
 │   ├── design.md
-│   ├── coding-standards.md # TS / Shell / SQL 边界、设计模式与注释规范
-│   ├── adr-001-cli.md      # 命令架构决策与测试矩阵（CLI-01～CLI-12）
+│   ├── commands.md                 # CLI 命令、配置与工作台
+│   ├── security.md                 # 安全边界与只读约束
+│   ├── coding-standards.md         # TS / Shell / SQL 边界、设计模式与注释规范
+│   ├── cli-acceptance.md           # 本机验收与回滚记录
+│   ├── skills-maintenance.md       # Mac Skills 与插件维护手册
+│   ├── skills-migration.md         # Skills 迁移状态与行为对照
+│   ├── python-compat.md            # Python 兼容层说明
+│   ├── python-porting-notes.md     # Python → TypeScript 移植守则（历史）
+│   ├── remediation.md              # 安全与可靠性整改计划
+│   ├── adr-001-cli.md              # 命令架构决策与测试矩阵（CLI-01～CLI-12）
 │   ├── adr-002-typescript-bun.md
-│   ├── cli-acceptance.md
-│   ├── commands.md
-│   ├── migration.md
-│   ├── porting-notes.md
-│   └── security.md
+│   └── assets/devkit-logo.svg
 ├── config/
 │   ├── defaults.toml
 │   └── agents.toml
@@ -322,7 +326,7 @@ devctl skills review list    ──→ skills review list ─┐
 /skills 后输入 /review list  ──→ skills review list ─┘
 ```
 
-- Python 入口统一注册命令路径、参数、帮助和处理函数。工作台从注册信息生成菜单和补全，只展示已接入功能。未来兼容入口只转换旧参数，遵守[迁移约束](migration.md)。
+- Python 入口统一注册命令路径、参数、帮助和处理函数。工作台从注册信息生成菜单和补全，只展示已接入功能。未来兼容入口只转换旧参数，遵守[迁移约束](skills-migration.md)。
 - 工作台只保存当前模块和会话历史。用 `shlex.split` 处理引号与空格，将模块前缀和参数列表交给同一解析器。禁止拼接 Shell、重新启动 `devctl` 或解析 Rich 输出。每条命令独立解析，不沿用上次的路径、选项或确认。
 - 根层输入 `/skills` 只切换上下文，`/scan --inventory-only` 执行盘点。`/help` 显示当前层帮助，`/back` 回到根层，`/exit` 或空闲时 EOF 退出。空行忽略，未知命令、引号不完整或参数错误提示后继续，不执行猜测结果。
 - 使用 Rich 展示摘要，标准库 `readline` 可用时提供 Tab 补全和上下键历史，缺失时退回普通逐行输入与 `/help`。仅记录允许的命令路径，不记录参数，详见[安全要求](security.md)。

@@ -1,6 +1,6 @@
 # DevKit 命令与工作台
 
-> 使用 `security secrets`、`skills unify apply` 或恢复入口前，请先查看[安全与可靠性整改计划](remediation-2026-12-14.md)。
+> 使用 `security secrets`、`skills unify apply` 或恢复入口前，请先查看[安全与可靠性整改计划](remediation.md)。
 
 通过 `scripts/install.sh --build` 安装后直接使用 `devctl`（仓库内开发可用 `bun run dev -- ...`）。安装只注册 `devctl` 一个可执行文件，原来的 `skillsctl` 保持独立。
 

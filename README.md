@@ -30,7 +30,7 @@
 
 ---
 
-> **当前状态**　六项安全与可靠性整改已合入 `main`，本地回归与远端 Linux / macOS CI 门禁通过；尚未发布签名安装包。使用前仍建议阅读[整改计划与验收状态](docs/remediation-2026-12-14.md)，并优先从 `check` / `plan` 等只读或预演命令开始。
+> **当前状态**　六项安全与可靠性整改已合入 `main`，本地回归与远端 Linux / macOS CI 门禁通过；尚未发布签名安装包。使用前仍建议阅读[整改计划与验收状态](docs/remediation.md)，并优先从 `check` / `plan` 等只读或预演命令开始。
 
 ## 快速开始
 
@@ -168,12 +168,12 @@ bun run rehearse:assets --limit 5               # 真实 skills 副本演练（s
 ## 文档
 
 - [命令与配置手册](docs/commands.md)
-- [Skills 维护手册](docs/Skills维护手册.md)
+- [Skills 维护手册](docs/skills-maintenance.md)
 - [安全边界](docs/security.md)
 - [编码与分层边界规范](docs/coding-standards.md)（由 `test/boundary.test.ts` 自动强制）
 - [系统设计 V2.1](docs/design.md) · [ADR-001 CLI](docs/adr-001-cli.md) · [ADR-002 TypeScript + Bun](docs/adr-002-typescript-bun.md)
-- [验收与回滚记录](docs/cli-acceptance.md) · [整改计划与验收状态](docs/remediation-2026-12-14.md)
-- [Python 兼容层说明](docs/python-compat.md) · [迁移记录](docs/migration.md) · [移植笔记](docs/porting-notes.md)
+- [验收与回滚记录](docs/cli-acceptance.md) · [整改计划与验收状态](docs/remediation.md)
+- [Python 兼容层说明](docs/python-compat.md) · [Skills 迁移记录](docs/skills-migration.md) · [Python 移植笔记](docs/python-porting-notes.md)
 
 ## 已知限制与回滚
 

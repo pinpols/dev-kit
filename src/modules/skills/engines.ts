@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { which } from "../../core/runner.ts";
 import { pyCompare } from "./cache.ts";
 import type { Dict, EngineResult } from "./models.ts";
@@ -73,7 +73,9 @@ function globFiles(root: string, pattern: string, onlyFiles: boolean): string[] 
       followSymlinks: true,
       dot: false,
     })) {
-      out.push(name);
+      // Glob results use the platform separator; relative keys are stored and
+      // hashed, so normalise them to '/' to keep fingerprints OS-independent.
+      out.push(name.split("\\").join("/"));
     }
   } catch {
     return [];
@@ -93,16 +95,17 @@ export function findPackageDir(executable: string, packageName: string): string 
   const exe = resolved(executable);
   const parent = dirname(exe);
   const bases = [dirname(parent), dirname(dirname(parent))];
+  const native = (base: string, rel: string): string => join(base, ...rel.split("/"));
   for (const base of bases) {
     for (const name of globFiles(base, `lib/python*/site-packages/${packageName}`, false)) {
-      const path = `${base}/${name}`;
+      const path = native(base, name);
       if (isDir(path)) return path;
     }
   }
   // Fallback: scan a few levels for the package directory.
   const root = dirname(parent);
   for (const name of globFiles(root, "lib/python*/site-packages/*", false)) {
-    if (name.split("/").pop() === packageName) return `${root}/${name}`;
+    if (name.split("/").pop() === packageName) return native(root, name);
   }
   return null;
 }
@@ -119,9 +122,10 @@ export function hashFiles(
 ): [string, number, string] {
   const rels: string[] = [];
   const seen = new Set<string>();
+  const native = (rel: string): string => join(root, ...rel.split("/"));
   for (const pattern of patterns) {
     for (const rel of globFiles(root, pattern, true)) {
-      const real = resolved(`${root}/${rel}`);
+      const real = resolved(native(rel));
       if (!seen.has(real)) {
         seen.add(real);
         rels.push(rel);
@@ -137,9 +141,9 @@ export function hashFiles(
   for (const rel of [...rels].sort(pyCompare)) {
     let data: Buffer;
     try {
-      data = readFileSync(`${root}/${rel}`);
+      data = readFileSync(native(rel));
     } catch (error) {
-      return ["UNKNOWN", rels.length, `cannot read ${root}/${rel}: ${(error as Error).message}`];
+      return ["UNKNOWN", rels.length, `cannot read ${native(rel)}: ${(error as Error).message}`];
     }
     total += data.length;
     digest.update(Buffer.from(rel, "utf8"));

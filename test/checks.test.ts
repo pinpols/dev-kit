@@ -11,16 +11,24 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { checksum, MIGRATIONS } from "../src/core/db.ts";
 import { writeReport } from "../src/core/report.ts";
 
 const MAIN = join(import.meta.dir, "../src/main.ts");
+const BASE_PATH = process.platform === "win32" ? (process.env.PATH ?? "") : "/usr/bin:/bin";
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), "devkit-checks-")));
 
 async function devctl(argv: string[], env: Record<string, string> = {}, home = tmp()) {
   const p = Bun.spawn([process.execPath, MAIN, ...argv], {
-    env: { HOME: home, DEVKIT_HOME: home, PATH: "/usr/bin:/bin", CI: "", NO_COLOR: "1", ...env },
+    env: {
+      HOME: home,
+      DEVKIT_HOME: home,
+      PATH: BASE_PATH,
+      CI: "",
+      NO_COLOR: "1",
+      ...env,
+    },
     cwd: home,
     stdin: "ignore",
     stdout: "pipe",
@@ -44,7 +52,7 @@ test("path alias, shim and distinct targets", async () => {
     chmodSync(join(folders[i]!, "codex"), 0o700);
   }
   symlinkSync(join(folders[0]!, "codex"), join(folders[1]!, "codex"));
-  const r = await devctl(["agent", "duplicates", "--json"], { PATH: folders.join(":") });
+  const r = await devctl(["agent", "duplicates", "--json"], { PATH: folders.join(delimiter) });
   expect(r.code).toBe(1);
   const row = JSON.parse(r.out).checks.find((c: any) => c.name === "codex");
   expect(row.detail).toContain("targets=2, shims=1");
@@ -54,7 +62,7 @@ test("path alias, shim and distinct targets", async () => {
 test("local git and permissions", async () => {
   const t = tmp();
   Bun.spawnSync(["git", "init", "-q", t]);
-  const env = { PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin" };
+  const env = { PATH: BASE_PATH };
   let r = await devctl(["git", "status", "--root", t, "--json"], env);
   expect(r.code).toBe(0);
   expect(JSON.parse(r.out).checks[0].detail).toBe("1");

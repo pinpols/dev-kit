@@ -20,7 +20,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export class PathBoundaryError extends Error {}
 
@@ -69,11 +69,21 @@ export function sha256File(path: string): string {
  * Resolve both `target` and `root` via realpath (when present) and verify
  * `target` does not escape `root` via `..` or symlinks.
  */
+/**
+ * True when a `relative()` result points outside its root. Takes the separator
+ * as a parameter so Windows behaviour (`..\escape`) stays testable on POSIX.
+ */
+export function escapesRoot(rel: string, separator: string = sep): boolean {
+  return rel === ".." || rel.startsWith(`..${separator}`) || isAbsolute(rel);
+}
+
 export function assertWithinRoot(target: string, root: string): string {
   const realRoot = lexists(root) ? realpathSync(root) : resolve(root);
   const realTarget = lexists(target) ? realpathSync(target) : resolve(target);
   const rel = relative(realRoot, realTarget);
-  if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) {
+  // `relative()` uses the platform separator, so `..` must be matched with `sep`
+  // (on Windows `..\escape` never starts with the POSIX prefix).
+  if (escapesRoot(rel)) {
     throw new PathBoundaryError(`路径越界: ${target} 不在 ${root} 范围内`);
   }
   return realTarget;

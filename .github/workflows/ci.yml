@@ -81,3 +81,68 @@ jobs:
           test "$(sha256_of "$prefix/devctl")" = "$third_sha"
           test "$(sha256_of "$prefix/devctl.bak.20990101-000000")" = "$backup_sha"
           test -e "$prefix/.devkit-manifest"
+  windows:
+    # Evidence for the win32 branches in src/core/platform.ts. It ships no
+    # artifact and makes no support claim; typecheck, lint, build and the smoke
+    # run are hard gates, while the unit-test step is non-blocking because the
+    # known gaps are still open (docs/windows-status.md).
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
+      - name: Unit tests (golden corpus is POSIX-frozen; known Windows gaps are non-blocking)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=()
+          for file in test/*.test.ts; do
+            case "$file" in
+              */golden.test.ts) continue ;;
+            esac
+            files+=("$file")
+          done
+          bun test "${files[@]}"
+      - run: bun run build
+      - name: Verify compiled Windows binary
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          version_rc=0
+          version_out="$(./dist/devctl.exe --version 2>&1)" || version_rc=$?
+          echo "version rc=$version_rc output=${version_out:-<empty>}"
+
+          # No args + non-TTY must print usage to stderr and exit 2: this proves
+          # the packaged entrypoint actually ran.
+          noargs_rc=0
+          ./dist/devctl.exe > noargs.out 2> noargs.err || noargs_rc=$?
+          echo "noargs rc=$noargs_rc stdout_bytes=$(wc -c < noargs.out) stderr_bytes=$(wc -c < noargs.err)"
+
+          doctor_rc=0
+          ./dist/devctl.exe doctor --json > doctor.json 2> doctor.err || doctor_rc=$?
+          echo "doctor rc=$doctor_rc stdout_bytes=$(wc -c < doctor.json) stderr_bytes=$(wc -c < doctor.err)"
+          cat doctor.err || true
+
+          if [ "$version_rc" -ne 0 ] || [ -z "$version_out" ]; then
+            echo "compiled binary produced no version output" >&2
+            exit 1
+          fi
+          if [ "$noargs_rc" -ne 2 ] || [ "$(wc -c < noargs.err)" -eq 0 ]; then
+            echo "no args should print usage to stderr and exit 2 (rc=$noargs_rc)" >&2
+            exit 1
+          fi
+          if [ "$doctor_rc" -ne 0 ]; then
+            echo "doctor --json exited $doctor_rc" >&2
+            exit 1
+          fi
+          bun -e 'const d = JSON.parse(require("node:fs").readFileSync("doctor.json", "utf8")); if (typeof d !== "object" || d === null) process.exit(1)'
+          # Large help output through a closed pipe must not crash the writer.
+          ./dist/devctl.exe --help | head -n 1 > /dev/null

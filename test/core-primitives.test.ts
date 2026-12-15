@@ -17,6 +17,7 @@ import { probeTool, ToolProbeCache } from "../src/adapters/tool.ts";
 import {
   assertWithinRoot,
   atomicWriteFile,
+  escapesRoot,
   isDir,
   isFile,
   isSymlink,
@@ -65,6 +66,15 @@ test("fs primitives: assertWithinRoot allows child and rejects traversal / symli
   symlinkSync(outside, escapeLink, "dir");
   expect(isSymlink(escapeLink)).toBe(true);
   expect(() => assertWithinRoot(escapeLink, root)).toThrow(PathBoundaryError);
+});
+
+test("escapesRoot recognises the separator it is given", () => {
+  expect(escapesRoot("sub/file.txt", "/")).toBe(false);
+  expect(escapesRoot("sub\\file.txt", "\\")).toBe(false);
+  expect(escapesRoot("..", "/")).toBe(true);
+  expect(escapesRoot("../escape", "/")).toBe(true);
+  // Windows `relative()` output never contains a POSIX prefix.
+  expect(escapesRoot("..\\escape", "\\")).toBe(true);
 });
 
 test("fs primitives: atomicWriteFile writes restrictively and leaves no temp files", () => {

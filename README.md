@@ -55,7 +55,7 @@ scripts/install.sh --build       # 安装依赖、编译单文件并部署到 ~/
 scripts/uninstall.sh --dry-run   # 预演将移除的文件（仅按 .devkit-manifest 校验哈希）
 ```
 
-**Windows（PowerShell）**　脚本已提供，但尚未在真实 Windows 主机端到端实测，暂不作为可用平台声明。
+**Windows（PowerShell）**　脚本已提供，但仍在 `windows-latest` 上以报告型 job 收集证据，尚未在真实 Windows 主机端到端实测，暂不作为可用平台声明；差距清单见 [Windows 状态](docs/windows-status.md)。
 
 ```powershell
 irm https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.ps1 | iex
@@ -174,10 +174,11 @@ bun run rehearse:assets --limit 5               # 真实 skills 副本演练（s
 - [系统设计 V2.1](docs/design.md) · [ADR-001 CLI](docs/adr-001-cli.md) · [ADR-002 TypeScript + Bun](docs/adr-002-typescript-bun.md)
 - [验收与回滚记录](docs/cli-acceptance.md) · [整改计划与验收状态](docs/remediation.md)
 - [Python 兼容层说明](docs/python-compat.md) · [Skills 迁移记录](docs/skills-migration.md) · [Python 移植笔记](docs/python-porting-notes.md)
+- [Windows 状态与差距](docs/windows-status.md)
 
 ## 已知限制与回滚
 
-- **平台验收范围**：Linux 由远端 CI `ubuntu-latest` 覆盖类型、静态检查、全量测试、黄金语料、覆盖率门槛、性能门槛、构建与安装 / 恢复演练；macOS 由 `macos-latest` 覆盖同一套门禁。macOS 本机验收见[本机验收](docs/cli-acceptance.md)。**Windows 明确不支持、未验证**：`src/core/platform.ts` 与 `scripts/bootstrap.ps1` 的 Windows 分支只有单测，没有真机端到端结果。
+- **平台验收范围**：Linux 由远端 CI `ubuntu-latest` 覆盖类型、静态检查、全量测试、黄金语料、覆盖率门槛、性能门槛、构建与安装 / 恢复演练；macOS 由 `macos-latest` 覆盖同一套门禁。macOS 本机验收见[本机验收](docs/cli-acceptance.md)。**Windows 明确不支持、未验证**：`windows-latest` 上有报告型 job 覆盖类型、静态检查、构建与冒烟，单元测试仍有失败项且不阻断合并，真实差距与升级条件见 [Windows 状态](docs/windows-status.md)。
 - **扫描器契约边界**：Cisco / NVIDIA 引擎未安装时记为 `MISSING_ENGINE`，绝不把未检查标为安全；未知版本输出降级为 `SCHEMA_MISMATCH`。NVIDIA 默认 `--no-llm`，属静态 / YARA / 行为规则分析，不替代人工审计。
 - **回滚方案**：
   - 入口已修改或归属不明确时，勿执行 `scripts/uninstall.sh --restore`，请先独立备份并核对入口与备份的哈希；

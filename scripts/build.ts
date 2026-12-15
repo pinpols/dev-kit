@@ -10,7 +10,9 @@ import { basename } from "node:path";
 
 const outfile = process.platform === "win32" ? "dist/devctl.exe" : "dist/devctl";
 const result = await Bun.build({
-  entrypoints: ["src/main.ts"],
+  // `entry.ts` runs unconditionally; `main.ts` keeps `import.meta.main` for
+  // direct `bun run src/main.ts` usage and for imports from tests.
+  entrypoints: ["src/entry.ts"],
   minify: true,
   compile: { outfile },
   plugins: [

@@ -6,6 +6,7 @@ import {
   discoverGitRepos,
   listBranches,
   listWorktrees,
+  safeGitEnv,
 } from "../../adapters/git.ts";
 import { expandUser } from "../../core/config.ts";
 import type { Args } from "../../core/policy.ts";
@@ -23,14 +24,7 @@ export async function repository(args: Args): Promise<Check[]> {
   }
   const read = async (...argv: string[]): Promise<string | null> => {
     const r = await run(["git", "--no-optional-locks", "-C", root, ...argv], {
-      env: {
-        PATH: ":/bin:/usr/bin",
-        GIT_TERMINAL_PROMPT: "0",
-        GIT_CONFIG_NOSYSTEM: "1",
-        GIT_CONFIG_GLOBAL: "/dev/null",
-        GIT_NO_LAZY_FETCH: "1",
-        LC_ALL: "C",
-      },
+      env: safeGitEnv(),
       timeoutMs: 10_000,
     });
     if (r.missing || r.timedOut || r.aborted || r.code !== 0) return null;

@@ -9,6 +9,10 @@ const walk = (dir: string): string[] =>
     return statSync(p).isDirectory() ? walk(p) : p.endsWith(".ts") ? [p] : [];
   });
 
+// `walk` yields platform-separated paths; compare with forward slashes so the
+// allow-list suffix checks hold on Windows too.
+const slashed = (p: string): string => p.split("\\").join("/");
+
 const root = join(import.meta.dir, "..", "src");
 
 for (const layer of ["core", "modules", "adapters"]) {
@@ -42,7 +46,7 @@ test("no shell string execution outside tests", () => {
 test("only core/runner.ts spawns processes", () => {
   const bad = walk(root).filter(
     (f) =>
-      !f.endsWith("core/runner.ts") &&
+      !slashed(f).endsWith("core/runner.ts") &&
       /Bun\.spawn|child_process|execSync|spawnSync/.test(readFileSync(f, "utf8")),
   );
   expect(bad).toEqual([]);
@@ -50,7 +54,9 @@ test("only core/runner.ts spawns processes", () => {
 
 test("only core/db.ts imports bun:sqlite", () => {
   const bad = walk(root).filter(
-    (f) => !f.endsWith("core/db.ts") && /from\s+["']bun:sqlite["']/.test(readFileSync(f, "utf8")),
+    (f) =>
+      !slashed(f).endsWith("core/db.ts") &&
+      /from\s+["']bun:sqlite["']/.test(readFileSync(f, "utf8")),
   );
   expect(bad).toEqual([]);
 });

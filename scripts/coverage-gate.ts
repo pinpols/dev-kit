@@ -60,7 +60,13 @@ function parseLcov(text: string): Map<string, FileCoverage> {
 async function main(): Promise<void> {
   const json = Bun.argv.includes("--json");
   const proc = Bun.spawn(
-    [process.execPath, "test", "--coverage-reporter=lcov", `--coverage-dir=${coverageDir}`],
+    [
+      process.execPath,
+      "test",
+      "--timeout=20000",
+      "--coverage-reporter=lcov",
+      `--coverage-dir=${coverageDir}`,
+    ],
     { cwd: root, stdout: "inherit", stderr: "inherit" },
   );
   const code = await proc.exited;

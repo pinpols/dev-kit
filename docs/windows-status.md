@@ -29,13 +29,14 @@
 | 越界判断只认 `../` 前缀 | `src/core/fs.ts` `assertWithinRoot` | `relative()` 在 Windows 返回 `..\escape`，越界路径未抛错；抽出 `escapesRoot(rel, sep)` 并补测试 |
 | 隔离根目录包含判断用 `/` 拼前缀 | `src/modules/skills/isolation.ts` `inside` | `C:\root\asset` 不匹配 `C:\root/`，所有资产被判为“不在配置的 skill root 内”，`createPlan` 全量拒绝；改用 `relative()` + `escapesRoot()`，恢复 18 项测试 |
 | 检出 CRLF | `.gitattributes` | Windows runner 拿到 CRLF，格式化门禁在跑测试前就失败；已固定 `eol=lf` |
+| 引擎探测拼出 `C:\...\lib/...` 混合路径，规则指纹随 OS 变化 | `src/modules/skills/engines.ts` | glob 结果统一按 `/` 作为相对键，落盘与读取改用 `join()`；POSIX 指纹不变 |
 
 ## 仍然存在的差距
 
 ### 1. 产品行为差异（需要修，或明确降级）
 
 - **权限位语义不同**：`0o600` / `0o700` 在 Windows 走 ACL，`stat().mode` 返回 `0o666` 一类值。受影响的是“计划文件 / 证据文件 / 数据库私有”这类声明，Windows 上目前不成立。
-- **路径拼接混用分隔符**：`hashFiles` / probe 相关用例拿到 `C:\...\lib/python3.12/...`。Windows API 通常仍能打开，但作为字符串键、去重键和展示值时不一致。
+- **路径拼接**：引擎探测与规则指纹已统一；`src/modules/skills/pyutil.ts` 仍按 `/` 切分路径、用 `startsWith("/")` 判断绝对路径，需要整体审计。
 - **符号链接与 junction**：`isolate` / `unify` / 隔离恢复依赖链接语义；Windows 创建符号链接需要开发者模式或管理员权限，当前测试未通过。
 - **进程树终止**：POSIX 走 `process.kill(-pid)`，Windows 走 `taskkill /T /F`，只有纯函数单测覆盖，没有真实超时 / 取消演练。
 - **交互层**：`pseudo-terminal` 用例失败，Windows 没有 POSIX pty；Ink 工作台在 Windows Terminal 下的行宽、ANSI 与键位未验证。

@@ -120,6 +120,12 @@ jobs:
           version_rc=$?
           echo "version rc=$version_rc output=${version_out:-<empty>}"
 
+          # No args + non-TTY must print usage to stderr and exit 2: this proves
+          # the packaged entrypoint actually ran.
+          ./dist/devctl.exe > noargs.out 2> noargs.err
+          noargs_rc=$?
+          echo "noargs rc=$noargs_rc stdout_bytes=$(wc -c < noargs.out) stderr_bytes=$(wc -c < noargs.err)"
+
           ./dist/devctl.exe doctor --json > doctor.json 2> doctor.err
           doctor_rc=$?
           echo "doctor rc=$doctor_rc stdout_bytes=$(wc -c < doctor.json) stderr_bytes=$(wc -c < doctor.err)"

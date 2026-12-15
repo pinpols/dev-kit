@@ -12,12 +12,12 @@
 4. `bun run build` 并冒烟：`devctl.exe --help`、`--version`、`doctor --json`、管道截断
 5. 不做安装 / 卸载演练，不产出发布产物
 
-该 job 不产出发布产物，也不代表支持：`typecheck`、`lint`、`build` 与冒烟运行是硬门禁，**单元测试步骤为 `continue-on-error`**，因为下列差距尚未关闭。最近一次快照（2026-12-15，[run 49536995329](https://github.com/pinpols/devkit/actions/runs/49536995329)）：
+该 job 不产出发布产物，也不代表支持：`typecheck`、`lint`、`build` 与冒烟运行是硬门禁，**单元测试步骤为 `continue-on-error`**，因为下列差距尚未关闭。最近一次快照（2026-12-15，[run 49541708158](https://github.com/pinpols/devkit/actions/runs/49541708158)）：
 
 | 指标 | 结果 |
 |---|---|
-| 通过 | 239 |
-| 失败 | 31 |
+| 通过 | 240 |
+| 失败 | 30 |
 | 跳过 | 1 |
 | 类型检查 / 静态检查 / 构建 / 冒烟 | 全部通过 |
 

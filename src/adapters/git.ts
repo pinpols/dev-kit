@@ -33,7 +33,12 @@ export interface BranchInfo {
   current: boolean;
 }
 
-function safeGitEnv(): Record<string, string> {
+/**
+ * Isolated environment for read-only git invocations: fixed PATH, no system or
+ * global config, no terminal prompts, no lazy fetch. Shared by every adapter and
+ * module that shells out to git so POSIX-only literals cannot leak in.
+ */
+export function safeGitEnv(): Record<string, string> {
   return {
     PATH: defaultSafePath(),
     GIT_TERMINAL_PROMPT: "0",

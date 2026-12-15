@@ -1,0 +1,4 @@
+# Keep every checkout byte-identical across macOS, Linux and Windows.
+# Without this, Windows runners get CRLF and the formatter gate fails before
+# any test runs.
+* text=auto eol=lf

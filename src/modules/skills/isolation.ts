@@ -18,8 +18,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, normalize, resolve } from "node:path";
+import { join, normalize, relative, resolve } from "node:path";
 import type { Database } from "../../core/db.ts";
+import { escapesRoot } from "../../core/fs.ts";
 import { throwIfAborted } from "../../core/interrupt.ts";
 import { assertSafeWritePath } from "../../core/policy.ts";
 import { isoUtc } from "../../core/time.ts";
@@ -208,8 +209,9 @@ export class IsolationPlan {
 
 function inside(path: string, roots: string[]): boolean {
   for (const root of roots) {
-    const r = pyPath(root);
-    if (path === r || path.startsWith(r.endsWith("/") ? r : `${r}/`)) return true;
+    // `relative()` is separator- and drive-aware; a POSIX-only prefix check
+    // never matched `C:\root\asset` against a `C:\root/` prefix.
+    if (!escapesRoot(relative(pyPath(root), pyPath(path)))) return true;
   }
   return false;
 }

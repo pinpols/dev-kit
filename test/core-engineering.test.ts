@@ -61,9 +61,10 @@ test("CircularBuffer and TailByteBuffer preserve the latest items / tail bytes o
 });
 
 test("runner preserves stderr tail when capped", async () => {
-  const res = await run(["/bin/sh", "-c", "printf 'HEAD_NOISE_0123456789_FINAL_ERROR' >&2"], {
-    maxOutput: 11,
-  });
+  const res = await run(
+    [process.execPath, "-e", "process.stderr.write('HEAD_NOISE_0123456789_FINAL_ERROR')"],
+    { maxOutput: 11 },
+  );
   expect(res.truncated).toBe(true);
   expect(res.stderr).toBe("FINAL_ERROR");
 });

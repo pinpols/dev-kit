@@ -15,7 +15,15 @@ export class Pty {
     const decoder = new TextDecoder();
     this.proc = Bun.spawn([process.execPath, MAIN, ...args], {
       cwd: this.home,
-      env: { ...process.env, HOME: this.home, TERM: "xterm", CI: "", NO_COLOR: "1", ...env },
+      env: {
+        ...process.env,
+        HOME: this.home,
+        USERPROFILE: this.home,
+        TERM: "xterm",
+        CI: "",
+        NO_COLOR: "1",
+        ...env,
+      },
       terminal: {
         cols: 120,
         rows: 40,

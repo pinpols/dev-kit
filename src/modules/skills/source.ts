@@ -5,6 +5,7 @@
  * minimal SKILL.md frontmatter needed to explain provenance.
  */
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { isWindows } from "../../core/platform.ts";
 import type { AgentRoot } from "./inventory.ts";
 import { PY_WS, pyRepr, pyStrip, SourceAssessment, SourceStatus } from "./models.ts";
 import {
@@ -115,18 +116,30 @@ export function assessSource(asset: SourceAsset, roots: (AgentRoot | string)[]):
     return assessment;
   }
 
-  assessment.owner_ok = st.uid === process.getuid?.();
-  if (!assessment.owner_ok) assessment.reasons.push(`所有者 uid=${st.uid} 不是当前用户`);
+  // POSIX uid/mode bits are fabricated by libuv on Windows (everything reads
+  // back as 0o666/0o777 owned by 0), so deriving "world-writable" or "not owned
+  // by you" there would be a false SUSPICIOUS. Record the gap as an advisory
+  // instead of silently claiming the check passed.
+  const posixModes = !isWindows();
+  if (posixModes) {
+    assessment.owner_ok = st.uid === process.getuid?.();
+    if (!assessment.owner_ok) assessment.reasons.push(`所有者 uid=${st.uid} 不是当前用户`);
+  } else {
+    assessment.owner_ok = true;
+    assessment.advisories.push("POSIX 属主/权限位检查在 Windows 上不适用（由 ACL 决定，未校验）");
+  }
   if (!inside(pyResolve(path), resolvedRoots)) {
     assessment.reasons.push("canonical path is outside configured skill roots");
   }
-  if (st.mode & 0o002) {
+  if (posixModes && st.mode & 0o002) {
     assessment.writable_by_others = true;
     assessment.reasons.push("skill directory is world-writable");
-  } else if (st.mode & 0o020) {
+  } else if (posixModes && st.mode & 0o020) {
     assessment.reasons.push("skill directory is group-writable");
   }
-  if (st.mode & 0o6000) assessment.reasons.push("skill directory has setuid/setgid bits");
+  if (posixModes && st.mode & 0o6000) {
+    assessment.reasons.push("skill directory has setuid/setgid bits");
+  }
 
   // os.walk(path, followlinks=False) without onerror: unreadable directories
   // are skipped silently.
@@ -171,9 +184,11 @@ export function assessSource(asset: SourceAsset, roots: (AgentRoot | string)[]):
       }
       if (itemSt.isFile()) {
         assessment.total_bytes += itemSt.size;
-        if (itemSt.mode & 0o111) assessment.executable_files += 1;
-        if (itemSt.mode & 0o022) assessment.reasons.push(`可被组/其他用户写入: ${rel()}`);
-        if (itemSt.mode & 0o6000) assessment.reasons.push(`setuid/setgid 文件: ${rel()}`);
+        if (posixModes) {
+          if (itemSt.mode & 0o111) assessment.executable_files += 1;
+          if (itemSt.mode & 0o022) assessment.reasons.push(`可被组/其他用户写入: ${rel()}`);
+          if (itemSt.mode & 0o6000) assessment.reasons.push(`setuid/setgid 文件: ${rel()}`);
+        }
       }
     }
     for (const name of dirs) {

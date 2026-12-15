@@ -22,6 +22,7 @@ import {
   ReviewStatus,
   TaskStatus,
 } from "../src/modules/skills/models.ts";
+import { isolatedHome } from "./helpers/platform.ts";
 import { makeSkillTree } from "./skills-helpers.ts";
 
 let tmp: string;
@@ -32,7 +33,7 @@ afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
 async function cli(argv: string[], home = tmp) {
   const proc = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), ...argv], {
-    env: { HOME: home, DEVKIT_HOME: home, PATH: "/usr/bin:/bin", CI: "", TERM: "dumb" },
+    env: isolatedHome(home, { PATH: "/usr/bin:/bin", TERM: "dumb" }),
     cwd: home,
     stdin: "ignore",
     stdout: "pipe",

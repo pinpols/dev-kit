@@ -17,6 +17,7 @@ import { executeCaptured } from "../src/cli/dispatch.ts";
 import { buildRegistry } from "../src/commands/index.ts";
 import { secrets } from "../src/modules/security/inspect.ts";
 import { runUnify } from "../src/modules/skills/unify.ts";
+import { windows } from "./helpers/platform.ts";
 
 const registry = buildRegistry();
 function runCmd(argv: string[], confirm?: (op: string) => boolean | Promise<boolean>) {
@@ -108,105 +109,110 @@ describe("P0-01: security secrets must never leak adjacent secret on the same li
   });
 });
 
-describe("P0-02: scripts/uninstall.sh --restore must refuse overwriting unowned target", () => {
-  const script = join(import.meta.dir, "..", "scripts", "uninstall.sh");
+// scripts/uninstall.sh is the POSIX installer; Windows installs via
+// scripts/bootstrap.ps1, which is not part of this suite.
+describe.skipIf(windows)(
+  "P0-02: scripts/uninstall.sh --restore must refuse overwriting unowned target",
+  () => {
+    const script = join(import.meta.dir, "..", "scripts", "uninstall.sh");
 
-  function runUninstall(args: string[]) {
-    const proc = Bun.spawnSync(["bash", script, ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
+    function runUninstall(args: string[]) {
+      const proc = Bun.spawnSync(["bash", script, ...args], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      return {
+        exitCode: proc.exitCode,
+        stdout: proc.stdout.toString(),
+        stderr: proc.stderr.toString(),
+      };
+    }
+
+    test("refuses overwrite on manifest checksum mismatch and preserves target, manifest, and backup hashes", () => {
+      const prefix = tmp();
+      const target = join(prefix, "devctl");
+      const manifest = join(prefix, ".devkit-manifest");
+      const backup = join(prefix, "devctl.bak.20261214-010000");
+
+      writeFileSync(target, "#!/bin/sh\necho modified-entry\n");
+      writeFileSync(backup, "#!/bin/sh\necho old-backup\n");
+      writeFileSync(manifest, `${"0".repeat(64)}  ${target}\n`);
+
+      const targetHash = sha256File(target);
+      const manifestHash = sha256File(manifest);
+      const backupHash = sha256File(backup);
+
+      const dry = runUninstall(["--prefix", prefix, "--restore", "--dry-run"]);
+      expect(dry.exitCode).not.toBe(0);
+      expect(sha256File(target)).toBe(targetHash);
+      expect(sha256File(manifest)).toBe(manifestHash);
+      expect(sha256File(backup)).toBe(backupHash);
+
+      const real = runUninstall(["--prefix", prefix, "--restore"]);
+      expect(real.exitCode).not.toBe(0);
+      expect(existsSync(target)).toBe(true);
+      expect(existsSync(manifest)).toBe(true);
+      expect(existsSync(backup)).toBe(true);
+      expect(sha256File(target)).toBe(targetHash);
+      expect(sha256File(manifest)).toBe(manifestHash);
+      expect(sha256File(backup)).toBe(backupHash);
     });
-    return {
-      exitCode: proc.exitCode,
-      stdout: proc.stdout.toString(),
-      stderr: proc.stderr.toString(),
-    };
-  }
 
-  test("refuses overwrite on manifest checksum mismatch and preserves target, manifest, and backup hashes", () => {
-    const prefix = tmp();
-    const target = join(prefix, "devctl");
-    const manifest = join(prefix, ".devkit-manifest");
-    const backup = join(prefix, "devctl.bak.20261214-010000");
+    test("refuses overwrite when manifest is missing and target exists", () => {
+      const prefix = tmp();
+      const target = join(prefix, "devctl");
+      const backup = join(prefix, "devctl.bak.20261214-010000");
+      writeFileSync(target, "#!/bin/sh\necho third-party\n");
+      writeFileSync(backup, "#!/bin/sh\necho old-backup\n");
+      const targetHash = sha256File(target);
+      const backupHash = sha256File(backup);
 
-    writeFileSync(target, "#!/bin/sh\necho modified-entry\n");
-    writeFileSync(backup, "#!/bin/sh\necho old-backup\n");
-    writeFileSync(manifest, `${"0".repeat(64)}  ${target}\n`);
+      const res = runUninstall(["--prefix", prefix, "--restore"]);
+      expect(res.exitCode).not.toBe(0);
+      expect(sha256File(target)).toBe(targetHash);
+      expect(sha256File(backup)).toBe(backupHash);
+    });
 
-    const targetHash = sha256File(target);
-    const manifestHash = sha256File(manifest);
-    const backupHash = sha256File(backup);
+    test("fails cleanly when --restore is requested without any backup", () => {
+      const prefix = tmp();
+      const target = join(prefix, "devctl");
+      const manifest = join(prefix, ".devkit-manifest");
+      writeFileSync(target, "#!/bin/sh\necho installed\n");
+      writeFileSync(manifest, `${sha256File(target)}  ${target}\n`);
+      const targetHash = sha256File(target);
 
-    const dry = runUninstall(["--prefix", prefix, "--restore", "--dry-run"]);
-    expect(dry.exitCode).not.toBe(0);
-    expect(sha256File(target)).toBe(targetHash);
-    expect(sha256File(manifest)).toBe(manifestHash);
-    expect(sha256File(backup)).toBe(backupHash);
+      const res = runUninstall(["--prefix", prefix, "--restore"]);
+      expect(res.exitCode).not.toBe(0);
+      expect(existsSync(target)).toBe(true);
+      expect(sha256File(target)).toBe(targetHash);
+      expect(existsSync(manifest)).toBe(true);
+    });
 
-    const real = runUninstall(["--prefix", prefix, "--restore"]);
-    expect(real.exitCode).not.toBe(0);
-    expect(existsSync(target)).toBe(true);
-    expect(existsSync(manifest)).toBe(true);
-    expect(existsSync(backup)).toBe(true);
-    expect(sha256File(target)).toBe(targetHash);
-    expect(sha256File(manifest)).toBe(manifestHash);
-    expect(sha256File(backup)).toBe(backupHash);
-  });
+    test("normal restore works in dry-run and real mode when manifest proves ownership", () => {
+      const prefix = tmp();
+      const target = join(prefix, "devctl");
+      const manifest = join(prefix, ".devkit-manifest");
+      const backup = join(prefix, "devctl.bak.20261214-010000");
+      writeFileSync(target, "#!/bin/sh\necho current-devkit\n");
+      writeFileSync(backup, "#!/bin/sh\necho previous-tool\n");
+      writeFileSync(manifest, `${sha256File(target)}  ${target}\n`);
+      const targetHash = sha256File(target);
+      const backupHash = sha256File(backup);
 
-  test("refuses overwrite when manifest is missing and target exists", () => {
-    const prefix = tmp();
-    const target = join(prefix, "devctl");
-    const backup = join(prefix, "devctl.bak.20261214-010000");
-    writeFileSync(target, "#!/bin/sh\necho third-party\n");
-    writeFileSync(backup, "#!/bin/sh\necho old-backup\n");
-    const targetHash = sha256File(target);
-    const backupHash = sha256File(backup);
+      const dry = runUninstall(["--prefix", prefix, "--restore", "--dry-run"]);
+      expect(dry.exitCode).toBe(0);
+      expect(sha256File(target)).toBe(targetHash);
+      expect(existsSync(backup)).toBe(true);
+      expect(existsSync(manifest)).toBe(true);
 
-    const res = runUninstall(["--prefix", prefix, "--restore"]);
-    expect(res.exitCode).not.toBe(0);
-    expect(sha256File(target)).toBe(targetHash);
-    expect(sha256File(backup)).toBe(backupHash);
-  });
-
-  test("fails cleanly when --restore is requested without any backup", () => {
-    const prefix = tmp();
-    const target = join(prefix, "devctl");
-    const manifest = join(prefix, ".devkit-manifest");
-    writeFileSync(target, "#!/bin/sh\necho installed\n");
-    writeFileSync(manifest, `${sha256File(target)}  ${target}\n`);
-    const targetHash = sha256File(target);
-
-    const res = runUninstall(["--prefix", prefix, "--restore"]);
-    expect(res.exitCode).not.toBe(0);
-    expect(existsSync(target)).toBe(true);
-    expect(sha256File(target)).toBe(targetHash);
-    expect(existsSync(manifest)).toBe(true);
-  });
-
-  test("normal restore works in dry-run and real mode when manifest proves ownership", () => {
-    const prefix = tmp();
-    const target = join(prefix, "devctl");
-    const manifest = join(prefix, ".devkit-manifest");
-    const backup = join(prefix, "devctl.bak.20261214-010000");
-    writeFileSync(target, "#!/bin/sh\necho current-devkit\n");
-    writeFileSync(backup, "#!/bin/sh\necho previous-tool\n");
-    writeFileSync(manifest, `${sha256File(target)}  ${target}\n`);
-    const targetHash = sha256File(target);
-    const backupHash = sha256File(backup);
-
-    const dry = runUninstall(["--prefix", prefix, "--restore", "--dry-run"]);
-    expect(dry.exitCode).toBe(0);
-    expect(sha256File(target)).toBe(targetHash);
-    expect(existsSync(backup)).toBe(true);
-    expect(existsSync(manifest)).toBe(true);
-
-    const real = runUninstall(["--prefix", prefix, "--restore"]);
-    expect(real.exitCode).toBe(0);
-    expect(sha256File(target)).toBe(backupHash);
-    expect(existsSync(backup)).toBe(false);
-    expect(existsSync(manifest)).toBe(false);
-  });
-});
+      const real = runUninstall(["--prefix", prefix, "--restore"]);
+      expect(real.exitCode).toBe(0);
+      expect(sha256File(target)).toBe(backupHash);
+      expect(existsSync(backup)).toBe(false);
+      expect(existsSync(manifest)).toBe(false);
+    });
+  },
+);
 
 describe("P0-03: skills unify apply validates backup, default candidates, and symlink escapes", () => {
   test("blocks --backup-dir inside ~/.ssh before confirmation and creates no directory", async () => {

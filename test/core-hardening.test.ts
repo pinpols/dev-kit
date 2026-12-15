@@ -8,6 +8,7 @@ import { formatFsError } from "../src/core/fs-errors.ts";
 import { createPlanEnvelope, stableStringify, verifyPlanEnvelope } from "../src/core/plan.ts";
 import { isSafeRegex, redactSecrets } from "../src/core/redact.ts";
 import { run } from "../src/core/runner.ts";
+import { basePath } from "./helpers/platform.ts";
 
 const tmps: string[] = [];
 const tmp = (): string => {
@@ -43,9 +44,14 @@ test("sanitizeEnv strips credentials and linker/runtime injection vars", () => {
 });
 
 test("runner does not leak secret env vars to child processes by default", async () => {
-  const res = await run(["/bin/sh", "-c", 'printf \'%s|%s\' "$OPENAI_API_KEY" "$SAFE_VAR"'], {
-    env: { PATH: "/usr/bin:/bin", OPENAI_API_KEY: "sk-should-be-stripped", SAFE_VAR: "ok" },
-  });
+  const res = await run(
+    [
+      process.execPath,
+      "-e",
+      "process.stdout.write((process.env.OPENAI_API_KEY ?? '') + '|' + (process.env.SAFE_VAR ?? ''))",
+    ],
+    { env: { PATH: basePath, OPENAI_API_KEY: "sk-should-be-stripped", SAFE_VAR: "ok" } },
+  );
   expect(res.code).toBe(0);
   expect(res.stdout).toBe("|ok");
 });

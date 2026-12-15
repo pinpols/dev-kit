@@ -37,6 +37,8 @@ test("windows-style input is normalised to one separator with the drive intact",
 });
 
 test("a backslash is a literal file-name character on posix", () => {
+  // On Windows `\` is the separator, so this guarantee is POSIX-only.
+  if (process.platform === "win32") return;
   expect(pyNormPath("/a\\b")).toBe("/a\\b");
   expect(pyBasename("/a\\b/c")).toBe("c");
 });

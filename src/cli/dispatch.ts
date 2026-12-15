@@ -84,7 +84,11 @@ async function prepare(
       configure(args);
     } catch (e) {
       if (e instanceof UsageError) throw e;
-      throw new UsageError("无法读取配置，请检查 ~/.config/devkit/config.toml");
+      // Windows paths need `C:/...` or a single-quoted TOML string: a basic
+      // string treats `\U` as an escape and fails to parse.
+      throw new UsageError(
+        "无法读取配置，请检查 ~/.config/devkit/config.toml（路径请用正斜杠或单引号）",
+      );
     }
     if (args.dbPath) args.dbPath = expandUser(args.dbPath);
     await authorize(args, opts.confirm, spec);

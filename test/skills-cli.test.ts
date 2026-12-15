@@ -229,9 +229,11 @@ test("cli isolate refuses without yes and restores with yes", async () => {
 
 test("config precedence and authorization", async () => {
   mkdirSync(join(tmp, ".config/devkit"), { recursive: true });
+  // Literal TOML string: a Windows path contains `\U`-style sequences that a
+  // basic string would reject as an invalid escape.
   writeFileSync(
     join(tmp, ".config/devkit/config.toml"),
-    `[scan]\njobs=2\n[storage]\ndb_path="${join(tmp, "db")}"`,
+    `[scan]\njobs=2\n[storage]\ndb_path='${join(tmp, "db")}'`,
   );
   const root = join(tmp, "root");
   makeSkillTree(root, "demo");

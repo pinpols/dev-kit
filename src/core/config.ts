@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import agentsToml from "../../config/agents.toml";
 import defaultsToml from "../../config/defaults.toml";
+import { isAbsolutePath } from "./platform.ts";
 
 export type Config = Record<string, Record<string, any>>;
 
@@ -60,7 +61,7 @@ export function loadConfig(home = homedir()): Config {
           if (!MASCOT_STYLES.has(value)) throw new Error("invalid mascot style");
         } else if (group === "mascot" && key === "hat") {
           if (!MASCOT_HATS.has(value)) throw new Error("invalid mascot hat");
-        } else if (!(value.startsWith("/") || value.startsWith("~/"))) {
+        } else if (!(isAbsolutePath(value) || value === "~" || value.startsWith("~/"))) {
           throw new Error("expected absolute path");
         }
       }

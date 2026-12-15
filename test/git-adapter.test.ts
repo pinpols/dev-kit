@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { parseBranchesForEachRef, parseWorktreesPorcelain } from "../src/adapters/git.ts";
 import { run } from "../src/core/runner.ts";
 import { branches, worktrees } from "../src/modules/git/inspect.ts";
+import { gitEnv } from "./helpers/platform.ts";
 
 const tmps: string[] = [];
 const tmp = (): string => {
@@ -67,17 +68,11 @@ test("parseBranchesForEachRef parses ahead, behind, gone and current markers", (
 
 test("git worktrees and branches inspect a real temporary repository read-only", async () => {
   const dir = tmp();
-  const gitEnv = {
-    PATH: "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
-    GIT_AUTHOR_NAME: "DevKit",
-    GIT_AUTHOR_EMAIL: "dev@local",
-    GIT_COMMITTER_NAME: "DevKit",
-    GIT_COMMITTER_EMAIL: "dev@local",
-  };
-  await run(["git", "init", "-b", "main", dir], { env: gitEnv });
+  const env = gitEnv();
+  await run(["git", "init", "-b", "main", dir], { env });
   writeFileSync(join(dir, "README.md"), "# demo\n");
-  await run(["git", "-C", dir, "add", "README.md"], { env: gitEnv });
-  await run(["git", "-C", dir, "commit", "-m", "init"], { env: gitEnv });
+  await run(["git", "-C", dir, "add", "README.md"], { env });
+  await run(["git", "-C", dir, "commit", "-m", "init"], { env });
 
   const wtChecks = await worktrees({ root: dir });
   expect(wtChecks.length).toBe(1);

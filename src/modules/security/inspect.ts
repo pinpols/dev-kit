@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { listListeningPorts } from "../../adapters/ports.ts";
 import { scanDirectoryForSecrets } from "../../adapters/secrets.ts";
 import { expandUser } from "../../core/config.ts";
+import { isWindows } from "../../core/platform.ts";
 import type { Args } from "../../core/policy.ts";
 import type { Check } from "../../core/status.ts";
 
@@ -21,6 +22,18 @@ export function permissions(): Check[] {
       } else {
         rows.push({ name, status: "ERROR", detail: "unreadable" });
       }
+      continue;
+    }
+    if (isWindows()) {
+      // ACL-backed: libuv reports a synthetic 0o666, so a mode-based verdict
+      // would be wrong in both directions. Report the gap, not a pass.
+      rows.push({
+        name,
+        status: st.isSymbolicLink() ? "WARN" : "INFO",
+        detail: st.isSymbolicLink()
+          ? "期望目录，实际是符号链接"
+          : "Windows 使用 ACL，POSIX 权限位未校验",
+      });
       continue;
     }
     const mode = st.mode & 0o777;

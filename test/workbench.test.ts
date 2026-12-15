@@ -7,6 +7,7 @@ import { result } from "../src/core/result.ts";
 import { candidates, suggestions } from "../src/workbench/candidates.ts";
 import { Session } from "../src/workbench/session.ts";
 import { shlexQuote, shlexSplit } from "../src/workbench/shlex.ts";
+import { windows } from "./helpers/platform.ts";
 import { Pty } from "./helpers/pty.ts";
 
 const seen: Record<string, any>[] = [];
@@ -252,7 +253,8 @@ afterEach(() => {
   for (const p of ptys.splice(0)) p.kill();
 });
 
-describe("pseudo-terminal", () => {
+// Bun's `terminal` (PTY) option needs a POSIX pseudo-terminal.
+describe.skipIf(windows)("pseudo-terminal", () => {
   setDefaultTimeout(30000);
   test("non-interactive no-arg returns 2 with usage and no session", async () => {
     const proc = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts")], {

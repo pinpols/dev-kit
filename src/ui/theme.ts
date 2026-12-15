@@ -102,9 +102,14 @@ export function fileLink(
 /** Shorten home directory prefix to `~` for human-readable terminal display. */
 export function tildePath(path: string, home = process.env.HOME || homedir()): string {
   if (!home) return path;
-  if (path === home) return "~";
-  if (path.startsWith(`${home}/`)) return `~${path.slice(home.length)}`;
-  return path;
+  // Skills paths are canonical `/` strings on every platform; compare in the
+  // same form instead of failing on `C:\Users` vs `C:/Users`.
+  const win = process.platform === "win32";
+  const p = win ? path.replaceAll("\\", "/") : path;
+  const h = win ? home.replaceAll("\\", "/") : home;
+  if (p === h) return "~";
+  if (p.startsWith(`${h}/`)) return `~${p.slice(h.length)}`;
+  return p;
 }
 
 /**

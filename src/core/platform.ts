@@ -55,6 +55,15 @@ export function killTreeCommand(pid: number, p: Platform = currentPlatform()): s
   return ["taskkill", "/PID", String(pid), "/T", "/F"];
 }
 
+/**
+ * Portable absolute-path test for config values: POSIX `/x`, Windows `C:\x`
+ * or `C:/x`, and UNC `\\server\share`. Node's `path.isAbsolute` only knows the
+ * host platform's form, but a config file may be authored on either.
+ */
+export function isAbsolutePath(p: string): boolean {
+  return p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p) || /^\\\\[^\\]/.test(p);
+}
+
 /** Safe fallback PATH for isolated external tool invocations (e.g. read-only git). */
 export function defaultSafePath(p: Platform = currentPlatform()): string {
   if (p === "win32") {

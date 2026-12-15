@@ -165,13 +165,16 @@ function isInside(root: string, candidate: string): boolean {
  * the source tree, `root` its canonical skill root.
  */
 function symlinkProblem(root: string, linkPath: string, target: string): string | null {
-  if (isAbsolute(target)) return `absolute symlink target: ${target}`;
+  // Windows stores the link target with `\`; report one canonical separator so
+  // the evidence string does not depend on the platform.
+  const shown = process.platform === "win32" ? target.replaceAll("\\", "/") : target;
+  if (isAbsolute(target)) return `absolute symlink target: ${shown}`;
   const resolved = resolve(dirname(linkPath), target);
   // Literal check first so dangling links that point outside are caught too.
-  if (!isInside(root, resolved)) return `symlink escapes skill root: ${target}`;
+  if (!isInside(root, resolved)) return `symlink escapes skill root: ${shown}`;
   try {
     const canonical = realpathSync(resolved);
-    if (!isInside(root, canonical)) return `symlink escapes skill root: ${target}`;
+    if (!isInside(root, canonical)) return `symlink escapes skill root: ${shown}`;
   } catch {
     // Dangling link that stays inside the root: copied as-is, it reads nothing.
   }
@@ -351,6 +354,8 @@ async function run(args: Args): Promise<number> {
   const steps: Step[] = [];
   const env = {
     HOME: home,
+    // os.homedir() reads USERPROFILE on Windows, so isolation needs both.
+    USERPROFILE: home,
     DEVKIT_HOME: home,
     DEVKIT_BASIC: "1",
     CI: "1",

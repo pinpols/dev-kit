@@ -12,6 +12,7 @@ import { run } from "../src/core/runner.ts";
 import { overview } from "../src/modules/git/inspect.ts";
 import { parseJavaMajor, parsePomJavaVersion } from "../src/modules/java/inspect.ts";
 import { parseDockerPs } from "../src/modules/mac/inspect.ts";
+import { gitEnv } from "./helpers/platform.ts";
 
 const tmps: string[] = [];
 const tmp = (): string => {
@@ -112,18 +113,12 @@ test("discoverGitRepos and git overview detect clean vs dirty repos", async () =
   const workspace = tmp();
   const repoA = join(workspace, "repo-clean");
   const repoB = join(workspace, "repo-dirty");
-  const gitEnv = {
-    PATH: "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
-    GIT_AUTHOR_NAME: "DevKit",
-    GIT_AUTHOR_EMAIL: "dev@local",
-    GIT_COMMITTER_NAME: "DevKit",
-    GIT_COMMITTER_EMAIL: "dev@local",
-  };
+  const env = gitEnv();
   for (const r of [repoA, repoB]) {
-    await run(["git", "init", "-b", "main", r], { env: gitEnv });
+    await run(["git", "init", "-b", "main", r], { env });
     writeFileSync(join(r, "README.md"), "# demo\n");
-    await run(["git", "-C", r, "add", "README.md"], { env: gitEnv });
-    await run(["git", "-C", r, "commit", "-m", "init"], { env: gitEnv });
+    await run(["git", "-C", r, "add", "README.md"], { env });
+    await run(["git", "-C", r, "commit", "-m", "init"], { env });
   }
   writeFileSync(join(repoB, "untracked.txt"), "wip\n");
 

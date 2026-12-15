@@ -1,6 +1,9 @@
 /**
  * Small Python-compatible helpers (pathlib / os.walk / sorted semantics) used by
- * the skills inventory and source checks. Strings are plain POSIX path strings.
+ * the skills inventory and source checks. Paths are kept as forward-slash
+ * strings on every platform: Windows accepts `/` in fs calls, and a single
+ * canonical separator keeps stored paths, DB keys and prefix checks consistent
+ * (the Python port emitted POSIX strings; that stays the wire format).
  */
 
 import type { Stats } from "node:fs";
@@ -15,6 +18,30 @@ import {
 } from "node:fs";
 import { cwd } from "node:process";
 import { pyRepr } from "./models.ts";
+
+const WINDOWS = process.platform === "win32";
+const DRIVE_PREFIX = /^[A-Za-z]:[\\/]/;
+const UNC_PREFIX = /^[\\/]{2}[^\\/]/;
+
+/**
+ * Treat `\` as a separator when the OS says so, or when the string is
+ * unmistakably a Windows path (`C:\...`, `\\server\share`). On POSIX a lone
+ * backslash stays part of the file name.
+ */
+function isWindowsStyle(p: string): boolean {
+  return WINDOWS || DRIVE_PREFIX.test(p) || UNC_PREFIX.test(p);
+}
+
+/** Canonical separator for path strings: always `/`. */
+function toSlashes(p: string): string {
+  return isWindowsStyle(p) ? p.replaceAll("\\", "/") : p;
+}
+
+/** `PurePath.is_absolute()` for POSIX roots and Windows drives/UNC. */
+export function pyIsAbsolute(p: string): boolean {
+  const s = toSlashes(p);
+  return s.startsWith("/") || /^[A-Za-z]:\//.test(s);
+}
 
 /** Compare strings by code point, like Python str ordering. */
 export function cmpCodePoints(a: string, b: string): number {
@@ -35,28 +62,39 @@ export function sortedUnique(items: Iterable<string>): string[] {
   return [...new Set(items)].sort(cmpCodePoints);
 }
 
-/** Lexical normalization like pathlib.PurePosixPath(str(p)). */
+/** Lexical normalization like pathlib.PurePath(str(p)), emitted with `/`. */
 export function pyNormPath(p: string): string {
-  const absolute = p.startsWith("/");
-  const parts = p.split("/").filter((s) => s !== "" && s !== ".");
-  if (absolute) return `/${parts.join("/")}`;
-  return parts.length ? parts.join("/") : ".";
+  const slashed = toSlashes(p);
+  const drive = DRIVE_PREFIX.exec(slashed)?.[0].slice(0, 2) ?? "";
+  const rest = drive ? slashed.slice(drive.length) : slashed;
+  const absolute = rest.startsWith("/");
+  const parts = rest.split("/").filter((s) => s !== "" && s !== ".");
+  const joined = parts.join("/");
+  if (drive) return joined ? `${drive}/${joined}` : `${drive}/`;
+  if (absolute) return joined ? `/${joined}` : "/";
+  return joined || ".";
 }
 
 /** pathlib `base / child` (child absolute replaces base). */
 export function pyJoin(base: string, child: string): string {
-  if (child.startsWith("/")) return pyNormPath(child);
-  return pyNormPath(`${base}/${child}`);
+  if (pyIsAbsolute(child)) return pyNormPath(child);
+  return pyNormPath(`${pyNormPath(base)}/${child}`);
 }
 
 export function pyBasename(p: string): string {
-  const parts = p.split("/").filter((s) => s !== "" && s !== ".");
+  const parts = toSlashes(p)
+    .split("/")
+    .filter((s) => s !== "" && s !== ".");
   return parts.length ? (parts[parts.length - 1] as string) : "";
 }
 
 export function pyParts(p: string): string[] {
-  const parts = p.split("/").filter((s) => s !== "" && s !== ".");
-  return p.startsWith("/") ? ["/", ...parts] : parts;
+  const slashed = toSlashes(p);
+  const drive = /^[A-Za-z]:/.exec(slashed)?.[0] ?? "";
+  const rest = drive ? slashed.slice(drive.length) : slashed;
+  const parts = rest.split("/").filter((s) => s !== "" && s !== ".");
+  if (drive) return [drive, ...parts];
+  return rest.startsWith("/") ? ["/", ...parts] : parts;
 }
 
 /** `path == root or root in path.parents` (lexical). */
@@ -64,7 +102,7 @@ export function pyIsUnder(path: string, root: string): boolean {
   const a = pyNormPath(path);
   const b = pyNormPath(root);
   if (a === b) return true;
-  const prefix = b === "/" ? "/" : `${b}/`;
+  const prefix = b.endsWith("/") ? b : `${b}/`;
   return a.startsWith(prefix);
 }
 
@@ -73,12 +111,13 @@ export function pyRelative(path: string, base: string): string {
   const a = pyNormPath(path);
   const b = pyNormPath(base);
   if (a === b) return ".";
-  return a.slice(b === "/" ? 1 : b.length + 1);
+  const prefix = b.endsWith("/") ? b : `${b}/`;
+  return a.slice(prefix.length);
 }
 
 /** Path.resolve(strict=False). */
 export function pyResolve(p: string): string {
-  const abs = pyNormPath(p.startsWith("/") ? p : `${cwd()}/${p}`);
+  const abs = pyNormPath(pyIsAbsolute(p) ? p : `${cwd()}/${p}`);
   const tail: string[] = [];
   let current = abs;
   for (;;) {

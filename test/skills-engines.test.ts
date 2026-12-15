@@ -20,6 +20,7 @@ import {
   versionToken,
 } from "../src/modules/skills/engines.ts";
 import { runProcess, terminateActive } from "../src/modules/skills/runner.ts";
+import { basePath, windows } from "./helpers/platform.ts";
 import { fixtureBytes } from "./skills-helpers.ts";
 
 let tmp: string;
@@ -28,24 +29,70 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
+/**
+ * Child program for runProcess tests. Written as a bun script (not `#!/bin/sh`)
+ * so the same fixture exercises the runner on Windows, where no POSIX shell
+ * exists; the runner spawns it through `process.execPath`.
+ */
 function script(name: string, body: string): string {
+  const path = join(tmp, name);
+  writeFileSync(path, body);
+  return path;
+}
+
+/** POSIX-only fake engine: a shebang script probed as a real executable. */
+function shellScript(name: string, body: string): string {
   const path = join(tmp, name);
   writeFileSync(path, `#!/bin/sh\n${body}\n`);
   chmodSync(path, 0o755);
   return path;
 }
 
+const runScript = (exe: string, opts: Parameters<typeof runProcess>[1]) => {
+  const inherited: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) inherited[key] = value;
+  }
+  return runProcess([process.execPath, exe], {
+    ...opts,
+    env: { ...inherited, ...(opts.env ?? {}) },
+  });
+};
+
+/** Wait for `pid` to disappear; taskkill is asynchronous relative to our read. */
+async function waitDead(pid: number, timeoutMs = 5000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!isAlive(pid)) return true;
+    await Bun.sleep(50);
+  }
+  return !isAlive(pid);
+}
+
 const sha = (data: Uint8Array | string) => createHash("sha256").update(data).digest();
 
 test("runProcess captures output, exit code, cwd and elapsed time", async () => {
-  const exe = script("ok.sh", 'echo out; echo err >&2; pwd; echo "$FOO"; exit 3');
-  const proc = await runProcess([exe], {
+  const exe = script(
+    "ok.mjs",
+    [
+      'console.log("out");',
+      'console.error("err");',
+      "console.log(process.cwd());",
+      'console.log(process.env.FOO ?? "");',
+      "process.exit(3);",
+    ].join("\n"),
+  );
+  const proc = await runScript(exe, {
     timeout: 10,
     cwd: tmp,
-    env: { FOO: "bar", PATH: "/usr/bin:/bin" },
+    env: { FOO: "bar", PATH: basePath },
   });
   expect(proc.exit_code).toBe(3);
-  expect(Buffer.from(proc.stdout).toString()).toBe(`out\n${tmp}\nbar\n`);
+  const lines = Buffer.from(proc.stdout).toString().split("\n");
+  expect(lines[0]).toBe("out");
+  // Windows may report the long or 8.3 form of the same directory.
+  expect(lines[1]?.toLowerCase()).toBe(tmp.toLowerCase());
+  expect(lines[2]).toBe("bar");
   expect(Buffer.from(proc.stderr).toString()).toBe("err\n");
   expect(proc.timed_out).toBe(false);
   expect(proc.error).toBe("");
@@ -62,17 +109,27 @@ test("runProcess reports a missing executable as error, not an exception", async
 
 test("runProcess timeout kills the whole process group", async () => {
   const marker = join(tmp, "child.pid");
-  const exe = script("slow.sh", `sleep 30 &\necho $! > ${marker}\nwait`);
+  const exe = script(
+    "slow.mjs",
+    [
+      'import { spawn } from "node:child_process";',
+      'import { writeFileSync } from "node:fs";',
+      'const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {',
+      '  stdio: "ignore",',
+      "});",
+      `writeFileSync(${JSON.stringify(marker)}, String(child.pid));`,
+      "setInterval(() => {}, 1000);",
+    ].join("\n"),
+  );
+  // 3s: the child needs to boot bun and write the marker; it must still finish
+  // well inside the 15s ceiling.
   const started = Date.now();
-  // 2s (not 0.5s): under parallel test load the shell may not reach the marker
-  // write within half a second, which made this test flaky. Still well under 10s.
-  const proc = await runProcess([exe], { timeout: 2 });
-  expect(Date.now() - started).toBeLessThan(10_000);
+  const proc = await runScript(exe, { timeout: 3 });
+  expect(Date.now() - started).toBeLessThan(15_000);
   expect(proc.timed_out).toBe(true);
   expect(proc.exit_code).toBeNull();
   const pid = Number(readPid(marker));
-  await Bun.sleep(200);
-  expect(isAlive(pid)).toBe(false);
+  expect(await waitDead(pid)).toBe(true);
 });
 
 function readPid(path: string): string {
@@ -87,17 +144,22 @@ function isAlive(pid: number): boolean {
   }
 }
 
-test("runProcess maps a fatal signal to a negative exit code", async () => {
-  const exe = script("sig.sh", "kill -TERM $$");
-  const proc = await runProcess([exe], { timeout: 10 });
+// Signal names and negative exit codes are a POSIX contract; Windows has no
+// signals to map (the runner reports a numeric code or kills the tree).
+test.skipIf(windows)("runProcess maps a fatal signal to a negative exit code", async () => {
+  const exe = script(
+    "sig.mjs",
+    'process.kill(process.pid, "SIGTERM");\nsetInterval(() => {}, 1000);',
+  );
+  const proc = await runScript(exe, { timeout: 10 });
   expect(proc.exit_code).toBe(-15);
   expect(proc.timed_out).toBe(false);
 });
 
 test("terminateActive interrupts running processes", async () => {
-  const exe = script("long.sh", "sleep 30");
-  const pending = runProcess([exe], { timeout: 60 });
-  await Bun.sleep(200);
+  const exe = script("long.mjs", "setInterval(() => {}, 1000);");
+  const pending = runScript(exe, { timeout: 60 });
+  await Bun.sleep(300);
   terminateActive();
   const proc = await pending;
   expect(proc.interrupted).toBe(true);
@@ -175,7 +237,9 @@ test("cisco rules skip hidden directories and unrelated files", () => {
   expect(count).toBe(4);
 });
 
-test("probe reads version, package dir and rules fingerprint", async () => {
+// A fake engine is a shebang script: Windows has no way to execute one as an
+// .exe, so probing is covered on POSIX only.
+test.skipIf(windows)("probe reads version, package dir and rules fingerprint", async () => {
   const { pkg } = makePackage("cisco");
   mkdirSync(join(tmp, "bin"));
   const exe = join(tmp, "bin", "skill-scanner");
@@ -193,16 +257,19 @@ test("probe reads version, package dir and rules fingerprint", async () => {
   expect(await adapter.probe()).toBe(probe); // cached
 });
 
-test("probe without package dir keeps UNKNOWN fingerprint with an explicit error", async () => {
-  const exe = script("skillspector", 'echo "skillspector 0.4.1"');
-  const probe = await new NvidiaAdapter(exe).probe();
-  expect(probe.version).toBe("0.4.1");
-  expect(probe.rules_fingerprint).toBe("UNKNOWN");
-  expect(probe.error).toBe("package directory for skillspector not found");
-});
+test.skipIf(windows)(
+  "probe without package dir keeps UNKNOWN fingerprint with an explicit error",
+  async () => {
+    const exe = shellScript("skillspector", 'echo "skillspector 0.4.1"');
+    const probe = await new NvidiaAdapter(exe).probe();
+    expect(probe.version).toBe("0.4.1");
+    expect(probe.rules_fingerprint).toBe("UNKNOWN");
+    expect(probe.error).toBe("package directory for skillspector not found");
+  },
+);
 
-test("probe of a failing --version is UNKNOWN", async () => {
-  const exe = script("skillspector", "echo 'boom 9.9.9'; exit 2");
+test.skipIf(windows)("probe of a failing --version is UNKNOWN", async () => {
+  const exe = shellScript("skillspector", "echo 'boom 9.9.9'; exit 2");
   const probe = await new NvidiaAdapter(exe).probe();
   expect(probe.version).toBe("UNKNOWN");
 });

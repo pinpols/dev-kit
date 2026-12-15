@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { checksum, MIGRATIONS } from "../src/core/db.ts";
 import { writeReport } from "../src/core/report.ts";
+import { isolatedHome, posixModes, windows } from "./helpers/platform.ts";
 
 const MAIN = join(import.meta.dir, "../src/main.ts");
 const BASE_PATH = process.platform === "win32" ? (process.env.PATH ?? "") : "/usr/bin:/bin";
@@ -21,14 +22,7 @@ const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), "devkit-checks-")));
 
 async function devctl(argv: string[], env: Record<string, string> = {}, home = tmp()) {
   const p = Bun.spawn([process.execPath, MAIN, ...argv], {
-    env: {
-      HOME: home,
-      DEVKIT_HOME: home,
-      PATH: BASE_PATH,
-      CI: "",
-      NO_COLOR: "1",
-      ...env,
-    },
+    env: isolatedHome(home, { PATH: BASE_PATH, ...env }),
     cwd: home,
     stdin: "ignore",
     stdout: "pipe",
@@ -47,11 +41,14 @@ test("path alias, shim and distinct targets", async () => {
     mkdirSync(join(t, n));
     return join(t, n);
   });
+  // Windows resolves `codex` through PATHEXT, so the fixture must be named
+  // like an installed executable there.
+  const tool = windows ? "codex.exe" : "codex";
   for (const i of [0, 2, 3]) {
-    writeFileSync(join(folders[i]!, "codex"), "must not run");
-    chmodSync(join(folders[i]!, "codex"), 0o700);
+    writeFileSync(join(folders[i]!, tool), "must not run");
+    chmodSync(join(folders[i]!, tool), 0o700);
   }
-  symlinkSync(join(folders[0]!, "codex"), join(folders[1]!, "codex"));
+  symlinkSync(join(folders[0]!, tool), join(folders[1]!, tool));
   const r = await devctl(["agent", "duplicates", "--json"], { PATH: folders.join(delimiter) });
   expect(r.code).toBe(1);
   const row = JSON.parse(r.out).checks.find((c: any) => c.name === "codex");
@@ -66,13 +63,24 @@ test("local git and permissions", async () => {
   let r = await devctl(["git", "status", "--root", t, "--json"], env);
   expect(r.code).toBe(0);
   expect(JSON.parse(r.out).checks[0].detail).toBe("1");
-  const dir = join(t, ".config/devkit");
-  mkdirSync(dir, { recursive: true });
-  chmodSync(dir, 0o755);
-  writeFileSync(join(dir, "secret"), "private-marker");
-  r = await devctl(["security", "permissions", "--json"], {}, t);
-  expect(r.code).toBe(1);
-  expect(r.out).not.toContain("private-marker");
+  if (posixModes) {
+    const dir = join(t, ".config/devkit");
+    mkdirSync(dir, { recursive: true });
+    chmodSync(dir, 0o755);
+    writeFileSync(join(dir, "secret"), "private-marker");
+    r = await devctl(["security", "permissions", "--json"], {}, t);
+    expect(r.code).toBe(1);
+    expect(r.out).not.toContain("private-marker");
+  } else {
+    // Windows reports the ACL gap as INFO rather than a fabricated mode verdict.
+    const dir = join(t, ".config/devkit");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "secret"), "private-marker");
+    r = await devctl(["security", "permissions", "--json"], {}, t);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("ACL");
+    expect(r.out).not.toContain("private-marker");
+  }
 });
 
 test("jar, mac, proxy", async () => {
@@ -119,7 +127,12 @@ test("project, postgres and backup", async () => {
   chmodSync(db, 0o600);
   let r = await devctl(["backup", "verify", db, "--json"], {}, t);
   expect(r.code).toBe(0);
-  expect(JSON.parse(r.out).checks[1].detail).toBe("0o600");
+  if (posixModes) {
+    expect(JSON.parse(r.out).checks[1].detail).toBe("0o600");
+  } else {
+    expect(JSON.parse(r.out).checks[1].status).toBe("INFO");
+    expect(JSON.parse(r.out).checks[1].detail).toContain("ACL");
+  }
   const bad = join(t, "bad.db");
   const c2 = new Database(bad);
   c2.run("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT)");

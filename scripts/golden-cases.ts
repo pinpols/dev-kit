@@ -95,6 +95,8 @@ export async function runGoldenCase(argv: string[], home: string): Promise<Golde
   const p = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), ...argv], {
     env: {
       HOME: home,
+      // os.homedir() reads USERPROFILE on Windows, so isolation needs both.
+      USERPROFILE: home,
       DEVKIT_HOME: home,
       PATH: "/usr/bin:/bin",
       CI: "",

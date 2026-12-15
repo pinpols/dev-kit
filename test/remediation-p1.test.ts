@@ -16,6 +16,7 @@ import { isAbsolute, join } from "node:path";
 import { executeCaptured } from "../src/cli/dispatch.ts";
 import { buildRegistry } from "../src/commands/index.ts";
 import { runUnify } from "../src/modules/skills/unify.ts";
+import { windows } from "./helpers/platform.ts";
 
 const dirs: string[] = [];
 const chmodRestore: string[] = [];
@@ -237,21 +238,25 @@ describe("P1-03: security secrets distinguishes root errors, empty dirs, partial
     expect(data.checks[0]?.status).toBe("SKIP");
   });
 
-  test("unreadable subdirectory causes partial scan WARN / exit code 1", async () => {
-    if (process.getuid?.() === 0) return; // root bypasses chmod 000
-    const dir = tmp("devkit-perm-");
-    writeFileSync(join(dir, "ok.txt"), "clean text\n");
-    const locked = join(dir, "locked");
-    mkdirSync(locked);
-    writeFileSync(join(locked, "hidden.txt"), "hello\n");
-    chmodSync(locked, 0o000);
-    chmodRestore.push(locked);
+  // POSIX-only fixture: chmod 000 does not deny access on Windows.
+  test.skipIf(windows)(
+    "unreadable subdirectory causes partial scan WARN / exit code 1",
+    async () => {
+      if (process.getuid?.() === 0) return; // root bypasses chmod 000
+      const dir = tmp("devkit-perm-");
+      writeFileSync(join(dir, "ok.txt"), "clean text\n");
+      const locked = join(dir, "locked");
+      mkdirSync(locked);
+      writeFileSync(join(locked, "hidden.txt"), "hello\n");
+      chmodSync(locked, 0o000);
+      chmodRestore.push(locked);
 
-    const jsonRes = await runCmd(["security", "secrets", "--root", dir, "--json"]);
-    expect(jsonRes.code).toBe(1);
-    const data = JSON.parse(jsonRes.stdout);
-    expect(data.checks.some((c: { status: string }) => c.status === "WARN")).toBe(true);
-  });
+      const jsonRes = await runCmd(["security", "secrets", "--root", dir, "--json"]);
+      expect(jsonRes.code).toBe(1);
+      const data = JSON.parse(jsonRes.stdout);
+      expect(data.checks.some((c: { status: string }) => c.status === "WARN")).toBe(true);
+    },
+  );
 
   test("clean directory with valid text file returns OK / exit code 0", async () => {
     const dir = tmp("devkit-clean-");

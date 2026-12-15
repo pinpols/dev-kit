@@ -86,9 +86,10 @@ jobs:
           test -e "$prefix/.devkit-manifest"
   windows:
     # Evidence for the win32 branches in src/core/platform.ts. It ships no
-    # artifact and makes no support claim; typecheck, lint, build and the smoke
-    # run are hard gates, while the unit-test step is non-blocking because the
-    # known gaps are still open (docs/windows-status.md).
+    # artifact and makes no support claim (docs/windows-status.md). Typecheck,
+    # lint, unit tests, build and the smoke run are all hard gates; the unit
+    # suite skips 23 POSIX-only contracts explicitly, it does not tolerate
+    # failures.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -100,8 +101,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
-      - name: Unit tests (golden corpus is POSIX-frozen; known Windows gaps are non-blocking)
-        continue-on-error: true
+      - name: Unit tests (skips 23 POSIX-only contracts; golden corpus is POSIX-frozen)
         shell: bash
         run: |
           set -euo pipefail

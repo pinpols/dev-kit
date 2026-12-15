@@ -116,23 +116,27 @@ jobs:
         run: |
           set -uo pipefail
 
-          version_out="$(./dist/devctl.exe --version 2>&1)"
-          version_rc=$?
+          version_rc=0
+          version_out="$(./dist/devctl.exe --version 2>&1)" || version_rc=$?
           echo "version rc=$version_rc output=${version_out:-<empty>}"
 
           # No args + non-TTY must print usage to stderr and exit 2: this proves
           # the packaged entrypoint actually ran.
-          ./dist/devctl.exe > noargs.out 2> noargs.err
-          noargs_rc=$?
+          noargs_rc=0
+          ./dist/devctl.exe > noargs.out 2> noargs.err || noargs_rc=$?
           echo "noargs rc=$noargs_rc stdout_bytes=$(wc -c < noargs.out) stderr_bytes=$(wc -c < noargs.err)"
 
-          ./dist/devctl.exe doctor --json > doctor.json 2> doctor.err
-          doctor_rc=$?
+          doctor_rc=0
+          ./dist/devctl.exe doctor --json > doctor.json 2> doctor.err || doctor_rc=$?
           echo "doctor rc=$doctor_rc stdout_bytes=$(wc -c < doctor.json) stderr_bytes=$(wc -c < doctor.err)"
           cat doctor.err || true
 
           if [ "$version_rc" -ne 0 ] || [ -z "$version_out" ]; then
             echo "compiled binary produced no version output" >&2
+            exit 1
+          fi
+          if [ "$noargs_rc" -ne 2 ] || [ "$(wc -c < noargs.err)" -eq 0 ]; then
+            echo "no args should print usage to stderr and exit 2 (rc=$noargs_rc)" >&2
             exit 1
           fi
           if [ "$doctor_rc" -ne 0 ]; then

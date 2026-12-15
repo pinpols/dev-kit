@@ -30,6 +30,7 @@
 | 隔离根目录包含判断用 `/` 拼前缀 | `src/modules/skills/isolation.ts` `inside` | `C:\root\asset` 不匹配 `C:\root/`，所有资产被判为“不在配置的 skill root 内”，`createPlan` 全量拒绝；改用 `relative()` + `escapesRoot()`，恢复 18 项测试 |
 | 检出 CRLF | `.gitattributes` | Windows runner 拿到 CRLF，格式化门禁在跑测试前就失败；已固定 `eol=lf` |
 | 引擎探测拼出 `C:\...\lib/...` 混合路径，规则指纹随 OS 变化 | `src/modules/skills/engines.ts` | glob 结果统一按 `/` 作为相对键，落盘与读取改用 `join()`；POSIX 指纹不变 |
+| 编译产物在 Windows 上退出 0 但 stdout 为空 | `src/entry.ts` + `scripts/build.ts` | 二进制入口不再依赖 `import.meta.main` 求值为真；`main.ts` 保持可导入 |
 
 ## 仍然存在的差距
 

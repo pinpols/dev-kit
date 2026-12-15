@@ -55,7 +55,7 @@ scripts/install.sh --build       # 安装依赖、编译单文件并部署到 ~/
 scripts/uninstall.sh --dry-run   # 预演将移除的文件（仅按 .devkit-manifest 校验哈希）
 ```
 
-**Windows（PowerShell）**　脚本已提供，但仍在 `windows-latest` 上以报告型 job 收集证据，尚未在真实 Windows 主机端到端实测，暂不作为可用平台声明；差距清单见 [Windows 状态](docs/windows-status.md)。
+**Windows（PowerShell）**　脚本已提供。`windows-latest`（Windows Server 2025）上类型检查、静态检查、单元测试、构建与命令行冒烟已作为阻塞门禁全绿，但安装脚本、交互层与黄金语料尚未验收，暂不作为可用平台声明；差距清单见 [Windows 状态](docs/windows-status.md)。
 
 ```powershell
 irm https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.ps1 | iex
@@ -178,7 +178,7 @@ bun run rehearse:assets --limit 5               # 真实 skills 副本演练（s
 
 ## 已知限制与回滚
 
-- **平台验收范围**：Linux 由远端 CI `ubuntu-latest` 覆盖类型、静态检查、全量测试、黄金语料、覆盖率门槛、性能门槛、构建与安装 / 恢复演练；macOS 由 `macos-latest` 覆盖同一套门禁。macOS 本机验收见[本机验收](docs/cli-acceptance.md)。**Windows 明确不支持、未验证**：`windows-latest` 上有报告型 job 覆盖类型、静态检查、构建与冒烟，单元测试仍有失败项且不阻断合并，真实差距与升级条件见 [Windows 状态](docs/windows-status.md)。
+- **平台验收范围**：Linux 由远端 CI `ubuntu-latest` 覆盖类型、静态检查、全量测试、黄金语料、覆盖率门槛、性能门槛、构建与安装 / 恢复演练；macOS 由 `macos-latest` 覆盖同一套门禁。macOS 本机验收见[本机验收](docs/cli-acceptance.md)。**Windows 明确不支持**：`windows-latest` 上类型检查、静态检查、单元测试（254 通过 / 23 项 POSIX-only 显式跳过）、构建与冒烟已是阻塞门禁且全绿，但未覆盖 PowerShell 安装与卸载演练、PTY 交互和黄金语料，私有目录的 ACL 私有性也未验证，因此不作支持声明；真实差距与升级条件见 [Windows 状态](docs/windows-status.md)。
 - **扫描器契约边界**：Cisco / NVIDIA 引擎未安装时记为 `MISSING_ENGINE`，绝不把未检查标为安全；未知版本输出降级为 `SCHEMA_MISMATCH`。NVIDIA 默认 `--no-llm`，属静态 / YARA / 行为规则分析，不替代人工审计。
 - **回滚方案**：
   - 入口已修改或归属不明确时，勿执行 `scripts/uninstall.sh --restore`，请先独立备份并核对入口与备份的哈希；

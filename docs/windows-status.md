@@ -8,20 +8,22 @@
 
 1. `bun install --frozen-lockfile`
 2. `bun run typecheck`、`bun run lint`（**必须通过**）
-3. 单元测试（排除 POSIX 冻结的黄金语料）
+3. 单元测试（排除 POSIX 冻结的黄金语料；**必须通过**，23 项显式跳过，见下）
 4. `bun run build` 并冒烟：`devctl.exe --help`、`--version`、`doctor --json`、管道截断
 5. 不做安装 / 卸载演练，不产出发布产物
 
-该 job 不产出发布产物，也不代表支持：`typecheck`、`lint`、`build` 与冒烟运行是硬门禁，**单元测试步骤为 `continue-on-error`**，因为下列差距尚未关闭。最近一次快照（2026-12-15，[run 49541708158](https://github.com/pinpols/devkit/actions/runs/49541708158)）：
+该 job 不产出发布产物，也不代表支持。最近一次快照（2026-12-15，[run 49548576498](https://github.com/pinpols/devkit/actions/runs/49548576498)）：
 
 | 指标 | 结果 |
 |---|---|
-| 通过 | 240 |
-| 失败 | 30 |
-| 跳过 | 1 |
-| 类型检查 / 静态检查 / 构建 / 冒烟 | 全部通过 |
+| 通过 | 254 |
+| 失败 | 0 |
+| 跳过 | 23 |
+| 类型检查 / 静态检查 / 单测 / 构建 / 冒烟 | 全部通过 |
 
 ## 本轮已修复
+
+### 第一批（Windows job 首次跑通）
 
 | 问题 | 位置 | 影响 |
 |---|---|---|
@@ -32,32 +34,52 @@
 | 引擎探测拼出 `C:\...\lib/...` 混合路径，规则指纹随 OS 变化 | `src/modules/skills/engines.ts` | glob 结果统一按 `/` 作为相对键，落盘与读取改用 `join()`；POSIX 指纹不变 |
 | 编译产物在 Windows 上退出 0 但 stdout 为空 | `src/entry.ts` + `scripts/build.ts` | 二进制入口不再依赖 `import.meta.main` 求值为真；`main.ts` 保持可导入 |
 
+### 第二批（把 POSIX 语义从 Windows 判定路径上摘掉）
+
+| 问题 | 位置 | 影响 |
+|---|---|---|
+| Python 兼容层按 `/` 切分、`startsWith("/")` 判绝对路径 | `src/modules/skills/pyutil.ts` | 换成平台感知路径层，规范串固定 `/`；Windows 的 `C:\x` 归一为 `C:/x`，fs 调用照常可用 |
+| `PATH` 用 `:` 切分、只找裸工具名 | `src/modules/package/inspect.ts` | Windows 上每个 PATH 项都被跳过，`codex.exe` 等永远找不到；改用 `path.delimiter`、去引号、`defaultSafePath` 与 PATHEXT |
+| 用 libuv 伪造的 `0o666`/`0o777` 判“所有人可写 / 属主不符” | `src/modules/skills/source.ts` | 每个 Windows skill 都被判 SUSPICIOUS；改为 POSIX 才做判定，Windows 记一条“ACL 未校验”的 advisory（既不算通过也不算失败） |
+| 备份与安全模块从同一批伪 mode 得出 WARN/OK | `src/modules/backup/inspect.ts`、`src/modules/security/inspect.ts` | 改为 `INFO` 并写明 ACL，不再给出假阳性或假阴性结论 |
+| 配置校验只认 `/` 开头 | `src/core/config.ts`、`src/core/platform.ts` | `db_path` / `output_dir` 写 `C:\...` 或 `C:/...` 被当成“不是绝对路径”拒绝；新增词法级 `isAbsolutePath()`（POSIX / 盘符 / UNC） |
+| 配置解析失败只说“请检查 config.toml” | `src/cli/dispatch.ts` | Windows 路径放进 TOML 基本字符串会触发非法 `\U` 转义，提示里补上“用正斜杠或单引号” |
+| 符号链接失败原因随 OS 变 | `scripts/rehearse-assets.ts` | 目标里的 `\` 归一成 `/`，证据字符串不再依赖平台 |
+
 ## 仍然存在的差距
 
 ### 1. 产品行为差异（需要修，或明确降级）
 
-- **权限位语义不同**：`0o600` / `0o700` 在 Windows 走 ACL，`stat().mode` 返回 `0o666` 一类值。受影响的是“计划文件 / 证据文件 / 数据库私有”这类声明，Windows 上目前不成立。
-- **路径拼接**：引擎探测与规则指纹已统一；`src/modules/skills/pyutil.ts` 仍按 `/` 切分路径、用 `startsWith("/")` 判断绝对路径，需要整体审计。
-- **符号链接与 junction**：`isolate` / `unify` / 隔离恢复依赖链接语义；Windows 创建符号链接需要开发者模式或管理员权限，当前测试未通过。
-- **进程树终止**：POSIX 走 `process.kill(-pid)`，Windows 走 `taskkill /T /F`，只有纯函数单测覆盖，没有真实超时 / 取消演练。
-- **交互层**：`pseudo-terminal` 用例失败，Windows 没有 POSIX pty；Ink 工作台在 Windows Terminal 下的行宽、ANSI 与键位未验证。
-- **Python 兼容层假设 POSIX**：`src/modules/skills/pyutil.ts` 按 `/` 切分路径、用 `startsWith("/")` 判断绝对路径。这是 Python `os.path` 行为的移植，Windows 上需要整体审计。
+- **权限位语义不同**：`0o600` / `0o700` 在 Windows 走 ACL，`stat().mode` 恒为 `0o666` 一类值。已改为在不同入口显式报 `INFO`/advisory（计划文件、备份、安全目录检查），**但“私有文件确实只有我能读”这一声明在 Windows 上仍未被验证**。
+- **交互层**：Windows 没有 POSIX pty，`Bun.spawn` 的 `terminal` 选项不可用，11 项 `pseudo-terminal` 用例跳过；Ink 工作台在 Windows Terminal 下的行宽、ANSI 与键位仍未验证。
+- **安装 / 卸载**：`scripts/uninstall.sh` 是 POSIX 脚本，Windows 侧没有等价的 `bootstrap.ps1` 演练；4 项 P0-02 用例跳过。
+- **真实进程树终止**：纳入单测后已用真实子进程验证 `taskkill /T /F` 会连带杀掉子进程（`runProcess timeout kills the whole process group` 在 Windows 通过），但取消/中断路径仍只有单元覆盖。
+- **符号链接**：`windows-latest` 允许创建符号链接，`rehearse-assets` 与隔离相关用例在 CI 上通过；普通用户（无开发者模式、非管理员）创建目录链接会失败，这一入口未做显式降级提示。
 
-### 2. 测试夹具假设 POSIX（需要改测试，不是产品缺陷）
+### 2. 测试夹具仍按平台跳过（23 项，均带理由与定位）
 
-- 用 `:` 拼接 `PATH`、写死 `/usr/bin:/bin`
-- 用 `/bin/sh`、`sh` 脚本、`printf`、`kill -TERM` 作为子进程目标
-- 断言 `0o600` / `0o700`、`file:///tmp/...` 字面量
-- 用 `mkfifo`、PTY 驱动
+| 项 | 数量 | 原因 |
+|---|---|---|
+| `pseudo-terminal` | 11 | Windows 无 POSIX pty |
+| `P0-02: scripts/uninstall.sh --restore` | 4 | POSIX 安装脚本，Windows 走别的入口 |
+| `probe ...`（引擎探测） | 3 | 假引擎是 `#!/bin/sh` shebang 脚本，Windows 无法直接执行 |
+| `mode change changes content fingerprint`、`world writable skill is suspicious` | 2 | Windows 无 mode 位 |
+| `unreadable subdirectory causes partial scan WARN` | 1 | `chmod 000` 在 Windows 不产生拒绝访问 |
+| `treats unsupported entries as copy failures` | 1 | 依赖 `mkfifo` |
+| `runProcess maps a fatal signal to a negative exit code` | 1 | Windows 无信号与负退出码语义 |
+
+夹具侧已修掉的部分：`PATH` 拼接改用平台分隔符、`/bin/sh` 子进程改为 bun 脚本、隔离 HOME 同时设置 `USERPROFILE`（`os.homedir()` 不读 `HOME`）、TOML 夹具改用字面量字符串、`file:///` 断言改用 `pathToFileURL`、符号链接目标归一后再比对。
 
 ### 3. 黄金语料
 
 `test/fixtures/golden/corpus.json` 是 Python V1.4 冻结的 POSIX 契约，包含路径与分隔符。Windows job 明确排除它；在补齐分隔符归一化之前，Windows 没有行为契约对拍。
 
-## 升级为阻塞门禁的条件
+## 升级为支持声明的条件
 
-1. 修完上节“产品行为差异”，或把对应能力在 Windows 上显式标记为不可用并让代码拒绝执行
-2. 测试夹具去掉 POSIX 假设，不再靠 `skipIf(win32)` 大面积跳过
+CI 里的 Windows **单测已经是阻塞门禁**（0 失败，跳过项逐条列在上表），但那是防回归，不是支持声明。要让 README 从“Windows 明确不支持”改成“支持”，还需要：
+
+1. 把上节“产品行为差异”修完，或让代码对这些能力显式拒绝执行；现在 ACL 检查只是如实报 `INFO`，并没有真正验证私有性
+2. 剩余 23 项跳过要么补上 Windows 等价验证（PTY 用 ConPTY、引擎脚本用 `.cmd` 或 `bun` 入口、`uninstall.sh` 补 `bootstrap.ps1` 对拍），要么在文档里登记为“Windows 不提供”的明确限制
 3. 黄金语料做分隔符归一化后纳入 Windows 门禁
 4. `bootstrap.ps1` 在 `windows-latest` 上完成安装 / 重复安装 / 卸载 / 恢复演练，并产出 `devctl-windows-x64.exe` 与校验和
 

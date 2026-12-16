@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expandUser } from "../../core/config.ts";
 import type { Args } from "../../core/policy.ts";
@@ -41,4 +41,74 @@ export function project(args: Args): Check[] {
   return rows.length
     ? rows
     : [{ name: "project", status: "SKIP", detail: "no supported build manifest detected" }];
+}
+
+/** 离线只读审计项目根目录的 .gitignore、.env 暴露风险、锁文件一致性与基础工程文件。 */
+export function projectAudit(args: Args): Check[] {
+  const root = expandUser(args.root);
+  let isDir = false;
+  try {
+    isDir = statSync(root).isDirectory();
+  } catch {}
+  if (!isDir) return [{ name: "root", status: "ERROR", detail: "not a directory" }];
+
+  const rows: Check[] = [];
+  const gitignorePath = join(root, ".gitignore");
+  const hasGitignore = isFile(gitignorePath);
+  let gitignoreText = "";
+  if (hasGitignore) {
+    try {
+      gitignoreText = readFileSync(gitignorePath, "utf8");
+    } catch {}
+  }
+  const ignoresEnv = /(?:^|\n)\s*\.env(?:\*|\b)/m.test(gitignoreText);
+  const ignoresKeys = /(?:^|\n)\s*(?:\*\.pem|\*\.key)/m.test(gitignoreText);
+  const hasDotEnv = isFile(join(root, ".env"));
+
+  if (!hasGitignore) {
+    rows.push({
+      name: ".gitignore",
+      status: "WARN",
+      detail: "根目录缺少 .gitignore",
+      hint: "建议补充 .gitignore 以防止凭据或构建产物误提交",
+    });
+  } else if (!ignoresEnv || !ignoresKeys) {
+    const missing: string[] = [];
+    if (!ignoresEnv) missing.push(".env*");
+    if (!ignoresKeys) missing.push("*.pem/*.key");
+    rows.push({
+      name: ".gitignore",
+      status: "WARN",
+      detail: `未覆盖常见敏感规则: ${missing.join(", ")}`,
+      hint: "建议在 .gitignore 中显式忽略 .env* 与密钥文件",
+    });
+  } else {
+    rows.push({ name: ".gitignore", status: "OK", detail: "已包含 .env 与密钥文件忽略规则" });
+  }
+
+  if (hasDotEnv) {
+    rows.push(
+      ignoresEnv
+        ? { name: ".env", status: "INFO", detail: "存在本地 .env（已被 .gitignore 规则覆盖）" }
+        : {
+            name: ".env",
+            status: "WARN",
+            detail: "存在 .env 且未被 .gitignore 忽略",
+            hint: "请确认未纳入 Git 跟踪，并将 .env* 加入 .gitignore",
+          },
+    );
+  }
+
+  // Reuse manifest/lockfile check
+  rows.push(...project(args));
+
+  // Basic engineering hygiene
+  const hasReadme = isFile(join(root, "README.md")) || isFile(join(root, "readme.md"));
+  const hasCi = existsSync(join(root, ".github", "workflows"));
+  rows.push({
+    name: "hygiene",
+    status: hasReadme && hasCi ? "OK" : "INFO",
+    detail: `README=${hasReadme ? "present" : "missing"} · CI=${hasCi ? "present" : "missing"}`,
+  });
+  return rows;
 }

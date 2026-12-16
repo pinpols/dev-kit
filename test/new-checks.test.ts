@@ -9,10 +9,13 @@ import { parseIcaclsOutput } from "../src/core/acl.ts";
 import { Database } from "../src/core/db.ts";
 import { run } from "../src/core/runner.ts";
 import { backupPath, snapshot } from "../src/core/storage.ts";
+import { inspectAgentDoctor, inspectPrivacy } from "../src/modules/agent/inspect.ts";
 import { listBackups } from "../src/modules/backup/inspect.ts";
 import { conflicts } from "../src/modules/git/inspect.ts";
 import { inspectLaunchAgents, parseLaunchAgentPlist } from "../src/modules/mac/inspect.ts";
 import { dns, parseResolvConf, parseWindowsIpconfigDns } from "../src/modules/network/inspect.ts";
+import { projectAudit } from "../src/modules/project/inspect.ts";
+import { findHistoryMatches } from "../src/workbench/history-search.ts";
 
 let tmp: string;
 beforeEach(() => {
@@ -227,4 +230,63 @@ test("Linux ss and Windows netstat listening port parsers extract ports and expo
     exposed: false,
     serviceHint: "Valkey/Redis",
   });
+});
+
+test("Ctrl+R history search returns newest-first deduplicated matches", () => {
+  const hist = ["/status", "/doctor", "/skills reports", "/doctor", "/git status"];
+  expect(findHistoryMatches(hist, "")).toEqual([
+    "/git status",
+    "/doctor",
+    "/skills reports",
+    "/status",
+  ]);
+  expect(findHistoryMatches(hist, "STAT")).toEqual(["/git status", "/status"]);
+  expect(findHistoryMatches(hist, "nonexistent")).toEqual([]);
+});
+
+test("agent privacy reports explicit opt-out evidence and never marks unknown as closed", () => {
+  const home = join(tmp, "home");
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  mkdirSync(join(home, ".gemini"), { recursive: true });
+  writeFileSync(
+    join(home, ".claude", "settings.json"),
+    JSON.stringify({ env: { DISABLE_TELEMETRY: "1" } }),
+  );
+  writeFileSync(
+    join(home, ".gemini", "settings.json"),
+    JSON.stringify({ telemetry: { enabled: true } }),
+  );
+  const rows = inspectPrivacy({ DO_NOT_TRACK: "1" }, home);
+  expect(rows.find((r) => r.name === "DO_NOT_TRACK")?.status).toBe("OK");
+  expect(rows.find((r) => r.name === "DISABLE_TELEMETRY")?.status).toBe("INFO");
+  expect(rows.find((r) => r.name === "claude/settings")?.status).toBe("OK");
+  expect(rows.find((r) => r.name === "gemini/telemetry")?.status).toBe("WARN");
+});
+
+test("agent doctor inspects config directories without crashing", async () => {
+  const home = join(tmp, "agent-home");
+  mkdirSync(join(home, ".codex"), { recursive: true });
+  const rows = await inspectAgentDoctor(home);
+  expect(rows.length).toBe(6);
+  expect(rows.every((r) => ["OK", "WARN", "SKIP"].includes(r.status))).toBe(true);
+});
+
+test("project audit checks .gitignore, .env exposure, manifests, and hygiene", () => {
+  const proj = join(tmp, "proj");
+  mkdirSync(join(proj, ".github", "workflows"), { recursive: true });
+  writeFileSync(join(proj, "package.json"), "{}");
+  writeFileSync(join(proj, "bun.lock"), "");
+  writeFileSync(join(proj, "README.md"), "# Demo");
+  writeFileSync(join(proj, ".env"), "LOCAL_ONLY=1");
+
+  const withoutIgnore = projectAudit({ root: proj });
+  expect(withoutIgnore.find((r) => r.name === ".gitignore")?.status).toBe("WARN");
+  expect(withoutIgnore.find((r) => r.name === ".env")?.status).toBe("WARN");
+
+  writeFileSync(join(proj, ".gitignore"), ".env*\n*.pem\n*.key\n");
+  const withIgnore = projectAudit({ root: proj });
+  expect(withIgnore.find((r) => r.name === ".gitignore")?.status).toBe("OK");
+  expect(withIgnore.find((r) => r.name === ".env")?.status).toBe("INFO");
+  expect(withIgnore.find((r) => r.name === "package.json")?.status).toBe("OK");
+  expect(withIgnore.find((r) => r.name === "hygiene")?.status).toBe("OK");
 });

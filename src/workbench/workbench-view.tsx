@@ -65,12 +65,20 @@ export interface WorkbenchMascot {
   petFrame: number | undefined;
 }
 
+export interface WorkbenchHistorySearch {
+  query: string;
+  match: string | null;
+  index: number;
+  total: number;
+}
+
 export interface WorkbenchViewProps {
   cols: number;
   spin: string;
   runningTasks: TaskRecord[];
   histPos: number;
   history: string[];
+  historySearch?: WorkbenchHistorySearch | null;
   pendingConfirm: PendingConfirmation | null;
   confirmBuf: string;
   modulePath: string[];
@@ -92,6 +100,7 @@ export function WorkbenchView({
   runningTasks,
   histPos,
   history,
+  historySearch = null,
   pendingConfirm,
   confirmBuf,
   modulePath,
@@ -182,6 +191,29 @@ export function WorkbenchView({
                 </Text>
               );
             })}
+          </Box>
+        )}
+
+        {/* Inline Ctrl+R reverse history search bar (only over allowlisted read-only history) */}
+        {historySearch && (
+          <Box paddingLeft={2} paddingRight={1}>
+            <Text color="#38BDF8" wrap="truncate-end">
+              (reverse-i-search){" "}
+              <Text color="#F8FAFC" bold>
+                '{historySearch.query}'
+              </Text>
+              :{" "}
+              <Text color={historySearch.match ? "#A7F3D0" : "#94A3B8"}>
+                {historySearch.match ?? "无匹配"}
+              </Text>
+              {historySearch.total > 0 ? (
+                <Text color="#64748B">
+                  {" "}
+                  [{historySearch.index + 1}/{historySearch.total}]
+                </Text>
+              ) : null}{" "}
+              <Text color="#475569">· Ctrl+R 下一个 · Enter/Tab 填入 · Esc 恢复草稿</Text>
+            </Text>
           </Box>
         )}
 

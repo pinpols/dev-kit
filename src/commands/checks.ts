@@ -3,7 +3,13 @@ import type { Registry } from "../cli/registry.ts";
 import { type CommandSpec, modeOptions, reportOptions, str } from "../cli/spec.ts";
 import type { Args } from "../core/policy.ts";
 import type { Check } from "../core/status.ts";
-import { inspectAgents, inspectMcp, inspectRules } from "../modules/agent/inspect.ts";
+import {
+  inspectAgentDoctor,
+  inspectAgents,
+  inspectMcp,
+  inspectPrivacy,
+  inspectRules,
+} from "../modules/agent/inspect.ts";
 import { listBackups, verify } from "../modules/backup/inspect.ts";
 import {
   branches as gitBranches,
@@ -22,7 +28,7 @@ import {
 import { dns as networkDns, proxy } from "../modules/network/inspect.ts";
 import { inspectPath, TOOLS } from "../modules/package/inspect.ts";
 import { clientTools } from "../modules/postgres/inspect.ts";
-import { project } from "../modules/project/inspect.ts";
+import { project, projectAudit } from "../modules/project/inspect.ts";
 import {
   permissions,
   ports as securityPorts,
@@ -52,8 +58,11 @@ const CHECKS: Record<string, [string, Record<string, Op>]> = {
     { doctor: { fn: clientTools, doc: "只检查客户端工具路径，不读取连接配置或连接数据库" } },
   ],
   project: [
-    "构建清单",
-    { doctor: { fn: project, doc: "检查项目根目录的构建清单和锁文件，不执行仓库脚本" } },
+    "构建清单与工程体检",
+    {
+      doctor: { fn: project, doc: "检查项目根目录的构建清单和锁文件，不执行仓库脚本" },
+      audit: { fn: projectAudit, doc: "只读体检 .gitignore、.env 暴露风险、锁文件与工程基础文件" },
+    },
   ],
   java: [
     "JDK 与构建工具",
@@ -103,10 +112,18 @@ const CHECKS: Record<string, [string, Record<string, Op>]> = {
     },
   ],
   agent: [
-    "Agent 可执行文件、MCP 与规则体检",
+    "Agent 可执行文件、版本、隐私、MCP 与规则体检",
     {
       list: { fn: inspectAgents },
       duplicates: { fn: inspectAgents },
+      doctor: {
+        fn: () => inspectAgentDoctor(),
+        doc: "离线检查常见 AI Agent 版本与本地配置目录健康度",
+      },
+      privacy: {
+        fn: () => inspectPrivacy(),
+        doc: "离线核查 AI Agent 遥测/隐私配置证据（未知不标已关闭）",
+      },
       mcp: { fn: inspectMcp, doc: "跨 Agent 盘点 MCP Server、命令可用性与明文凭据键（脱敏）" },
       rules: { fn: inspectRules, doc: "跨 Agent 盘点全局指令、Hooks 与自动放行权限策略" },
     },

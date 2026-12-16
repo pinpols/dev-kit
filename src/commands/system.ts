@@ -1,5 +1,5 @@
 import { readdirSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { Registry } from "../cli/registry.ts";
 import { type CommandSpec, flag, modeOptions, reportOptions, str } from "../cli/spec.ts";
 import { expandUser } from "../core/config.ts";
@@ -102,7 +102,7 @@ function store(args: Args, ctx: { signal: AbortSignal }): Result {
       return result({ expired: count, dry_run: true }, `过期缓存 ${count} 条，未删除`);
     }
     const folder = join(dirname(path), "backups");
-    const base = path.split("/").pop()!;
+    const base = basename(path);
     let names: string[] = [];
     try {
       names = readdirSync(folder).filter((f) => f.endsWith(".db") && f.startsWith(`${base}-`));

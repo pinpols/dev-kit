@@ -6,7 +6,7 @@ import { buildRegistry } from "../src/commands/index.ts";
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((n) => {
     const p = join(dir, n);
-    return statSync(p).isDirectory() ? walk(p) : p.endsWith(".ts") ? [p] : [];
+    return statSync(p).isDirectory() ? walk(p) : p.endsWith(".ts") || p.endsWith(".tsx") ? [p] : [];
   });
 
 // `walk` yields platform-separated paths; compare with forward slashes so the
@@ -103,6 +103,47 @@ test("core/modules/adapters have no top-level process.env or homedir() reads", (
         if (/^(?:export\s+)?(?:const|let)\b.*\b(?:process\.env|homedir\(\))/.test(line)) {
           bad.push(`${f}: ${line.trim()}`);
         }
+      }
+    }
+  }
+  expect(bad).toEqual([]);
+});
+
+test("ink and react are only imported inside src/workbench/", () => {
+  const bad: string[] = [];
+  for (const f of walk(root)) {
+    if (slashed(f).includes("/src/workbench/")) continue;
+    const text = readFileSync(f, "utf8");
+    for (const m of text.matchAll(/from\s+["']([^"']+)["']/g)) {
+      if (m[1] === "ink" || m[1] === "react" || m[1]?.startsWith("react/")) {
+        bad.push(`${f}: imports ${m[1]}`);
+      }
+    }
+  }
+  expect(bad).toEqual([]);
+});
+
+test("src/ never calls process.exit() directly (probe S2: truncates piped stdout)", () => {
+  const bad: string[] = [];
+  for (const f of walk(root)) {
+    for (const line of readFileSync(f, "utf8").split("\n")) {
+      const code = line.replace(/\/\/.*$/, "").replace(/^\s*\*.*$/, "");
+      if (/\bprocess\.exit\s*\(/.test(code)) bad.push(`${f}: ${line.trim()}`);
+    }
+  }
+  expect(bad).toEqual([]);
+});
+
+test("PowerShell scripts under scripts/ never invoke Invoke-Expression / iex", () => {
+  const scriptsDir = join(import.meta.dir, "..", "scripts");
+  const bad: string[] = [];
+  for (const name of readdirSync(scriptsDir).filter((n) => n.endsWith(".ps1"))) {
+    const lines = readFileSync(join(scriptsDir, name), "utf8").split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#") || /^Write-Host\b/i.test(trimmed)) continue;
+      if (/\b(?:Invoke-Expression|iex)\b/i.test(trimmed)) {
+        bad.push(`${name}: ${trimmed}`);
       }
     }
   }

@@ -23,6 +23,8 @@
     "golden:accept": "bun run scripts/golden-accept.ts --accept",
     "bench:ci": "bun run scripts/bench.ts --ci --skills 85 --files 85 --runs 1",
     "rehearse:assets": "bun run scripts/rehearse-assets.ts",
+    "check": "bun run typecheck && bun run lint && bun run golden:check && bun test --timeout=30000",
+    "gate": "bun run typecheck && bun run lint && bun run golden:check && bun run test:coverage && bun run bench:ci",
     "build": "bun run scripts/build.ts"
   },
   "devDependencies": {

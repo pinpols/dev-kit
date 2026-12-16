@@ -47,4 +47,6 @@ test("normalizeGolden handles Windows raw, JSON-escaped, and CRLF outputs", () =
   expect(normalizeGolden(raw, winHome)).toBe('{"backup": "<HOME>/backups/d.db-<STAMP>.db"}\n');
   const plain = `${winHome}\\rep\\devkit-skills-20261216-120000-abcd\\index.html\r\n`;
   expect(normalizeGolden(plain, winHome)).toBe("<HOME>/rep/devkit-skills-<STAMP>/index.html\n");
+  const mixed = `["${winHome.replaceAll("\\", "\\\\")}/rep\\\\devkit-skills-20261216-120000-abcd\\\\index.html"]\r\n`;
+  expect(normalizeGolden(mixed, winHome)).toBe('["<HOME>/rep/devkit-skills-<STAMP>/index.html"]\n');
 });

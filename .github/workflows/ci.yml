@@ -98,8 +98,20 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
-      - name: Full test suite + cross-platform golden corpus
-        run: bun test --timeout=20000
+      - name: Unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=()
+          for file in test/*.test.ts; do
+            case "$file" in
+              */golden.test.ts) continue ;;
+            esac
+            files+=("$file")
+          done
+          bun test --timeout=20000 "${files[@]}"
+      - name: Cross-platform golden corpus
+        run: bun test test/golden.test.ts --timeout=20000
       - run: bun run build
       - name: Verify compiled Windows binary
         shell: bash

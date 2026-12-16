@@ -72,7 +72,7 @@ export function normalizeGolden(text: string, home: string): string {
       .replaceAll(home.replaceAll("\\", "\\\\"), "<HOME>")
       .replaceAll(home, "<HOME>")
       .replaceAll(home.replaceAll("\\", "/"), "<HOME>")
-      .replace(/<HOME>(?:\\\\|\\)([^\s"']+)/g, (_m, rest: string) => {
+      .replace(/<HOME>(?:\\\\|\\|\/)([^\s"']+)/g, (_m, rest: string) => {
         return `<HOME>/${rest.replaceAll("\\\\", "/").replaceAll("\\", "/")}`;
       });
   } else {
@@ -106,8 +106,16 @@ export interface GoldenResult {
 }
 
 export async function runGoldenCase(argv: string[], home: string): Promise<GoldenResult> {
+  const winSysEnv: Record<string, string> = {};
+  if (isWindows()) {
+    for (const k of ["SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP"]) {
+      const v = process.env[k];
+      if (v) winSysEnv[k] = v;
+    }
+  }
   const p = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), ...argv], {
     env: {
+      ...winSysEnv,
       HOME: home,
       // os.homedir() reads USERPROFILE on Windows, so isolation needs both.
       USERPROFILE: home,

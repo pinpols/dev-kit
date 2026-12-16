@@ -151,6 +151,14 @@ P0 优先保护凭据和已有文件，P1 紧接处理误报成功和中断语�
 - **真实资产小规模演练**：`bun run rehearse:assets --limit 2 --json` 复制 2 个顶层软链 skill（agent-browser、agent-desktop），`copy.complete: true`，扫描 exit 3（引擎不完整，按 warn 记录），隔离计划/执行/恢复均 ok，整体 `ok: true`，临时目录已删除。本次未做更大规模真实资产演练。
 - **已知限制**：skill 内绝对软链即使指向根内也会被拒绝，宁可漏演练也不复制根外内容；顶层软链会按设计解析到源目录之外的真实 skill 目录。脚本进入覆盖率统计后全仓 80.11%（门槛 75%），policy 89.13%、isolation 90.36%、unify 79.31% 不变。Windows 仍未验证。
 
+### 5.10 2026-12-16 本机复核与收口记录
+
+- 补齐 `test/interrupt.test.ts` 中 `skills review set` 的取消信号回归（返回 130 且 `skill_reviews` 零写入）。
+- 执行 `bun run rehearse:assets --limit 10 --json` 真实副本演练通过（`ok: true`，隔离 plan/apply/restore 恢复哈希一致、payload 已移除、备份保留，`~/.claude/skills` 零写入）。
+- 全量门禁通过：`bun test`（285 通过 / 1 跳过 / 0 失败，41 文件）、`GOLDEN_ALL=1 bun test test/golden.test.ts`、`bun run golden:check`、`bun run test:coverage`（全仓 80.42%，policy 89.13%、isolation 90.36%、unify 79.31%）、`bun run bench:ci`。
+- 刷新本机 `~/.local/bin/devctl` 至最新单文件构建（SHA-256 `f78f2788b1f0835fa732b5fd5d80b3f35a9e45052d82b77077fce6710f644728`）。
+- 6 项 P0/P1 在 macOS/Linux 上均已有自动化回归、CI 与本地副本演练闭环；因仍缺少 Windows 实机与签名发布产物验收，按 §6 规则文首总状态继续保持「已修复待验收（macOS/Linux 已本地+CI 闭环）」，不提前标为全平台关闭。
+
 ## 6. 关闭规则
 
 每项先补能在基线暴露问题的测试，再记录修复提交、平台、测试命令、退出码、脱敏结果、文件变化和回退证据。状态按「待修复 → 已修复待验收 → 已关闭」更新。缺少目标环境时标明待验收，并同步文首计数与[验收记录](cli-acceptance.md)。

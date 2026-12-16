@@ -1,6 +1,6 @@
 /** Local metadata only. Never fetch, run git status filters, or print remotes. */
-import { realpathSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   countDirtyFiles,
   discoverGitRepos,
@@ -179,6 +179,93 @@ export async function overview(args: Args): Promise<Check[]> {
           ? `cd ${repo} && git status`
           : undefined;
     rows.push(hint ? { name, status, detail: meta, hint } : { name, status, detail: meta });
+  }
+  return rows;
+}
+
+const UNMERGED_CODES = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
+
+const IN_PROGRESS_MARKERS: ReadonlyArray<[string, string]> = [
+  ["MERGE_HEAD", "merge"],
+  ["REBASE_HEAD", "rebase"],
+  ["rebase-merge", "rebase"],
+  ["rebase-apply", "rebase/am"],
+  ["CHERRY_PICK_HEAD", "cherry-pick"],
+  ["REVERT_HEAD", "revert"],
+  ["BISECT_LOG", "bisect"],
+];
+
+/** 只读检查仓库中是否存在进行中的合并/变基操作或未解决冲突文件。 */
+export async function conflicts(args: Args): Promise<Check[]> {
+  const expanded = expandUser(args.root);
+  let root: string;
+  try {
+    root = realpathSync(expanded);
+  } catch {
+    root = resolve(expanded);
+  }
+  const gitDirRes = await run(
+    ["git", "--no-optional-locks", "-C", root, "rev-parse", "--git-dir"],
+    { env: safeGitEnv(), timeoutMs: 10_000 },
+  );
+  if (gitDirRes.missing || gitDirRes.timedOut || gitDirRes.aborted || gitDirRes.code !== 0) {
+    return [{ name: "git", status: "ERROR", detail: "无法读取本地 Git 仓库" }];
+  }
+  const rawGitDir = gitDirRes.stdout.trim();
+  const gitDir = isAbsolute(rawGitDir) ? rawGitDir : resolve(root, rawGitDir);
+
+  const ops = new Set<string>();
+  for (const [marker, label] of IN_PROGRESS_MARKERS) {
+    if (existsSync(join(gitDir, marker))) ops.add(label);
+  }
+
+  const statusRes = await run(
+    ["git", "--no-optional-locks", "-C", root, "status", "--porcelain=v1", "-uall"],
+    { env: safeGitEnv(), timeoutMs: 10_000 },
+  );
+  if (statusRes.missing || statusRes.timedOut || statusRes.aborted || statusRes.code !== 0) {
+    return [{ name: "git", status: "ERROR", detail: "无法读取 Git 状态" }];
+  }
+
+  const unmerged: string[] = [];
+  for (const line of statusRes.stdout.split(/\r?\n/)) {
+    if (line.length < 4) continue;
+    const code = line.slice(0, 2);
+    if (UNMERGED_CODES.has(code)) {
+      unmerged.push(`${code} ${line.slice(3)}`);
+    }
+  }
+
+  const rows: Check[] = [];
+  if (ops.size > 0) {
+    const list = [...ops].join(", ");
+    rows.push({
+      name: "in-progress",
+      status: "WARN",
+      detail: `存在进行中的操作: ${list}`,
+      hint: "请先完成或中止当前合并/变基后再切换分支或清理",
+    });
+  }
+  if (unmerged.length > 0) {
+    const shown = unmerged.slice(0, 20);
+    for (const item of shown) {
+      rows.push({
+        name: "conflict",
+        status: "WARN",
+        detail: item,
+        hint: "解决冲突后执行 git add 并继续提交",
+      });
+    }
+    if (unmerged.length > shown.length) {
+      rows.push({
+        name: "conflict-summary",
+        status: "WARN",
+        detail: `共 ${unmerged.length} 个未合并冲突文件（已显示前 ${shown.length} 项）`,
+      });
+    }
+  }
+  if (rows.length === 0) {
+    return [{ name: "conflicts", status: "OK", detail: "无进行中合并/变基，无未解决冲突文件" }];
   }
   return rows;
 }

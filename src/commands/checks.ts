@@ -4,9 +4,10 @@ import { type CommandSpec, modeOptions, reportOptions, str } from "../cli/spec.t
 import type { Args } from "../core/policy.ts";
 import type { Check } from "../core/status.ts";
 import { inspectAgents, inspectMcp, inspectRules } from "../modules/agent/inspect.ts";
-import { verify } from "../modules/backup/inspect.ts";
+import { listBackups, verify } from "../modules/backup/inspect.ts";
 import {
   branches as gitBranches,
+  conflicts as gitConflicts,
   overview as gitOverview,
   worktrees as gitWorktrees,
   repository,
@@ -16,8 +17,9 @@ import {
   containers as macContainers,
   devCaches as macDisk,
   machineInfo,
+  startup as macStartup,
 } from "../modules/mac/inspect.ts";
-import { proxy } from "../modules/network/inspect.ts";
+import { dns as networkDns, proxy } from "../modules/network/inspect.ts";
 import { inspectPath, TOOLS } from "../modules/package/inspect.ts";
 import { clientTools } from "../modules/postgres/inspect.ts";
 import { project } from "../modules/project/inspect.ts";
@@ -39,8 +41,11 @@ interface Op {
 
 const CHECKS: Record<string, [string, Record<string, Op>]> = {
   backup: [
-    "快照校验",
-    { verify: { fn: verify, doc: "只读校验 DevKit SQLite 快照完整性和迁移校验和" } },
+    "快照清单与校验",
+    {
+      verify: { fn: verify, doc: "只读校验 DevKit SQLite 快照完整性和迁移校验和" },
+      list: { fn: listBackups, doc: "只读列出 DevKit 数据库旁的快照备份清单与校验状态" },
+    },
   ],
   postgres: [
     "PostgreSQL 客户端",
@@ -58,10 +63,14 @@ const CHECKS: Record<string, [string, Record<string, Op>]> = {
     },
   ],
   mac: [
-    "系统、磁盘缓存与本地容器",
+    "系统、磁盘缓存、启动项与本地容器",
     {
       doctor: { fn: machineInfo, doc: "显示系统架构及 HOME 所在磁盘可用空间" },
       disk: { fn: macDisk, doc: "只读按体积排行盘点常见开发缓存大户（Maven/uv/Bun/Docker 等）" },
+      startup: {
+        fn: macStartup,
+        doc: "只读盘点 macOS 用户 LaunchAgents 启动项并识别缺失目标的残留条目",
+      },
       containers: {
         fn: macContainers,
         doc: "只读查看本机 Docker 容器状态（识别 PG / Valkey / Kafka / MinIO）",
@@ -69,8 +78,11 @@ const CHECKS: Record<string, [string, Record<string, Op>]> = {
     },
   ],
   network: [
-    "离线代理检查",
-    { proxy: { fn: proxy, doc: "仅显示代理环境变量是否设置，不解析地址或发起网络请求" } },
+    "离线代理与 DNS 检查",
+    {
+      proxy: { fn: proxy, doc: "仅显示代理环境变量是否设置，不解析地址或发起网络请求" },
+      dns: { fn: () => networkDns(), doc: "离线只读检查本机 DNS 配置，不发起网络查询" },
+    },
   ],
   git: [
     "本地仓库",
@@ -78,6 +90,7 @@ const CHECKS: Record<string, [string, Record<string, Op>]> = {
       status: { fn: repository, doc: "统计工作树和本地分支相对本地上游引用的差异，不访问远端" },
       worktrees: { fn: gitWorktrees, doc: "列出全部 Git worktree 归属、分支与失效/锁定状态" },
       branches: { fn: gitBranches, doc: "列出本地分支相对本地上游的领先/落后与失效上游" },
+      conflicts: { fn: gitConflicts, doc: "只读检查进行中的合并/变基状态与未解决冲突文件" },
       overview: { fn: gitOverview, doc: "扫描目录下全部 Git 仓库的未提交/未推送与失效 worktree" },
     },
   ],
@@ -113,6 +126,9 @@ export function registerChecks(reg: Registry): void {
         options: [
           ...(name === "git" || name === "project" || operation === "secrets"
             ? [str(["--root"], "root", undefined, { default: "." })]
+            : []),
+          ...(name === "backup" && operation === "list"
+            ? [str(["--db-path"], "dbPath", "数据库路径（列出其旁 backups 目录快照）")]
             : []),
           ...modeOptions(),
           ...reportOptions(),

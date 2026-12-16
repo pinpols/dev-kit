@@ -159,6 +159,56 @@ test("skills isolate apply aborts with 130 and keeps the skill in place", async 
   expect(JSON.parse(readFileSync(planFile, "utf8")).status).toBe("PLANNED");
 });
 
+test("skills review set aborts with 130 and writes no review record", async () => {
+  const { db } = setup();
+  db.run(
+    "INSERT INTO skill_findings(run_id, asset_id, engine, rule_id, finding_fingerprint, severity, disposition, review_status, title, file, line, content_hash, engine_version, rules_fingerprint, evidence_path, raw_json, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    [
+      "run-1",
+      "asset-1",
+      "cisco",
+      "R1",
+      "fp-abort-1",
+      "LOW",
+      "OPEN",
+      "UNREVIEWED",
+      "demo",
+      "SKILL.md",
+      1,
+      "h1",
+      "2.3.3",
+      "rf-1",
+      "",
+      "{}",
+      "2026-12-16T00:00:00+00:00",
+    ],
+  );
+  db.close();
+  const res = await executeCaptured(
+    buildRegistry(),
+    [
+      "skills",
+      "review",
+      "set",
+      "--fingerprint",
+      "fp-abort-1",
+      "--status",
+      "ACKNOWLEDGED",
+      "--note",
+      "should not be saved",
+      "--db-path",
+      join(tmp, "db.sqlite"),
+      "--json",
+    ],
+    { signal: abortedSignal() },
+  );
+  expect(res.code).toBe(130);
+  const verify = new Database(join(tmp, "db.sqlite")).open();
+  const count = (verify.get("SELECT count(*) AS c FROM skill_reviews") as { c: number }).c;
+  verify.close();
+  expect(count).toBe(0);
+});
+
 test("interrupted writes never report success after an aborted signal", () => {
   // Sanity: the shared helper always throws for aborted signals.
   expect(() => {

@@ -8,7 +8,7 @@
 import { Database as BunDatabase } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import m001 from "../migrations/001_initial.sql" with { type: "text" };
 import m002 from "../migrations/002_security_audit.sql" with { type: "text" };
 import m003 from "../migrations/003_command_usage.sql" with { type: "text" };
@@ -256,7 +256,7 @@ export function backupPath(path: string): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-  const name = path.split("/").pop()!;
+  const name = basename(path);
   const rnd = Buffer.from(crypto.getRandomValues(new Uint8Array(4))).toString("hex");
-  return `${dirname(path)}/backups/${name}-${stamp}-${rnd}.db`;
+  return join(dirname(path), "backups", `${name}-${stamp}-${rnd}.db`);
 }

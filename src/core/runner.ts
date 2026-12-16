@@ -65,8 +65,10 @@ export async function run(argv: string[], options: RunOptions = {}): Promise<Run
   let proc: ReturnType<typeof Bun.spawn>;
   const cleanEnv = sanitizeEnv(options.env ?? process.env, { allow: options.allowEnv });
   const win = isWindows();
+  const spawnArgv =
+    win && /\.(cmd|bat)$/i.test(argv[0] ?? "") ? ["cmd.exe", "/d", "/c", ...argv] : argv;
   try {
-    proc = Bun.spawn(argv, {
+    proc = Bun.spawn(spawnArgv, {
       detached: !win,
       cwd: options.cwd,
       env: cleanEnv,

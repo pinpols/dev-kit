@@ -35,9 +35,6 @@ export async function permissions(): Promise<Check[]> {
         name,
         status: acl.status === "private" ? "OK" : acl.status === "broad" ? "WARN" : "INFO",
         detail: acl.detail,
-        ...(acl.status === "broad"
-          ? { hint: `建议收敛目录 ACL（如 icacls "${path}" /inheritance:r）` }
-          : {}),
       });
       continue;
     }

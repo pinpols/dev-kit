@@ -178,7 +178,7 @@ bun run rehearse:assets --limit 5               # 真实 skills 副本演练（s
 
 ## 已知限制与回滚
 
-- **平台验收范围**：Linux 由远端 CI `ubuntu-latest` 覆盖类型、静态检查、全量测试、黄金语料、覆盖率门槛、性能门槛、构建与安装 / 恢复演练；macOS 由 `macos-latest` 覆盖同一套门禁。macOS 本机验收见[本机验收](docs/cli-acceptance.md)。**Windows 明确不支持**：`windows-latest` 上类型检查、静态检查、单元测试（254 通过 / 23 项 POSIX-only 显式跳过）、构建与冒烟已是阻塞门禁且全绿，但未覆盖 PowerShell 安装与卸载演练、PTY 交互和黄金语料，私有目录的 ACL 私有性也未验证，因此不作支持声明；真实差距与升级条件见 [Windows 状态](docs/windows-status.md)。
+- **平台验收范围**：macOS arm64、Linux x64、Windows x64 三平台均已纳入阻塞 CI 门禁与单文件发布矩阵（[ci.yml](.github/workflows/ci.yml)、[release.yml](.github/workflows/release.yml)）。macOS 与 Linux 覆盖全量单测、黄金语料、覆盖率与性能门槛及安装/恢复演练；Windows 覆盖类型检查、静态检查、单测 + 黄金语料、单文件构建冒烟与 PowerShell 安装/恢复演练，仅保留明确记录的平台差异（ConPTY 伪终端交互测试、POSIX-only 权限位/信号/FIFO 用例与 Authenticode 代码签名），详见 [Windows 状态](docs/windows-status.md)。
 - **扫描器契约边界**：Cisco / NVIDIA 引擎未安装时记为 `MISSING_ENGINE`，绝不把未检查标为安全；未知版本输出降级为 `SCHEMA_MISMATCH`。NVIDIA 默认 `--no-llm`，属静态 / YARA / 行为规则分析，不替代人工审计。
 - **回滚方案**：
   - 入口已修改或归属不明确时，勿执行 `scripts/uninstall.sh --restore`，请先独立备份并核对入口与备份的哈希；

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isWindows } from "../../core/platform.ts";
+import { run } from "../../core/runner.ts";
 import type { Check } from "../../core/status.ts";
 
 /** 仅显示代理环境变量是否设置，不解析地址或发起网络请求。 */
@@ -55,16 +56,59 @@ export function parseResolvConf(text: string): Check[] {
   return rows;
 }
 
-/** 离线只读检查本机 DNS 配置文件（不发起任何网络解析）。 */
-export function dns(resolvPath = "/etc/resolv.conf"): Check[] {
-  if (isWindows()) {
+/** Parse Windows offline `ipconfig /all` output for configured DNS servers. */
+export function parseWindowsIpconfigDns(raw: string): Check[] {
+  const servers = new Set<string>();
+  let inDnsBlock = false;
+  for (const line of raw.split(/\r?\n/)) {
+    const dnsHeader = /DNS Servers[^:]*:\s*(.*)$/i.exec(line);
+    if (dnsHeader) {
+      inDnsBlock = true;
+      const val = dnsHeader[1]?.trim();
+      if (val && /^[0-9a-fA-F.:%]+$/.test(val)) servers.add(val);
+      continue;
+    }
+    if (inDnsBlock) {
+      if (/^\s+[0-9a-fA-F.:%]+\s*$/.test(line)) {
+        servers.add(line.trim());
+      } else {
+        inDnsBlock = false;
+      }
+    }
+  }
+  if (servers.size === 0) {
     return [
       {
-        name: "dns",
-        status: "INFO",
-        detail: "Windows DNS 配置未离线解析（离线模式不发起网络查询）",
+        name: "nameservers",
+        status: "WARN",
+        detail: "未在 ipconfig /all 中找到 DNS 服务器配置",
       },
     ];
+  }
+  const list = [...servers];
+  return [
+    {
+      name: "nameservers",
+      status: "OK",
+      detail: `${list.length} configured (${list.join(", ")})`,
+    },
+  ];
+}
+
+/** 离线只读检查本机 DNS 配置文件（不发起任何网络解析）。 */
+export async function dns(resolvPath = "/etc/resolv.conf"): Promise<Check[]> {
+  if (isWindows()) {
+    const res = await run(["ipconfig", "/all"], { timeoutMs: 5000 });
+    if (res.missing || res.timedOut || res.aborted || res.code !== 0) {
+      return [
+        {
+          name: "dns",
+          status: "INFO",
+          detail: "无法离线读取 Windows DNS 配置（离线模式不发起网络查询）",
+        },
+      ];
+    }
+    return parseWindowsIpconfigDns(res.stdout);
   }
   try {
     return parseResolvConf(readFileSync(resolvPath, "utf8"));

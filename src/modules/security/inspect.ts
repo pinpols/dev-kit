@@ -3,13 +3,14 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { listListeningPorts } from "../../adapters/ports.ts";
 import { scanDirectoryForSecrets } from "../../adapters/secrets.ts";
+import { inspectWindowsAcl } from "../../core/acl.ts";
 import { expandUser } from "../../core/config.ts";
 import { isWindows } from "../../core/platform.ts";
 import type { Args } from "../../core/policy.ts";
 import type { Check } from "../../core/status.ts";
 
-/** 仅检查 DevKit 配置和状态目录的权限位，不读取文件内容。 */
-export function permissions(): Check[] {
+/** 仅检查 DevKit 配置和状态目录的权限位（Windows 下通过 icacls 校验 ACL），不读取文件内容。 */
+export async function permissions(): Promise<Check[]> {
   const rows: Check[] = [];
   for (const name of [".config/devkit", ".local/share/devkit", ".cache/devkit"]) {
     const path = join(homedir(), name);
@@ -25,14 +26,18 @@ export function permissions(): Check[] {
       continue;
     }
     if (isWindows()) {
-      // ACL-backed: libuv reports a synthetic 0o666, so a mode-based verdict
-      // would be wrong in both directions. Report the gap, not a pass.
+      if (st.isSymbolicLink()) {
+        rows.push({ name, status: "WARN", detail: "期望目录，实际是符号链接" });
+        continue;
+      }
+      const acl = await inspectWindowsAcl(path);
       rows.push({
         name,
-        status: st.isSymbolicLink() ? "WARN" : "INFO",
-        detail: st.isSymbolicLink()
-          ? "期望目录，实际是符号链接"
-          : "Windows 使用 ACL，POSIX 权限位未校验",
+        status: acl.status === "private" ? "OK" : acl.status === "broad" ? "WARN" : "INFO",
+        detail: acl.detail,
+        ...(acl.status === "broad"
+          ? { hint: `建议收敛目录 ACL（如 icacls "${path}" /inheritance:r）` }
+          : {}),
       });
       continue;
     }
@@ -58,7 +63,7 @@ export async function ports(): Promise<Check[]> {
       {
         name: "ports",
         status: "SKIP",
-        detail: "未检测到 lsof，无法列出监听端口",
+        detail: "未检测到 lsof/ss/netstat，无法列出监听端口",
       },
     ];
   }

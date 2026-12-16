@@ -2,15 +2,17 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseNetstatListen, parseSsListen } from "../src/adapters/ports.ts";
 import { executeCaptured } from "../src/cli/dispatch.ts";
 import { buildRegistry } from "../src/commands/index.ts";
+import { parseIcaclsOutput } from "../src/core/acl.ts";
 import { Database } from "../src/core/db.ts";
 import { run } from "../src/core/runner.ts";
 import { backupPath, snapshot } from "../src/core/storage.ts";
 import { listBackups } from "../src/modules/backup/inspect.ts";
 import { conflicts } from "../src/modules/git/inspect.ts";
 import { inspectLaunchAgents, parseLaunchAgentPlist } from "../src/modules/mac/inspect.ts";
-import { dns, parseResolvConf } from "../src/modules/network/inspect.ts";
+import { dns, parseResolvConf, parseWindowsIpconfigDns } from "../src/modules/network/inspect.ts";
 
 let tmp: string;
 beforeEach(() => {
@@ -122,7 +124,7 @@ test("mac startup inspects XML plists, missing targets, disabled items, and bina
   expect(inspectLaunchAgents([join(tmp, "empty")])[0]?.status).toBe("INFO");
 });
 
-test("network dns parses resolv.conf offline and handles missing/empty configs", () => {
+test("network dns parses resolv.conf and Windows ipconfig /all offline", async () => {
   const parsed = parseResolvConf(
     "# comment\nsearch corp.local dev.local\ndomain corp.local\nnameserver 1.1.1.1\nnameserver 8.8.8.8 # inline\n",
   );
@@ -137,8 +139,92 @@ test("network dns parses resolv.conf offline and handles missing/empty configs",
   const empty = parseResolvConf("# only comments\n");
   expect(empty[0]?.status).toBe("WARN");
 
+  const winDns = parseWindowsIpconfigDns(
+    [
+      "Ethernet adapter Ethernet:",
+      "   DNS Servers . . . . . . . . . . . : 1.1.1.1",
+      "                                       8.8.8.8",
+      "   NetBIOS over Tcpip. . . . . . . . : Enabled",
+    ].join("\r\n"),
+  );
+  expect(winDns[0]).toEqual({
+    name: "nameservers",
+    status: "OK",
+    detail: "2 configured (1.1.1.1, 8.8.8.8)",
+  });
+  expect(parseWindowsIpconfigDns("no dns here")[0]?.status).toBe("WARN");
+
   if (process.platform !== "win32") {
-    const missing = dns(join(tmp, "no-resolv.conf"));
+    const missing = await dns(join(tmp, "no-resolv.conf"));
     expect(missing[0]?.status).toBe("WARN");
   }
+});
+
+test("Windows ACL parser distinguishes private, broad, and unparseable icacls output", () => {
+  const path = "C:\\Users\\alice\\.config\\devkit";
+  const priv = parseIcaclsOutput(
+    [
+      `${path} NT AUTHORITY\\SYSTEM:(OI)(CI)(F)`,
+      "                               BUILTIN\\Administrators:(OI)(CI)(F)",
+      "                               DESKTOP\\alice:(OI)(CI)(F)",
+      "Successfully processed 1 files; Failed processing 0 files",
+    ].join("\r\n"),
+    path,
+    "alice",
+  );
+  expect(priv.status).toBe("private");
+
+  const broad = parseIcaclsOutput(
+    [
+      `${path} NT AUTHORITY\\SYSTEM:(OI)(CI)(F)`,
+      "                               BUILTIN\\Users:(OI)(CI)(RX)",
+      "                               Everyone:(R)",
+    ].join("\r\n"),
+    path,
+    "alice",
+  );
+  expect(broad.status).toBe("broad");
+  expect(broad.broadPrincipals).toEqual(["BUILTIN\\Users", "Everyone"]);
+
+  expect(parseIcaclsOutput("", path, "alice").status).toBe("unknown");
+});
+
+test("Linux ss and Windows netstat listening port parsers extract ports and exposure", () => {
+  const ssOut = [
+    "State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process",
+    'LISTEN 0      128    0.0.0.0:5432       0.0.0.0:*         users:(("postgres",pid=42,fd=5))',
+    'LISTEN 0      128    127.0.0.1:8080     0.0.0.0:*         users:(("java",pid=99,fd=9))',
+  ].join("\n");
+  const ssPorts = parseSsListen(ssOut);
+  expect(ssPorts.length).toBe(2);
+  expect(ssPorts[0]).toMatchObject({
+    port: 5432,
+    pid: 42,
+    command: "postgres",
+    exposed: true,
+    serviceHint: "PostgreSQL",
+  });
+  expect(ssPorts[1]).toMatchObject({ port: 8080, pid: 99, exposed: false });
+
+  const netstatOut = [
+    "Active Connections",
+    "  Proto  Local Address          Foreign Address        State           PID",
+    "  TCP    0.0.0.0:5432           0.0.0.0:0              LISTENING       1234",
+    "  TCP    127.0.0.1:6379         0.0.0.0:0              LISTENING       5678",
+    "  TCP    127.0.0.1:50000        127.0.0.1:5432         ESTABLISHED     9999",
+  ].join("\r\n");
+  const winPorts = parseNetstatListen(netstatOut);
+  expect(winPorts.length).toBe(2);
+  expect(winPorts[0]).toMatchObject({
+    port: 5432,
+    pid: 1234,
+    exposed: true,
+    serviceHint: "PostgreSQL",
+  });
+  expect(winPorts[1]).toMatchObject({
+    port: 6379,
+    pid: 5678,
+    exposed: false,
+    serviceHint: "Valkey/Redis",
+  });
 });

@@ -14,9 +14,18 @@ import {
   setupGoldenHome,
   shape,
 } from "../scripts/golden-cases.ts";
+import { isWindows } from "../src/core/platform.ts";
 import corpus from "./fixtures/golden/corpus.json";
 
 const PORTED = new Set(ORDER);
+// Cases whose byte-for-byte text differs on Windows by design (Windows adds an
+// ACL advisory to skill source assessment and SQLite file byte counts can vary).
+const WINDOWS_LOOSE = new Set([
+  "scan_inventory_json",
+  "scan_inventory_db",
+  "storage_status",
+  "status_json",
+]);
 const home = setupGoldenHome();
 // Cases are order-dependent (the database is created by an earlier case).
 const results: Record<string, { exit: number; stdout: string; stderr: string }> = {};
@@ -40,7 +49,7 @@ test("replay corpus", async () => {
         out = shape(JSON.parse(r.stdout));
       } catch {}
       expect(out, name).toEqual(c.stdout_shape);
-    } else if (LOOSE.has(name)) {
+    } else if (LOOSE.has(name) || (isWindows() && WINDOWS_LOOSE.has(name))) {
       expect(r.exit, name).toBe(c.exit);
     } else {
       expect(r.exit, name).toBe(c.exit);

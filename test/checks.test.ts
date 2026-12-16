@@ -76,12 +76,12 @@ test("local git and permissions", async () => {
     expect(r.code).toBe(1);
     expect(r.out).not.toContain("private-marker");
   } else {
-    // Windows reports the ACL gap as INFO rather than a fabricated mode verdict.
+    // Windows inspects real ACL via icacls (OK when private, WARN when broad, INFO when unavailable).
     const dir = join(t, ".config/devkit");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "secret"), "private-marker");
     r = await devctl(["security", "permissions", "--json"], {}, t);
-    expect(r.code).toBe(0);
+    expect([0, 1]).toContain(r.code);
     expect(r.out).toContain("ACL");
     expect(r.out).not.toContain("private-marker");
   }
@@ -130,11 +130,12 @@ test("project, postgres and backup", async () => {
   conn.close();
   chmodSync(db, 0o600);
   let r = await devctl(["backup", "verify", db, "--json"], {}, t);
-  expect(r.code).toBe(0);
   if (posixModes) {
+    expect(r.code).toBe(0);
     expect(JSON.parse(r.out).checks[1].detail).toBe("0o600");
   } else {
-    expect(JSON.parse(r.out).checks[1].status).toBe("INFO");
+    expect([0, 1]).toContain(r.code);
+    expect(["OK", "WARN", "INFO"]).toContain(JSON.parse(r.out).checks[1].status);
     expect(JSON.parse(r.out).checks[1].detail).toContain("ACL");
   }
   const bad = join(t, "bad.db");

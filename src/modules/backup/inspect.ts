@@ -1,5 +1,6 @@
 import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { inspectWindowsAcl } from "../../core/acl.ts";
 import { expandUser, loadConfig } from "../../core/config.ts";
 import { openRawReadonly, verifySchema } from "../../core/db.ts";
 import { isWindows } from "../../core/platform.ts";
@@ -7,7 +8,7 @@ import type { Args } from "../../core/policy.ts";
 import type { Check } from "../../core/status.ts";
 
 /** 只读校验 DevKit SQLite 快照完整性和迁移校验和。 */
-export function verify(args: Args): Check[] {
+export async function verify(args: Args): Promise<Check[]> {
   const path = expandUser(args.path);
   let regular = false;
   try {
@@ -26,19 +27,21 @@ export function verify(args: Args): Check[] {
     conn.close();
   }
   const mode = statSync(path).mode & 0o777;
-  const permissions: Check = isWindows()
-    ? {
-        name: "permissions",
-        // libuv fabricates 0o666 on Windows; an ACL-backed file cannot be
-        // judged from mode bits, so neither OK nor WARN would be truthful.
-        status: "INFO",
-        detail: "Windows 使用 ACL，POSIX 权限位未校验",
-      }
-    : {
-        name: "permissions",
-        status: mode & 0o077 ? "WARN" : "OK",
-        detail: `0o${mode.toString(8)}`,
-      };
+  let permissions: Check;
+  if (isWindows()) {
+    const acl = await inspectWindowsAcl(path);
+    permissions = {
+      name: "permissions",
+      status: acl.status === "private" ? "OK" : acl.status === "broad" ? "WARN" : "INFO",
+      detail: acl.detail,
+    };
+  } else {
+    permissions = {
+      name: "permissions",
+      status: mode & 0o077 ? "WARN" : "OK",
+      detail: `0o${mode.toString(8)}`,
+    };
+  }
   return [
     { name: "backup", status: "OK", detail: "SQLite integrity and migration checksums verified" },
     permissions,

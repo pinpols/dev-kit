@@ -55,6 +55,15 @@
 | 黄金语料归一化未处理 Windows 反斜杠与 CRLF | `scripts/golden-cases.ts`、`test/core-platform.test.ts` | 兼容原生路径、JSON 双反斜杠与 `\r\n` 归一化；POSIX 语料仍待后续拆出跨平台子集再进 Windows 门禁 |
 | 无开发者模式创建符号链接失败缺少指引 | `scripts/rehearse-assets.ts` | 捕获 Windows `EPERM` 并提示开启开发者模式或提升权限 |
 
+### 第四批（2026-12-16：三平台能力对齐与发布流水线）
+
+| 问题 | 位置 | 影响 |
+|---|---|---|
+| Windows ACL 私有性未真实校验 | `src/core/acl.ts`、`src/modules/security/inspect.ts`、`src/modules/backup/inspect.ts` | 通过 `icacls` 只读解析 ACE，识别 `Everyone`/`BUILTIN\Users`/`Authenticated Users` 过宽权限（`WARN`）与私有目录（`OK`），失败降级 `INFO` |
+| 监听端口检查仅支持 `lsof`，Linux 最小镜像与 Windows 不可用 | `src/adapters/ports.ts` | Linux 无 `lsof` 时自动回退 `ss -ltnp`；Windows 自动使用 `netstat -ano -p tcp` |
+| 离线 DNS 检查仅支持 POSIX `/etc/resolv.conf` | `src/modules/network/inspect.ts` | Windows 通过只读 `ipconfig /all` 离线解析 DNS 服务器 |
+| 黄金语料未纳入 Windows CI；发布流程无 Windows 产物 | `test/golden.test.ts`、`.github/workflows/ci.yml`、`.github/workflows/release.yml` | Windows 运行全部黄金语料（25 项精确/结构比对 + 4 项跨平台退出码校验）；`release.yml` 产出 `devctl-windows-x64.exe` 与 `.sha256` |
+
 ## 仍然存在的差距
 
 ### 1. 产品行为差异（需要修，或明确降级）

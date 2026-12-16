@@ -1,7 +1,10 @@
 /**
- * Read-only listening TCP port inspector (`lsof` on macOS/Linux, `ss` fallback).
+ * Read-only listening TCP port inspector:
+ * - macOS/Linux: `lsof` (with Linux `ss` fallback)
+ * - Windows: `netstat -ano -p tcp`
  * Purely diagnostic: never kills processes or modifies sockets.
  */
+import { isWindows } from "../core/platform.ts";
 import { run, which } from "../core/runner.ts";
 
 export interface ListeningPort {
@@ -76,13 +79,101 @@ export function parseLsofListen(raw: string): ListeningPort[] {
   return out;
 }
 
+/**
+ * Parse Linux `ss -ltnp` output into deduplicated ListeningPort[].
+ * Example line:
+ *   LISTEN 0 128 0.0.0.0:5432 0.0.0.0:* users:(("postgres",pid=1234,fd=5))
+ */
+export function parseSsListen(raw: string): ListeningPort[] {
+  const seen = new Set<string>();
+  const out: ListeningPort[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("LISTEN")) continue;
+    const cols = trimmed.split(/\s+/);
+    const local = cols[3];
+    if (!local) continue;
+    const sep = local.lastIndexOf(":");
+    if (sep < 0) continue;
+    const bind = local.slice(0, sep);
+    const port = Number(local.slice(sep + 1));
+    if (!Number.isInteger(port) || port <= 0) continue;
+    const rest = cols.slice(5).join(" ");
+    const cmdMatch = /\("([^"]+)"/.exec(rest);
+    const pidMatch = /pid=(\d+)/.exec(rest);
+    const command = cmdMatch?.[1] ?? "unknown";
+    const pid = pidMatch ? Number(pidMatch[1]) : 0;
+    const key = `${port}:${pid}:${bind}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      port,
+      pid,
+      command,
+      bind,
+      exposed: isExposedBind(bind),
+      serviceHint: KNOWN_PORTS[port] ?? null,
+    });
+  }
+  out.sort((a, b) => a.port - b.port || a.pid - b.pid);
+  return out;
+}
+
+/**
+ * Parse Windows `netstat -ano -p tcp` output into deduplicated ListeningPort[].
+ * Example line:
+ *   TCP    0.0.0.0:5432           0.0.0.0:0              LISTENING       1234
+ *   TCP    [::]:8080              [::]:0                 LISTENING       5678
+ */
+export function parseNetstatListen(raw: string): ListeningPort[] {
+  const seen = new Set<string>();
+  const out: ListeningPort[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.toUpperCase().startsWith("TCP")) continue;
+    const cols = trimmed.split(/\s+/);
+    if (cols.length < 5) continue;
+    if ((cols[3] ?? "").toUpperCase() !== "LISTENING") continue;
+    const local = cols[1] ?? "";
+    const sep = local.lastIndexOf(":");
+    if (sep < 0) continue;
+    const bind = local.slice(0, sep);
+    const port = Number(local.slice(sep + 1));
+    const pid = Number(cols[4]);
+    if (!Number.isInteger(port) || port <= 0 || !Number.isInteger(pid) || pid < 0) continue;
+    const key = `${port}:${pid}:${bind}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      port,
+      pid,
+      command: "tcp",
+      bind,
+      exposed: isExposedBind(bind),
+      serviceHint: KNOWN_PORTS[port] ?? null,
+    });
+  }
+  out.sort((a, b) => a.port - b.port || a.pid - b.pid);
+  return out;
+}
+
 export async function listListeningPorts(): Promise<ListeningPort[] | null> {
+  if (isWindows()) {
+    const res = await run(["netstat", "-ano", "-p", "tcp"], { timeoutMs: 5000 });
+    if (res.missing || res.timedOut || res.aborted || res.code !== 0) return null;
+    return parseNetstatListen(res.stdout);
+  }
   if (which("lsof")) {
     const res = await run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN"], { timeoutMs: 5000 });
     // lsof exits 1 when there are zero matching sockets (normal on quiet machines)
     if (res.missing || res.timedOut || res.aborted) return null;
     if (res.code !== 0 && res.code !== 1) return null;
     return parseLsofListen(res.stdout);
+  }
+  if (which("ss")) {
+    const res = await run(["ss", "-ltnp"], { timeoutMs: 5000 });
+    if (res.missing || res.timedOut || res.aborted || res.code !== 0) return null;
+    return parseSsListen(res.stdout);
   }
   return null;
 }

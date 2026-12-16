@@ -13,9 +13,15 @@ jobs:
           - os: ubuntu-latest
             artifact: devctl-linux-x64
             arch: x86_64
+            ext: ""
           - os: macos-latest
             artifact: devctl-macos-arm64
             arch: arm64
+            ext: ""
+          - os: windows-latest
+            artifact: devctl-windows-x64.exe
+            arch: x86_64
+            ext: ".exe"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,25 +34,28 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
-      - run: bun test
-      - run: GOLDEN_ALL=1 bun test test/golden.test.ts
+      - run: bun test --timeout=20000
+      - run: GOLDEN_ALL=1 bun test test/golden.test.ts --timeout=20000
       - run: bun run build
       - name: Verify compiled binary
+        shell: bash
         run: |
-          dist/devctl --help >/dev/null
-          dist/devctl --version
-          dist/devctl doctor --json > doctor.json
-          python3 -c 'import json; json.load(open("doctor.json"))'
-          dist/devctl --help | head -n 1 >/dev/null
+          bin="./dist/devctl${{ matrix.ext }}"
+          "$bin" --help >/dev/null
+          "$bin" --version
+          "$bin" doctor --json > doctor.json
+          bun -e 'const d = JSON.parse(require("node:fs").readFileSync("doctor.json", "utf8")); if (typeof d !== "object" || d === null) process.exit(1)'
+          "$bin" --help | head -n 1 >/dev/null
       - name: Package artifact and checksum
         shell: bash
         run: |
           set -euo pipefail
           artifact="${{ matrix.artifact }}"
+          bin="dist/devctl${{ matrix.ext }}"
           test "$(uname -m)" = "${{ matrix.arch }}"
           mkdir -p release
-          cp dist/devctl "release/${artifact}"
-          hash="$(shasum -a 256 "release/${artifact}" | awk '{print $1}')"
+          cp "$bin" "release/${artifact}"
+          hash="$(bun -e 'const h = new Bun.CryptoHasher("sha256"); h.update(require("node:fs").readFileSync(process.argv[1])); console.log(h.digest("hex"))' "release/${artifact}")"
           printf '%s  %s\n' "${hash}" "${artifact}" > "release/${artifact}.sha256"
       - uses: actions/upload-artifact@v4
         with:
@@ -79,7 +88,7 @@ jobs:
             echo
             echo
             echo "## Artifacts"
-            echo "- Linux x64 and macOS arm64 single-file binaries"
+            echo "- Linux x64, macOS arm64, and Windows x64 single-file binaries"
             echo "- Each binary has a matching \`.sha256\` sidecar"
             echo
             echo "> These builds are unsigned and not notarized. Verify the SHA-256 sidecar before running."

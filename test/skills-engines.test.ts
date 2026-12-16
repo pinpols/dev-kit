@@ -40,10 +40,17 @@ function script(name: string, body: string): string {
   return path;
 }
 
-/** POSIX-only fake engine: a shebang script probed as a real executable. */
-function shellScript(name: string, body: string): string {
-  const path = join(tmp, name);
-  writeFileSync(path, `#!/bin/sh\n${body}\n`);
+/** Cross-platform fake engine executable: `#!/bin/sh` on POSIX, `.cmd` on Windows. */
+function fakeEngine(dir: string, name: string, output: string, exitCode = 0): string {
+  mkdirSync(dir, { recursive: true });
+  if (windows) {
+    const path = join(dir, `${name}.cmd`);
+    writeFileSync(path, `@echo off\r\necho ${output}\r\nexit /b ${exitCode}\r\n`);
+    return path;
+  }
+  const path = join(dir, name);
+  const tail = exitCode === 0 ? "" : `\nexit ${exitCode}`;
+  writeFileSync(path, `#!/bin/sh\necho "${output}"${tail}\n`);
   chmodSync(path, 0o755);
   return path;
 }
@@ -237,14 +244,9 @@ test("cisco rules skip hidden directories and unrelated files", () => {
   expect(count).toBe(4);
 });
 
-// A fake engine is a shebang script: Windows has no way to execute one as an
-// .exe, so probing is covered on POSIX only.
-test.skipIf(windows)("probe reads version, package dir and rules fingerprint", async () => {
+test("probe reads version, package dir and rules fingerprint", async () => {
   const { pkg } = makePackage("cisco");
-  mkdirSync(join(tmp, "bin"));
-  const exe = join(tmp, "bin", "skill-scanner");
-  writeFileSync(exe, '#!/bin/sh\necho "skill-scanner 2.3.3"\n');
-  chmodSync(exe, 0o755);
+  const exe = fakeEngine(join(tmp, "bin"), "skill-scanner", "skill-scanner 2.3.3");
   const adapter = new CiscoAdapter(exe);
   expect(findPackageDir(exe, "skill_scanner")).toBe(pkg);
   const probe = await adapter.probe();
@@ -257,19 +259,16 @@ test.skipIf(windows)("probe reads version, package dir and rules fingerprint", a
   expect(await adapter.probe()).toBe(probe); // cached
 });
 
-test.skipIf(windows)(
-  "probe without package dir keeps UNKNOWN fingerprint with an explicit error",
-  async () => {
-    const exe = shellScript("skillspector", 'echo "skillspector 0.4.1"');
-    const probe = await new NvidiaAdapter(exe).probe();
-    expect(probe.version).toBe("0.4.1");
-    expect(probe.rules_fingerprint).toBe("UNKNOWN");
-    expect(probe.error).toBe("package directory for skillspector not found");
-  },
-);
+test("probe without package dir keeps UNKNOWN fingerprint with an explicit error", async () => {
+  const exe = fakeEngine(tmp, "skillspector", "skillspector 0.4.1");
+  const probe = await new NvidiaAdapter(exe).probe();
+  expect(probe.version).toBe("0.4.1");
+  expect(probe.rules_fingerprint).toBe("UNKNOWN");
+  expect(probe.error).toBe("package directory for skillspector not found");
+});
 
-test.skipIf(windows)("probe of a failing --version is UNKNOWN", async () => {
-  const exe = shellScript("skillspector", "echo 'boom 9.9.9'; exit 2");
+test("probe of a failing --version is UNKNOWN", async () => {
+  const exe = fakeEngine(tmp, "skillspector", "boom 9.9.9", 2);
   const probe = await new NvidiaAdapter(exe).probe();
   expect(probe.version).toBe("UNKNOWN");
 });

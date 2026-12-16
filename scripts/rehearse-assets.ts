@@ -201,7 +201,18 @@ function copyTree(
           failures.push({ path: rel, reason: problem });
           continue;
         }
-        symlinkSync(target, dest);
+        try {
+          symlinkSync(target, dest);
+        } catch (err) {
+          if (process.platform === "win32" && (err as NodeJS.ErrnoException)?.code === "EPERM") {
+            failures.push({
+              path: rel,
+              reason: "symlink creation denied on Windows (enable Developer Mode or run elevated)",
+            });
+            continue;
+          }
+          throw err;
+        }
       } else if (stats.isDirectory()) {
         mkdirSync(dest, { recursive: true });
         copyTree(skillRoot, src, dest, rel, failures);

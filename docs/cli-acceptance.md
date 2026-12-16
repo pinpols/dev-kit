@@ -145,3 +145,21 @@ CI（[ci.yml](../.github/workflows/ci.yml)）为 TS 单一矩阵（ubuntu/macos�
 | 性能 | 见[整改计划 §5.6](remediation.md#56-阶段六性能观测)：85 Skills 扫描冷/暖中位数 27,479.2 / 23,554.0 ms，暖缓存命中 10，峰值 RSS 37.7 MiB |
 
 未运行远端 CI、Linux/Windows 实机、真实用户资产全量扫描或断电级隔离验收；这些项目不记为通过。
+
+### 2026-12-16 本机验收收口、Windows 缺口推进与新增只读命令
+
+在 macOS arm64 / Bun 1.4.5 上复核：
+
+| 项目 | 结果 |
+|---|---|
+| 门禁 | `bun install --frozen-lockfile`、`bun run typecheck`、`bun run lint`（151 文件，0 错误 0 警告）通过 |
+| 回归 | `bun test`：285 通过 / 1 跳过 / 0 失败，28,991 次断言，41 文件；`GOLDEN_ALL=1 bun test test/golden.test.ts` 与 `bun run golden:check` 通过 |
+| 覆盖率 | `bun run test:coverage` 通过：policy 89.13%、isolation 90.36%、unify 79.31%、全仓 80.42% |
+| 性能 | `bun run bench:ci` 通过：85 Skills 盘点冷 37.0 ms / 暖 24.8 ms、凭据扫描 3.3 ms、峰值 RSS 26.0 MiB、一致性 OK |
+| 真实副本演练 | `bun run rehearse:assets --limit 10 --json` 通过（`ok: true`，隔离 plan/apply/restore 哈希一致且原目录未写入） |
+| 中断回归 | `test/interrupt.test.ts` 新增 `skills review set` 中断用例（退出 130 且零写入） |
+| 新增只读命令 | 新增 `backup list`、`git conflicts`、`mac startup`、`network dns`（均离线只读，`test/new-checks.test.ts` 5 项通过） |
+| Windows 缺口推进 | 新增 `scripts/install.ps1` / `scripts/uninstall.ps1` 并纳入 `ci.yml` Windows 演练；3 项引擎 `probe` 用例改为 `.cmd` 跨平台（Windows 跳过项预计由 23 降至 20）；`scripts/golden-cases.ts` 补齐 Windows 路径/CRLF 归一化 |
+| 本机入口刷新 | `scripts/install.sh --build` 同步至 `~/.local/bin/devctl`，SHA-256 `f78f2788b1f0835fa732b5fd5d80b3f35a9e45052d82b77077fce6710f644728`；`--version`、`modules`、`doctor --json`、`network dns --json`、`git conflicts --root . --json` 冒烟通过 |
+
+仍未覆盖：Windows 实机（本次新增的 PowerShell 演练与 `.cmd` 探针需推送后由远端 `windows-latest` CI 实跑验证）、代码签名/公证、真实报告视觉走查与断电级隔离原子性验收。

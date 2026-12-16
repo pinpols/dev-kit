@@ -46,6 +46,15 @@
 | 配置解析失败只说“请检查 config.toml” | `src/cli/dispatch.ts` | Windows 路径放进 TOML 基本字符串会触发非法 `\U` 转义，提示里补上“用正斜杠或单引号” |
 | 符号链接失败原因随 OS 变 | `scripts/rehearse-assets.ts` | 目标里的 `\` 归一成 `/`，证据字符串不再依赖平台 |
 
+### 第三批（2026-12-16：安装回滚脚本、引擎探测与语料归一化）
+
+| 问题 | 位置 | 影响 |
+|---|---|---|
+| Windows 缺少与 `install.sh` / `uninstall.sh` 对称的本地安装与冲突恢复脚本 | `scripts/install.ps1`、`scripts/uninstall.ps1`、`.github/workflows/ci.yml` | 补齐 `-Build`/`-Force`/`-Prefix`/`-DryRun`/`-Restore` 与 P0-02 冲突保护，并纳入 `windows-latest` CI 演练 |
+| 3 项引擎 `probe` 用例因 `#!/bin/sh` 假脚本在 Windows 跳过 | `test/skills-engines.test.ts` | 改为 POSIX 用 `#!/bin/sh`、Windows 用 `.cmd` 假引擎，3 项用例跨平台运行（Windows 跳过项由 23 降至 20） |
+| 黄金语料归一化未处理 Windows 反斜杠与 CRLF | `scripts/golden-cases.ts`、`test/core-platform.test.ts` | 兼容原生路径、JSON 双反斜杠与 `\r\n` 归一化；POSIX 语料仍待后续拆出跨平台子集再进 Windows 门禁 |
+| 无开发者模式创建符号链接失败缺少指引 | `scripts/rehearse-assets.ts` | 捕获 Windows `EPERM` 并提示开启开发者模式或提升权限 |
+
 ## 仍然存在的差距
 
 ### 1. 产品行为差异（需要修，或明确降级）

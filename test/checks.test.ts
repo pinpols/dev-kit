@@ -170,13 +170,13 @@ test("modules lists the full business module surface", async () => {
   expect(r.out).toContain(
     [
       "skills: scan/review/isolate/reports/unify",
-      "backup: verify",
+      "backup: verify/list",
       "postgres: doctor",
       "project: doctor",
       "java: doctor/jar-check",
-      "mac: doctor/disk/containers",
-      "network: proxy",
-      "git: status/worktrees/branches/overview",
+      "mac: doctor/disk/startup/containers",
+      "network: proxy/dns",
+      "git: status/worktrees/branches/conflicts/overview",
       "security: permissions/ports/secrets",
       "agent: list/duplicates/mcp/rules",
       "package: list/duplicates",

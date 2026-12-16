@@ -8,6 +8,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { defaultSafePath, isWindows } from "../src/core/platform.ts";
 
 // help text/usage formatting is intentionally not byte-compatible with argparse (design §17.12)
 export const LOOSE = new Set(["help_root", "help_skills_scan", "no_args_noninteractive"]);
@@ -64,7 +65,20 @@ const TS = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2
 const STAMP = /\d{8}-\d{6}(?:-[0-9a-f]{4,8})?/g;
 
 export function normalizeGolden(text: string, home: string): string {
-  return text.replaceAll(home, "<HOME>").replace(TS, "<TS>").replace(STAMP, "<STAMP>");
+  let out = text.replaceAll("\r\n", "\n");
+  // Handle native path, JSON-escaped backslashes, and forward-slash forms.
+  if (home.includes("\\")) {
+    out = out
+      .replaceAll(home.replaceAll("\\", "\\\\"), "<HOME>")
+      .replaceAll(home, "<HOME>")
+      .replaceAll(home.replaceAll("\\", "/"), "<HOME>")
+      .replace(/<HOME>(?:\\\\|\\)([^\s"']+)/g, (_m, rest: string) => {
+        return `<HOME>/${rest.replaceAll("\\\\", "/").replaceAll("\\", "/")}`;
+      });
+  } else {
+    out = out.replaceAll(home, "<HOME>");
+  }
+  return out.replace(TS, "<TS>").replace(STAMP, "<STAMP>");
 }
 
 export function setupGoldenHome(): string {
@@ -98,7 +112,7 @@ export async function runGoldenCase(argv: string[], home: string): Promise<Golde
       // os.homedir() reads USERPROFILE on Windows, so isolation needs both.
       USERPROFILE: home,
       DEVKIT_HOME: home,
-      PATH: "/usr/bin:/bin",
+      PATH: isWindows() ? defaultSafePath("win32") : "/usr/bin:/bin",
       CI: "",
       NO_COLOR: "1",
       LC_ALL: "C.UTF-8",

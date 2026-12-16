@@ -149,3 +149,53 @@ jobs:
           bun -e 'const d = JSON.parse(require("node:fs").readFileSync("doctor.json", "utf8")); if (typeof d !== "object" || d === null) process.exit(1)'
           # Large help output through a closed pipe must not crash the writer.
           ./dist/devctl.exe --help | head -n 1 > /dev/null
+      - name: Windows install / reinstall / uninstall / restore rehearsal
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $prefix = Join-Path $env:RUNNER_TEMP "devkit-win-prefix"
+          function Get-Sha256($p) { (Get-FileHash -Algorithm SHA256 $p).Hash.ToLowerInvariant() }
+
+          & pwsh -File scripts/install.ps1 -Prefix $prefix
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $prefix "devctl.exe") --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installedSha = Get-Sha256 (Join-Path $prefix "devctl.exe")
+
+          # Idempotent reinstall keeps the same binary byte-for-byte.
+          & pwsh -File scripts/install.ps1 -Prefix $prefix
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-Sha256 (Join-Path $prefix "devctl.exe")) -ne $installedSha) {
+            throw "reinstall changed binary hash"
+          }
+
+          # Unowned target requires -Force, backs up first, and -Restore brings it back.
+          Set-Content -Path (Join-Path $prefix "devctl.exe") -Value "previous-tool" -NoNewline
+          $prevSha = Get-Sha256 (Join-Path $prefix "devctl.exe")
+          & pwsh -File scripts/install.ps1 -Prefix $prefix
+          if ($LASTEXITCODE -ne 3) { throw "expected unowned target to fail with 3, got $LASTEXITCODE" }
+          & pwsh -File scripts/install.ps1 -Prefix $prefix -Force
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & pwsh -File scripts/uninstall.ps1 -Prefix $prefix -DryRun
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & pwsh -File scripts/uninstall.ps1 -Prefix $prefix -Restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-Sha256 (Join-Path $prefix "devctl.exe")) -ne $prevSha) {
+            throw "restore did not bring back previous binary"
+          }
+          if (Test-Path (Join-Path $prefix ".devkit-manifest")) {
+            throw "manifest should be removed after clean restore"
+          }
+
+          # Conflict protection (P0-02): unowned target + mismatched manifest must be preserved.
+          Set-Content -Path (Join-Path $prefix "devctl.exe") -Value "third-party" -NoNewline
+          Set-Content -Path (Join-Path $prefix "devctl.exe.bak.20990101-000000") -Value "old-backup" -NoNewline
+          $thirdSha = Get-Sha256 (Join-Path $prefix "devctl.exe")
+          $backupSha = Get-Sha256 (Join-Path $prefix "devctl.exe.bak.20990101-000000")
+          $zeroHash = "0" * 64
+          "$zeroHash  $(Join-Path $prefix 'devctl.exe')" | Set-Content -Encoding UTF8 (Join-Path $prefix ".devkit-manifest")
+          & pwsh -File scripts/uninstall.ps1 -Prefix $prefix -Restore
+          if ($LASTEXITCODE -ne 3) { throw "expected conflict restore to exit 3, got $LASTEXITCODE" }
+          if ((Get-Sha256 (Join-Path $prefix "devctl.exe")) -ne $thirdSha) { throw "third-party target modified" }
+          if ((Get-Sha256 (Join-Path $prefix "devctl.exe.bak.20990101-000000")) -ne $backupSha) { throw "backup modified" }
+          if (-not (Test-Path (Join-Path $prefix ".devkit-manifest"))) { throw "manifest removed during conflict" }

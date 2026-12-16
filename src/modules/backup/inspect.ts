@@ -1,5 +1,6 @@
-import { lstatSync, realpathSync, statSync } from "node:fs";
-import { expandUser } from "../../core/config.ts";
+import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { expandUser, loadConfig } from "../../core/config.ts";
 import { openRawReadonly, verifySchema } from "../../core/db.ts";
 import { isWindows } from "../../core/platform.ts";
 import type { Args } from "../../core/policy.ts";
@@ -42,4 +43,53 @@ export function verify(args: Args): Check[] {
     { name: "backup", status: "OK", detail: "SQLite integrity and migration checksums verified" },
     permissions,
   ];
+}
+
+/** 只读列出 DevKit 数据库旁的快照备份清单与基础校验状态。 */
+export function listBackups(args: Args): Check[] {
+  const configured =
+    typeof args.dbPath === "string" && args.dbPath.length > 0
+      ? args.dbPath
+      : ((loadConfig().storage?.db_path as string | undefined) ??
+        "~/.local/share/devkit/devkit.db");
+  const dbPath = expandUser(configured);
+  const dir = join(dirname(dbPath), "backups");
+  let entries: string[];
+  try {
+    entries = readdirSync(dir)
+      .filter((name) => name.endsWith(".db"))
+      .sort()
+      .reverse();
+  } catch {
+    return [{ name: "backups", status: "INFO", detail: `暂无快照备份 (${dir})` }];
+  }
+  if (entries.length === 0) {
+    return [{ name: "backups", status: "INFO", detail: `暂无快照备份 (${dir})` }];
+  }
+  return entries.map((name) => {
+    const full = join(dir, name);
+    try {
+      const st = statSync(full);
+      const kb = Math.max(1, Math.round(st.size / 1024));
+      const conn = openRawReadonly(realpathSync(full));
+      try {
+        verifySchema(conn);
+      } finally {
+        conn.close();
+      }
+      return {
+        name,
+        status: "OK",
+        detail: `${kb} KiB · ${st.mtime.toISOString()} · schema verified`,
+      };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "verification failed";
+      return {
+        name,
+        status: "WARN",
+        detail: `无法校验快照 (${reason})`,
+        hint: `可运行 devctl backup verify ${full} 查看详情`,
+      };
+    }
+  });
 }

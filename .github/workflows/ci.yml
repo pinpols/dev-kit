@@ -198,3 +198,5 @@ jobs:
           if ((Get-Sha256 (Join-Path $prefix "devctl.exe")) -ne $thirdSha) { throw "third-party target modified" }
           if ((Get-Sha256 (Join-Path $prefix "devctl.exe.bak.20990101-000000")) -ne $backupSha) { throw "backup modified" }
           if (-not (Test-Path (Join-Path $prefix ".devkit-manifest"))) { throw "manifest removed during conflict" }
+          # Reset LASTEXITCODE (still 3 from the expected conflict refusal above).
+          exit 0

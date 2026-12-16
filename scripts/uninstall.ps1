@@ -26,9 +26,11 @@ $Target = Join-Path $Prefix "devctl.exe"
 $Latest = $null
 
 if ($Restore) {
-  $Backups = Get-ChildItem -Path $Prefix -Filter "devctl.exe.bak.*" -File -ErrorAction SilentlyContinue |
-    Sort-Object LastWriteTimeUtc -Descending
-  if (-not $Backups -or $Backups.Count -eq 0) {
+  $Backups = @(
+    Get-ChildItem -Path $Prefix -Filter "devctl.exe.bak.*" -File -ErrorAction SilentlyContinue |
+      Sort-Object LastWriteTimeUtc -Descending
+  )
+  if ($Backups.Count -eq 0) {
     Write-Host "没有可恢复的备份 ($Prefix\devctl.exe.bak.*)，已中止恢复。" -ForegroundColor Red
     exit 1
   }

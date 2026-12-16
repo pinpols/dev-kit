@@ -136,7 +136,7 @@
    "exit": 0,
    "mode": "exact",
    "stderr": "",
-   "stdout": "skills: scan/review/isolate/reports/unify\nbackup: verify/list\npostgres: doctor\nproject: doctor\njava: doctor/jar-check\nmac: doctor/disk/startup/containers\nnetwork: proxy/dns\ngit: status/worktrees/branches/conflicts/overview\nsecurity: permissions/ports/secrets\nagent: list/duplicates/mcp/rules\npackage: list/duplicates\n"
+   "stdout": "skills: scan/review/isolate/reports/unify\nbackup: verify/list\npostgres: doctor\nproject: doctor/audit\njava: doctor/jar-check\nmac: doctor/disk/startup/containers\nnetwork: proxy/dns\ngit: status/worktrees/branches/conflicts/overview\nsecurity: permissions/ports/secrets\nagent: list/duplicates/doctor/privacy/mcp/rules\npackage: list/duplicates\n"
   },
   "network_proxy": {
    "argv": [

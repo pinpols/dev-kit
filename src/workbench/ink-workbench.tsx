@@ -34,6 +34,7 @@ import { tildePath } from "../ui/theme.ts";
 import { workbenchSuggestions } from "./candidates.ts";
 import { type MascotSettings, resolveMascotSettings } from "./cat-mascot.tsx";
 import type { PendingConfirmation } from "./confirm-card.tsx";
+import { findHistoryMatches } from "./history-search.ts";
 import type { Session } from "./session.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
 import { TaskManager, type TaskRecord } from "./tasks.ts";
@@ -100,6 +101,14 @@ function WorkbenchApp({
   const historyRef = useRef<string[]>([...initialHistory]);
   const [histPos, setHistPos] = useState(-1);
   const savedBufRef = useRef("");
+  const [searchMode, setSearchMode] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchIdx, setSearchIdx] = useState(0);
+  const searchDraftRef = useRef("");
+  const searchMatches = useMemo(
+    () => (searchMode ? findHistoryMatches(historyRef.current, searchQuery) : []),
+    [searchMode, searchQuery],
+  );
 
   // Subscribe to background TaskManager updates and print completed outputs cleanly into scrollback.
   const { runningTasks, refresh: refreshRunningTasks } = useTaskFeed({
@@ -503,6 +512,59 @@ function WorkbenchApp({
       return;
     }
 
+    if (searchMode) {
+      if (key.escape || (key.ctrl && input === "c")) {
+        setSearchMode(false);
+        setSearchQuery("");
+        setSearchIdx(0);
+        setBuf(searchDraftRef.current);
+        setCursor(searchDraftRef.current.length);
+        return;
+      }
+      if (key.ctrl && input === "r") {
+        if (searchMatches.length > 0) {
+          setSearchIdx((i) => (i + 1) % searchMatches.length);
+        }
+        return;
+      }
+      if (key.return || key.tab) {
+        const picked = searchMatches[searchIdx];
+        setSearchMode(false);
+        setSearchQuery("");
+        setSearchIdx(0);
+        if (picked) {
+          setBuf(picked);
+          setCursor(picked.length);
+          setDismissed(true);
+        } else {
+          setBuf(searchDraftRef.current);
+          setCursor(searchDraftRef.current.length);
+        }
+        return;
+      }
+      if (key.backspace || key.delete) {
+        setSearchQuery((q) => q.slice(0, -1));
+        setSearchIdx(0);
+        return;
+      }
+      if (input && !key.ctrl && !key.meta && !/[\r\n]/.test(input)) {
+        setSearchQuery((q) => q + input);
+        setSearchIdx(0);
+      }
+      return;
+    }
+
+    if (key.ctrl && input === "r") {
+      searchDraftRef.current = buf;
+      setSearchMode(true);
+      setSearchQuery("");
+      setSearchIdx(0);
+      setHistPos(-1);
+      setQuickIdx(-1);
+      setDismissed(true);
+      return;
+    }
+
     if (key.ctrl && input === "c") {
       if (buf.length > 0 || histPos >= 0) {
         setBuf("");
@@ -758,6 +820,16 @@ function WorkbenchApp({
       runningTasks={runningTasks}
       histPos={histPos}
       history={historyRef.current}
+      historySearch={
+        searchMode
+          ? {
+              query: searchQuery,
+              match: searchMatches[searchIdx] ?? null,
+              index: searchIdx,
+              total: searchMatches.length,
+            }
+          : null
+      }
       pendingConfirm={pendingConfirm}
       confirmBuf={confirmBuf}
       modulePath={modulePath}

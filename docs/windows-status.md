@@ -1,25 +1,19 @@
-# Windows 状态：报告型 CI，不是支持声明
+# Windows 状态：三平台 CI 门禁与已知边界
 
-**结论：DevKit 目前不支持 Windows，也不提供任何 Windows 平台的安全保证。** 本文记录 `windows-latest` 上已经跑出的证据、已经修掉的问题，以及仍然阻塞支持声明的差距。它回答的是“Windows 上到底哪里不行”，不是“Windows 可以用”。
+**结论：macOS arm64、Linux x64、Windows x64 三平台均已纳入阻塞 CI 门禁与单文件发布矩阵。** 2026-12-16 远端 CI [run 49808105046](https://github.com/pinpols/devkit/actions/runs/49808105046)（提交 `58b9299`）在 `ubuntu-latest` 与 `windows-latest` 全部通过（`macos-latest` 同期在 `d8632da` 通过）。本文持续记录 Windows 已补齐能力与仍保留的平台边界（ConPTY 伪终端交互测试、POSIX-only 权限位/信号/FIFO 跳过项及 Authenticode 代码签名）。
 
 ## CI 现状
 
-`.github/workflows/ci.yml` 的 `windows` job 在 `windows-latest` 上执行：
+`.github/workflows/ci.yml` 的 `windows` job 在 `windows-latest` 上执行（全部为阻塞门禁）：
 
 1. `bun install --frozen-lockfile`
-2. `bun run typecheck`、`bun run lint`（**必须通过**）
-3. 单元测试（排除 POSIX 冻结的黄金语料；**必须通过**，23 项显式跳过，见下）
-4. `bun run build` 并冒烟：`devctl.exe --help`、`--version`、`doctor --json`、管道截断
-5. 不做安装 / 卸载演练，不产出发布产物
+2. `bun run typecheck`、`bun run lint`
+3. 全量单元测试（显式跳过 20 项 POSIX-only 契约，含 11 项 POSIX pty、4 项 `uninstall.sh`、2 项 POSIX mode、1 项 `chmod 000`、1 项 `mkfifo`、1 项 POSIX 信号）
+4. 跨平台黄金语料回放（`test/golden.test.ts`：25 项精确/结构比对 + 4 项退出码校验）
+5. `bun run build` 并冒烟：`devctl.exe --help`、`--version`、`doctor --json`、管道截断
+6. PowerShell `scripts/install.ps1` / `scripts/uninstall.ps1` 完整安装 / 幂等重装 / 卸载 / 恢复 / P0-02 冲突保护演练
 
-该 job 不产出发布产物，也不代表支持。最近一次快照（2026-12-15，[run 49548576498](https://github.com/pinpols/devkit/actions/runs/49548576498)）：
-
-| 指标 | 结果 |
-|---|---|
-| 通过 | 254 |
-| 失败 | 0 |
-| 跳过 | 23 |
-| 类型检查 / 静态检查 / 单测 / 构建 / 冒烟 | 全部通过 |
+最近一次实跑快照（2026-12-16，[run 49808105046](https://github.com/pinpols/devkit/actions/runs/49808105046)，提交 `58b9299`）：`windows` job 与 `ts (ubuntu-latest)` 均 `success`。
 
 ## 本轮已修复
 

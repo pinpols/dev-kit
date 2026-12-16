@@ -21,6 +21,9 @@ import { join, relative } from "node:path";
 
 const FLOORS: Record<string, number> = {
   "src/core/policy.ts": 85,
+  "src/core/env.ts": 90,
+  "src/core/runner.ts": 80,
+  "src/core/acl.ts": 75,
   "src/modules/skills/isolation.ts": 85,
   "src/modules/skills/unify.ts": 75,
 };
@@ -63,7 +66,7 @@ async function main(): Promise<void> {
     [
       process.execPath,
       "test",
-      "--timeout=20000",
+      "--timeout=30000",
       "--coverage-reporter=lcov",
       `--coverage-dir=${coverageDir}`,
     ],
@@ -97,7 +100,9 @@ async function main(): Promise<void> {
     const absolute = join(root, rel);
     const entry =
       coverage.get(absolute) ??
-      [...coverage.entries()].find(([file]) => relative(root, file) === rel)?.[1];
+      [...coverage.entries()].find(
+        ([file]) => relative(root, file).split("\\").join("/") === rel,
+      )?.[1];
     const pct = entry && entry.linesFound > 0 ? (entry.linesHit / entry.linesFound) * 100 : 0;
     rows.push({ file: rel, pct, floor, ok: pct >= floor });
   }

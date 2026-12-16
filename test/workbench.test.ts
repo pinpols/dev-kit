@@ -502,10 +502,12 @@ describe.skipIf(windows)("pseudo-terminal", () => {
     await p.waitFor("--yes", m);
     await p.type("\r");
     await p.waitFor("高风险写入", m);
+    await p.waitFor("输入 yes 确认 [默认取消]", m);
+    const mYes = p.mark;
     await p.type("yes");
-    await p.waitFor("yes", m);
+    await p.waitFor("yes", mYes);
     await p.type("\r");
-    await p.waitFor("失败", m);
+    await p.waitFor("失败", mYes);
     expect(existsSync(target)).toBe(false);
 
     await p.type("/exit\r");

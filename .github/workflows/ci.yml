@@ -1,16 +1,32 @@
 name: CLI
-on: [push, pull_request]
+on:
+  push:
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "LICENSE"
+      - "NOTICE"
+      - "AGENTS.md"
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "LICENSE"
+      - "NOTICE"
+      - "AGENTS.md"
+  workflow_dispatch:
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   ts:
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-14]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -31,8 +47,11 @@ jobs:
             bash -n "$script"
           done
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun run lint
+      - name: Typecheck & lint (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bun run typecheck
+          bun run lint
       # Linux runs the full test suite once inside test:coverage to avoid running
       # the entire suite twice; macOS runs bun test directly.
       - name: Full test suite (macOS)
@@ -42,7 +61,9 @@ jobs:
         if: runner.os == 'Linux'
         run: bun run test:coverage
       - run: GOLDEN_ALL=1 bun test test/golden.test.ts --timeout=30000
-      - run: bun run golden:check
+      - name: Golden corpus drift check (Linux)
+        if: runner.os == 'Linux'
+        run: bun run golden:check
       - name: Benchmark floors (engine-independent)
         if: runner.os == 'Linux'
         run: bun run bench:ci
@@ -96,6 +117,7 @@ jobs:
   windows:
     # Full Windows blocking gate: typecheck, lint, unit + golden corpus tests,
     # single-file build, smoke probes, and PowerShell install/restore rehearsal.
+    timeout-minutes: 25
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

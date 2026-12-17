@@ -175,7 +175,7 @@ test("modules lists the full business module surface", async () => {
       "postgres: doctor",
       "project: doctor/audit",
       "java: doctor/jar-check",
-      "mac: doctor/disk/startup/containers/clean",
+      "mac: doctor/disk/startup/containers/clean-preview/clean",
       "network: proxy/dns",
       "git: status/worktrees/branches/conflicts/overview",
       "security: permissions/ports/secrets/staged/dotfiles",

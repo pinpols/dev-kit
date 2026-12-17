@@ -68,6 +68,62 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+/** 只读预演白名单内可再生缓存的可释放体积，不执行任何删除。 */
+export function previewCleanCaches(target: CleanTarget, opts: { home?: string } = {}): Check[] {
+  const home = opts.home ?? (process.env.HOME || homedir());
+  const candidates = resolveCacheTargets(target, home);
+  const rows: Check[] = [];
+  let totalReclaimable = 0;
+
+  for (const item of candidates) {
+    let st: ReturnType<typeof lstatSync>;
+    try {
+      st = lstatSync(item.path);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException)?.code === "ENOENT") {
+        rows.push({ name: item.group, status: "SKIP", detail: `不存在: ${item.path}` });
+        continue;
+      }
+      rows.push({ name: item.group, status: "ERROR", detail: `无法访问: ${item.path}` });
+      continue;
+    }
+
+    if (st.isSymbolicLink()) {
+      rows.push({
+        name: item.group,
+        status: "WARN",
+        detail: `跳过软链接缓存目录: ${item.path}`,
+        hint: "实际执行时同样会跳过软链接目录",
+      });
+      continue;
+    }
+
+    if (!st.isDirectory()) {
+      rows.push({ name: item.group, status: "SKIP", detail: `非目录: ${item.path}` });
+      continue;
+    }
+
+    const bytes = measureDirBytes(item.path);
+    totalReclaimable += bytes;
+    rows.push({
+      name: item.group,
+      status: bytes > 0 ? "INFO" : "OK",
+      detail:
+        bytes > 0 ? `预计可释放 ${formatBytes(bytes)} (${item.path})` : `已为空 (${item.path})`,
+    });
+  }
+
+  rows.push({
+    name: "summary",
+    status: "INFO",
+    detail:
+      totalReclaimable > 0
+        ? `合计预计可释放 ${formatBytes(totalReclaimable)}；确认无误后执行 devctl mac clean --target ${target} --yes`
+        : "无可释放缓存",
+  });
+  return rows;
+}
+
 /** 保守清理白名单内的可再生开发缓存目录（仅在 --yes 授权后执行）。 */
 export function cleanCaches(
   target: CleanTarget,

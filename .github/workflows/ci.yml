@@ -140,7 +140,8 @@ jobs:
         run: |
           set -euo pipefail
           files=()
-          for file in test/*.test.ts; do
+          for file in test/*.test.ts test/*.test.tsx; do
+            [ -e "$file" ] || continue
             case "$file" in
               */golden.test.ts) continue ;;
             esac
@@ -182,6 +183,13 @@ jobs:
           fi
           bun -e 'const d = JSON.parse(require("node:fs").readFileSync("doctor.json", "utf8")); if (typeof d !== "object" || d === null) process.exit(1)'
           ./dist/devctl.exe --help | head -n 1 > /dev/null
+          # DEVKIT_BASIC=1 in non-TTY must also exit 2 with usage (never hang waiting for stdin).
+          basic_rc=0
+          DEVKIT_BASIC=1 ./dist/devctl.exe < /dev/null > /dev/null 2> basic.err || basic_rc=$?
+          if [ "$basic_rc" -ne 2 ] || [ "$(wc -c < basic.err)" -eq 0 ]; then
+            echo "DEVKIT_BASIC=1 non-TTY should exit 2 with usage (rc=$basic_rc)" >&2
+            exit 1
+          fi
       - name: Windows install / reinstall / uninstall / restore rehearsal
         shell: pwsh
         run: |

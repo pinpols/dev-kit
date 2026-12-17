@@ -1,0 +1,15 @@
+# DevKit 声明式本地安全基线示例
+# 用法：devctl doctor --policy config/policy.example.toml
+# 违规项返回 ERROR（退出码 3），可直接接入本地自检或 CI 门禁。
+
+[security]
+# 禁止全网卡暴露（0.0.0.0 / ::）的敏感服务端口（数据库、缓存、消息队列等）
+forbid_exposed_ports = [3306, 5432, 6379, 9000, 9092, 27017]
+
+[agent]
+# 禁止使用未锁定版本的 npx / uvx / bunx 动态拉取 MCP Server
+forbid_unpinned_mcp = true
+# 禁止在本地 MCP 配置中明文硬编码敏感凭据
+forbid_hardcoded_mcp_secrets = true
+# 禁止高危自动放行权限（如 bypassPermissions / danger-full-access / allow=*）
+forbid_risky_rules = true

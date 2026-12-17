@@ -261,6 +261,7 @@ jobs:
             }
           }
           EOF
+          cp LICENSE NOTICE release/
       - name: Generate release notes
         shell: bash
         run: |
@@ -277,7 +278,7 @@ jobs:
             echo
             echo "## Artifacts"
             echo "- Linux x64, macOS arm64, and Windows x64 single-file binaries"
-            echo "- Matching \`.sha256\` sidecars, GitHub SLSA Build Provenance attestations, Homebrew \`devkit.rb\`, and Scoop \`devkit.json\`"
+            echo "- Matching \`.sha256\` sidecars, GitHub SLSA Build Provenance attestations, \`LICENSE\`, \`NOTICE\`, Homebrew \`devkit.rb\`, and Scoop \`devkit.json\`"
             echo
             echo "> Verify integrity before running: compare the \`.sha256\` sidecar or run \`gh attestation verify <binary> -R pinpols/devkit\`."
             echo "> If commercial signing Secrets are not configured for this release, macOS/Windows may show an unsigned-binary warning; installing via Homebrew or verifying SHA-256 + SLSA provenance is recommended."

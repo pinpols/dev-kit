@@ -26,6 +26,11 @@ components:
    Version: 8.x — License: MIT License (Vadim Demedes)
    Loaded strictly on-demand by the interactive inline TTY workbench.
 
+Transitive dependencies of `ink` and `react` embedded in the interactive
+workbench bundle are exclusively under permissive licenses (MIT, ISC, and
+MIT OR CC0-1.0; zero GPL/AGPL/copyleft packages). Complete dependency
+resolution is pinned in `bun.lock`.
+
 Development-only tools (not embedded in runtime logic):
 - TypeScript (Apache-2.0, Microsoft Corporation)
 - Biome (MIT / Apache-2.0, Biome Developers)
@@ -45,12 +50,15 @@ Software Signing, Certificate & Security Statement
 ================================================================================
 
 1. Code Signing & Certificates:
-   DevKit is distributed as open-source source code compiled locally into a
-   single executable (`scripts/bootstrap.sh` / `scripts/install.sh --build`).
-   It is NOT signed with an Apple Developer ID, Apple Notarization ticket, or
-   Windows Authenticode code-signing certificate by default. Binary integrity
-   for local installations is verified via SHA-256 hashes recorded in
-   `.devkit-manifest`.
+   DevKit is distributed both as open-source source code compiled locally
+   (`scripts/install.sh --build`) and as prebuilt single-file GitHub Release
+   binaries (`scripts/bootstrap.sh` / `scripts/bootstrap.ps1`). Release
+   artifacts include `.sha256` sidecars and GitHub SLSA Build Provenance
+   attestations (`gh attestation verify <binary> -R pinpols/devkit`). Unless
+   commercial signing Secrets are configured for a specific release, binaries
+   are NOT signed with an Apple Developer ID / Notarization ticket or Windows
+   Authenticode certificate; local installations additionally verify SHA-256
+   hashes recorded in `.devkit-manifest`.
 
 2. System Certificates & Keychains:
    DevKit operates strictly offline with zero telemetry and NEVER installs,

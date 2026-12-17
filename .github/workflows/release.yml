@@ -79,6 +79,72 @@ jobs:
             bun test test/golden.test.ts --timeout=30000
           fi
       - run: bun run build
+      - name: Optional macOS codesign & notarization (runs only when Apple Secrets are set)
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        env:
+          APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APPLE_CERT_P12:-}" ] || [ -z "${APPLE_CERT_PASSWORD:-}" ] || [ -z "${APPLE_SIGN_IDENTITY:-}" ]; then
+            echo "Skipping macOS codesign: APPLE_CERT_P12 / APPLE_CERT_PASSWORD / APPLE_SIGN_IDENTITY not configured."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/devkit-sign.keychain-db"
+          p12="$RUNNER_TEMP/cert.p12"
+          kc_pass="$(openssl rand -hex 16)"
+          cleanup() {
+            rm -f "$p12" "$RUNNER_TEMP/devctl-notary.zip"
+            security delete-keychain "$keychain" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          printf '%s' "$APPLE_CERT_P12" | base64 --decode > "$p12"
+          security create-keychain -p "$kc_pass" "$keychain"
+          security set-keychain-settings -lut 1800 "$keychain"
+          security unlock-keychain -p "$kc_pass" "$keychain"
+          security import "$p12" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security list-keychain -d user -s "$keychain"
+          codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" dist/devctl
+          codesign --verify --strict --verbose=2 dist/devctl
+          if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ]; then
+            ditto -c -k --keepParent dist/devctl "$RUNNER_TEMP/devctl-notary.zip"
+            xcrun notarytool submit "$RUNNER_TEMP/devctl-notary.zip" \
+              --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_PASSWORD" \
+              --wait
+          else
+            echo "Signed with Developer ID; skipping notarization (APPLE_ID / APPLE_TEAM_ID / APPLE_APP_PASSWORD not set)."
+          fi
+      - name: Optional Windows Authenticode signing (runs only when Windows Secrets are set)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        env:
+          WINDOWS_SIGN_CERT_PFX: ${{ secrets.WINDOWS_SIGN_CERT_PFX }}
+          WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not $env:WINDOWS_SIGN_CERT_PFX -or -not $env:WINDOWS_SIGN_CERT_PASSWORD) {
+            Write-Host "Skipping Windows Authenticode signing: WINDOWS_SIGN_CERT_PFX / WINDOWS_SIGN_CERT_PASSWORD not configured."
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "devkit-sign.pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_SIGN_CERT_PFX))
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $signtool) { throw "signtool.exe not found on runner" }
+            & $signtool.FullName sign /f $pfx /p $env:WINDOWS_SIGN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist\devctl.exe
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & $signtool.FullName verify /pa dist\devctl.exe
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Remove-Item -Force $pfx -ErrorAction SilentlyContinue
+          }
       - name: Verify compiled binary
         shell: bash
         run: |
@@ -131,6 +197,70 @@ jobs:
             release/devctl-linux-x64
             release/devctl-macos-arm64
             release/devctl-windows-x64.exe
+      - name: Generate Homebrew Formula & Scoop Manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver="${GITHUB_REF_NAME#v}"
+          base_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          mac_sha="$(awk '{print $1}' release/devctl-macos-arm64.sha256)"
+          linux_sha="$(awk '{print $1}' release/devctl-linux-x64.sha256)"
+          win_sha="$(awk '{print $1}' release/devctl-windows-x64.exe.sha256)"
+
+          cat > release/devkit.rb <<EOF
+          class Devkit < Formula
+            desc "Offline local security & environment governance CLI for AI coding agents"
+            homepage "https://github.com/${GITHUB_REPOSITORY}"
+            version "${ver}"
+            license "Apache-2.0"
+
+            on_macos do
+              if Hardware::CPU.arm?
+                url "${base_url}/devctl-macos-arm64"
+                sha256 "${mac_sha}"
+              end
+            end
+
+            on_linux do
+              if Hardware::CPU.intel?
+                url "${base_url}/devctl-linux-x64"
+                sha256 "${linux_sha}"
+              end
+            end
+
+            def install
+              bin.install Dir["devctl-*"].first => "devctl"
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{bin}/devctl --version")
+            end
+          end
+          EOF
+
+          cat > release/devkit.json <<EOF
+          {
+            "version": "${ver}",
+            "description": "Offline local security & environment governance CLI for AI coding agents",
+            "homepage": "https://github.com/${GITHUB_REPOSITORY}",
+            "license": "Apache-2.0",
+            "architecture": {
+              "64bit": {
+                "url": "${base_url}/devctl-windows-x64.exe",
+                "hash": "${win_sha}"
+              }
+            },
+            "bin": [["devctl-windows-x64.exe", "devctl"]],
+            "checkver": "github",
+            "autoupdate": {
+              "architecture": {
+                "64bit": {
+                  "url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v\$version/devctl-windows-x64.exe"
+                }
+              }
+            }
+          }
+          EOF
       - name: Generate release notes
         shell: bash
         run: |
@@ -147,10 +277,10 @@ jobs:
             echo
             echo "## Artifacts"
             echo "- Linux x64, macOS arm64, and Windows x64 single-file binaries"
-            echo "- Each binary has a matching \`.sha256\` sidecar and GitHub SLSA Build Provenance attestation"
+            echo "- Matching \`.sha256\` sidecars, GitHub SLSA Build Provenance attestations, Homebrew \`devkit.rb\`, and Scoop \`devkit.json\`"
             echo
             echo "> Verify integrity before running: compare the \`.sha256\` sidecar or run \`gh attestation verify <binary> -R pinpols/devkit\`."
-            echo "> Note: binaries are not signed with commercial Apple Developer ID or Windows Authenticode certificates."
+            echo "> If commercial signing Secrets are not configured for this release, macOS/Windows may show an unsigned-binary warning; installing via Homebrew or verifying SHA-256 + SLSA provenance is recommended."
           } > release-notes.md
       - name: Publish release
         env:

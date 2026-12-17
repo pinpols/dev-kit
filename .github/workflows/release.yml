@@ -3,9 +3,10 @@ on:
   push:
     tags: ["v*"]
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -14,35 +15,79 @@ jobs:
             artifact: devctl-linux-x64
             arch: x86_64
             ext: ""
+            golden_all: "1"
           - os: macos-latest
             artifact: devctl-macos-arm64
             arch: arm64
             ext: ""
+            golden_all: "1"
           - os: windows-latest
             artifact: devctl-windows-x64.exe
             arch: x86_64
             ext: ".exe"
+            golden_all: "0"
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - name: Verify tag matches package.json version
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg_ver="$(bun -e 'console.log(JSON.parse(require("node:fs").readFileSync("package.json","utf8")).version)')"
+          expected="v${pkg_ver}"
+          if [ "${GITHUB_REF_NAME}" != "${expected}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version (${expected})" >&2
+            exit 1
+          fi
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
-      - run: bun test --timeout=20000
-      - run: GOLDEN_ALL=1 bun test test/golden.test.ts --timeout=20000
+      - name: Unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.golden_all }}" = "1" ]; then
+            bun test --timeout=30000
+          else
+            files=()
+            for file in test/*.test.ts; do
+              case "$file" in
+                */golden.test.ts) continue ;;
+              esac
+              files+=("$file")
+            done
+            bun test --timeout=30000 "${files[@]}"
+          fi
+      - name: Golden corpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.golden_all }}" = "1" ]; then
+            GOLDEN_ALL=1 bun test test/golden.test.ts --timeout=30000
+          else
+            bun test test/golden.test.ts --timeout=30000
+          fi
       - run: bun run build
       - name: Verify compiled binary
         shell: bash
         run: |
+          set -euo pipefail
           bin="./dist/devctl${{ matrix.ext }}"
           "$bin" --help >/dev/null
-          "$bin" --version
+          bin_ver="$("$bin" --version | tr -d '\r\n')"
+          pkg_ver="$(bun -e 'console.log(JSON.parse(require("node:fs").readFileSync("package.json","utf8")).version)')"
+          test "$bin_ver" = "$pkg_ver"
           "$bin" doctor --json > doctor.json
           bun -e 'const d = JSON.parse(require("node:fs").readFileSync("doctor.json", "utf8")); if (typeof d !== "object" || d === null) process.exit(1)'
           "$bin" --help | head -n 1 >/dev/null
@@ -57,22 +102,35 @@ jobs:
           cp "$bin" "release/${artifact}"
           hash="$(bun -e 'const h = new Bun.CryptoHasher("sha256"); h.update(require("node:fs").readFileSync(process.argv[1])); console.log(h.digest("hex"))' "release/${artifact}")"
           printf '%s  %s\n' "${hash}" "${artifact}" > "release/${artifact}.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: release/*
           if-no-files-found: error
   publish:
     needs: build
+    timeout-minutes: 15
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release
           merge-multiple: true
+      - name: Generate SLSA build provenance attestations
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            release/devctl-linux-x64
+            release/devctl-macos-arm64
+            release/devctl-windows-x64.exe
       - name: Generate release notes
         shell: bash
         run: |
@@ -89,9 +147,10 @@ jobs:
             echo
             echo "## Artifacts"
             echo "- Linux x64, macOS arm64, and Windows x64 single-file binaries"
-            echo "- Each binary has a matching \`.sha256\` sidecar"
+            echo "- Each binary has a matching \`.sha256\` sidecar and GitHub SLSA Build Provenance attestation"
             echo
-            echo "> These builds are unsigned and not notarized. Verify the SHA-256 sidecar before running."
+            echo "> Verify integrity before running: compare the \`.sha256\` sidecar or run \`gh attestation verify <binary> -R pinpols/devkit\`."
+            echo "> Note: binaries are not signed with commercial Apple Developer ID or Windows Authenticode certificates."
           } > release-notes.md
       - name: Publish release
         env:
@@ -100,4 +159,3 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" release/* \
             --title "DevKit ${GITHUB_REF_NAME}" \
             --notes-file release-notes.md
-

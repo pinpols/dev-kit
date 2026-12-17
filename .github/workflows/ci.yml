@@ -22,20 +22,17 @@ permissions:
   contents: read
 jobs:
   ts:
+    name: ts (ubuntu-latest)
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
@@ -47,28 +44,16 @@ jobs:
             bash -n "$script"
           done
       - run: bun install --frozen-lockfile
-      - name: Typecheck & lint (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          bun run typecheck
-          bun run lint
-      # Linux runs the full test suite once inside test:coverage to avoid running
-      # the entire suite twice; macOS runs bun test directly.
-      - name: Full test suite (macOS)
-        if: runner.os != 'Linux'
-        run: bun test --timeout=30000
-      - name: Full test suite + coverage gate (Linux)
-        if: runner.os == 'Linux'
+      - run: bun run typecheck
+      - run: bun run lint
+      - name: Full test suite + coverage gate
         run: bun run test:coverage
       - run: GOLDEN_ALL=1 bun test test/golden.test.ts --timeout=30000
-      - name: Golden corpus drift check (Linux)
-        if: runner.os == 'Linux'
-        run: bun run golden:check
+      - run: bun run golden:check
       - name: Benchmark floors (engine-independent)
-        if: runner.os == 'Linux'
         run: bun run bench:ci
       - run: bun run build
-      - name: Verify compiled binary, JSON and pipe output
+      - name: Verify compiled binary, JSON, pipe output & dogfooding self-scan
         run: |
           dist/devctl --help >/dev/null
           dist/devctl --version
@@ -76,6 +61,9 @@ jobs:
           python3 -c 'import json; json.load(open("doctor.json"))'
           # Large help output through a closed pipe must not crash the writer.
           dist/devctl --help | head -n 1 >/dev/null
+          # Dogfooding: verify DevKit's own source & scripts pass its offline secret scanner (exit 0 = OK/SKIP).
+          dist/devctl security secrets --root src --json >/dev/null
+          dist/devctl security secrets --root scripts --json >/dev/null
       - name: Install / reinstall / uninstall / restore rehearsal
         shell: bash
         run: |
@@ -120,13 +108,13 @@ jobs:
     timeout-minutes: 25
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
@@ -171,8 +159,6 @@ jobs:
           version_out="$(./dist/devctl.exe --version 2>&1)" || version_rc=$?
           echo "version rc=$version_rc output=${version_out:-<empty>}"
 
-          # No args + non-TTY must print usage to stderr and exit 2: this proves
-          # the packaged entrypoint actually ran.
           noargs_rc=0
           ./dist/devctl.exe > noargs.out 2> noargs.err || noargs_rc=$?
           echo "noargs rc=$noargs_rc stdout_bytes=$(wc -c < noargs.out) stderr_bytes=$(wc -c < noargs.err)"
@@ -195,7 +181,6 @@ jobs:
             exit 1
           fi
           bun -e 'const d = JSON.parse(require("node:fs").readFileSync("doctor.json", "utf8")); if (typeof d !== "object" || d === null) process.exit(1)'
-          # Large help output through a closed pipe must not crash the writer.
           ./dist/devctl.exe --help | head -n 1 > /dev/null
       - name: Windows install / reinstall / uninstall / restore rehearsal
         shell: pwsh
@@ -210,14 +195,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $installedSha = Get-Sha256 (Join-Path $prefix "devctl.exe")
 
-          # Idempotent reinstall keeps the same binary byte-for-byte.
           & pwsh -File scripts/install.ps1 -Prefix $prefix
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ((Get-Sha256 (Join-Path $prefix "devctl.exe")) -ne $installedSha) {
             throw "reinstall changed binary hash"
           }
 
-          # Unowned target requires -Force, backs up first, and -Restore brings it back.
           Set-Content -Path (Join-Path $prefix "devctl.exe") -Value "previous-tool" -NoNewline
           $prevSha = Get-Sha256 (Join-Path $prefix "devctl.exe")
           & pwsh -File scripts/install.ps1 -Prefix $prefix
@@ -235,7 +218,6 @@ jobs:
             throw "manifest should be removed after clean restore"
           }
 
-          # Conflict protection (P0-02): unowned target + mismatched manifest must be preserved.
           Set-Content -Path (Join-Path $prefix "devctl.exe") -Value "third-party" -NoNewline
           Set-Content -Path (Join-Path $prefix "devctl.exe.bak.20990101-000000") -Value "old-backup" -NoNewline
           $thirdSha = Get-Sha256 (Join-Path $prefix "devctl.exe")
@@ -247,5 +229,4 @@ jobs:
           if ((Get-Sha256 (Join-Path $prefix "devctl.exe")) -ne $thirdSha) { throw "third-party target modified" }
           if ((Get-Sha256 (Join-Path $prefix "devctl.exe.bak.20990101-000000")) -ne $backupSha) { throw "backup modified" }
           if (-not (Test-Path (Join-Path $prefix ".devkit-manifest"))) { throw "manifest removed during conflict" }
-          # Reset LASTEXITCODE (still 3 from the expected conflict refusal above).
           exit 0

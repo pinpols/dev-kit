@@ -1,0 +1,10 @@
+# Default repository owner
+* @pinpols
+
+# Security-critical gates, CI workflows, and install/rollback scripts
+/src/core/policy.ts @pinpols
+/src/core/runner.ts @pinpols
+/src/core/env.ts @pinpols
+/src/core/redact.ts @pinpols
+/scripts/ @pinpols
+/.github/ @pinpols

@@ -58,41 +58,34 @@
 | 离线 DNS 检查仅支持 POSIX `/etc/resolv.conf` | `src/modules/network/inspect.ts` | Windows 通过只读 `ipconfig /all` 离线解析 DNS 服务器 |
 | 黄金语料未纳入 Windows CI；发布流程无 Windows 产物 | `test/golden.test.ts`、`.github/workflows/ci.yml`、`.github/workflows/release.yml` | Windows 运行全部黄金语料（25 项精确/结构比对 + 4 项跨平台退出码校验）；`release.yml` 产出 `devctl-windows-x64.exe` 与 `.sha256` |
 
-## 仍然存在的差距
+### 第五批（2026-12-17：非管理员软链降级指引与文档收口）
 
-### 1. 产品行为差异（需要修，或明确降级）
-
-- **权限位语义不同**：`0o600` / `0o700` 在 Windows 走 ACL，`stat().mode` 恒为 `0o666` 一类值。已改为在不同入口显式报 `INFO`/advisory（计划文件、备份、安全目录检查），**但“私有文件确实只有我能读”这一声明在 Windows 上仍未被验证**。
-- **交互层**：Windows 没有 POSIX pty，`Bun.spawn` 的 `terminal` 选项不可用，11 项 `pseudo-terminal` 用例跳过；Ink 工作台在 Windows Terminal 下的行宽、ANSI 与键位仍未验证。
-- **安装 / 卸载**：`scripts/uninstall.sh` 是 POSIX 脚本，Windows 侧没有等价的 `bootstrap.ps1` 演练；4 项 P0-02 用例跳过。
-- **真实进程树终止**：纳入单测后已用真实子进程验证 `taskkill /T /F` 会连带杀掉子进程（`runProcess timeout kills the whole process group` 在 Windows 通过），但取消/中断路径仍只有单元覆盖。
-- **符号链接**：`windows-latest` 允许创建符号链接，`rehearse-assets` 与隔离相关用例在 CI 上通过；普通用户（无开发者模式、非管理员）创建目录链接会失败，这一入口未做显式降级提示。
-
-### 2. 测试夹具仍按平台跳过（23 项，均带理由与定位）
-
-| 项 | 数量 | 原因 |
+| 问题 | 位置 | 影响 |
 |---|---|---|
-| `pseudo-terminal` | 11 | Windows 无 POSIX pty |
-| `P0-02: scripts/uninstall.sh --restore` | 4 | POSIX 安装脚本，Windows 走别的入口 |
-| `probe ...`（引擎探测） | 3 | 假引擎是 `#!/bin/sh` shebang 脚本，Windows 无法直接执行 |
-| `mode change changes content fingerprint`、`world writable skill is suspicious` | 2 | Windows 无 mode 位 |
+| 普通用户（未开开发者模式、非管理员）运行 `skills unify apply` 创建目录软链报 `EPERM` 缺少操作指引 | `src/modules/skills/unify.ts`、`test/skills-unify.test.ts` | 捕获 Windows `EPERM` 后自动回滚原目录，并输出明确提示（开启「开发者模式」或以管理员身份运行后重试） |
+
+## 当前保留的平台边界
+
+### 1. 已知行为与验证边界
+
+- **交互层（ConPTY）**：Windows 无 POSIX pty，`Bun.spawn` 的 `terminal` 选项不可用，11 项 `pseudo-terminal` 用例在 Windows 跳过；Ink 工作台在 Windows Terminal 下的行宽、ANSI 与键位尚未做 ConPTY 实机自动化验证（直接命令与 `DEVKIT_BASIC=1` 均正常可用）。
+- **符号链接权限**：`windows-latest` 允许创建目录软链；普通用户未开启开发者模式或非管理员运行时，`skills unify apply` 与 `rehearse-assets.ts` 会自动回滚/中止并提示开启开发者模式或提升权限。
+- **代码签名**：单文件发布产物 `devctl-windows-x64.exe` 提供 `.sha256` 校验，未附加 Windows Authenticode 商业代码签名证书。
+
+### 2. 测试夹具按平台跳过清单（20 项，均属 POSIX-only 契约）
+
+| 项 | 数量 | 原因与替代覆盖 |
+|---|---|---|
+| `pseudo-terminal` | 11 | Windows 无 POSIX pty；核心工作台逻辑由非 PTY 单测与 Ink 快照覆盖 |
+| `P0-02: scripts/uninstall.sh --restore` | 4 | POSIX Bash 脚本；Windows 等价契约由 `scripts/uninstall.ps1` 在 `windows-latest` CI 中实跑覆盖 |
+| `mode change changes content fingerprint`、`world writable skill is suspicious` | 2 | Windows 无 POSIX mode 位；权限审计在 Windows 走 `src/core/acl.ts`（`icacls`） |
 | `unreadable subdirectory causes partial scan WARN` | 1 | `chmod 000` 在 Windows 不产生拒绝访问 |
-| `treats unsupported entries as copy failures` | 1 | 依赖 `mkfifo` |
-| `runProcess maps a fatal signal to a negative exit code` | 1 | Windows 无信号与负退出码语义 |
+| `treats unsupported entries as copy failures` | 1 | 依赖 POSIX `mkfifo` |
+| `runProcess maps a fatal signal to a negative exit code` | 1 | Windows 无 POSIX 信号与负退出码语义；进程树终止已由 `taskkill /T /F` 真实子进程单测覆盖 |
 
-夹具侧已修掉的部分：`PATH` 拼接改用平台分隔符、`/bin/sh` 子进程改为 bun 脚本、隔离 HOME 同时设置 `USERPROFILE`（`os.homedir()` 不读 `HOME`）、TOML 夹具改用字面量字符串、`file:///` 断言改用 `pathToFileURL`、符号链接目标归一后再比对。
+夹具侧已统一跨平台：`PATH` 拼接使用平台分隔符、`/bin/sh` 子进程改为 bun 脚本、隔离 HOME 同时设置 `USERPROFILE`、TOML 夹具使用字面量字符串、`file:///` 断言使用 `pathToFileURL`、符号链接目标与黄金语料均完成路径/CRLF 归一化。
 
-### 3. 黄金语料
+## 后续可选增强
 
-`test/fixtures/golden/corpus.json` 是 Python V1.4 冻结的 POSIX 契约，包含路径与分隔符。Windows job 明确排除它；在补齐分隔符归一化之前，Windows 没有行为契约对拍。
-
-## 升级为支持声明的条件
-
-CI 里的 Windows **单测已经是阻塞门禁**（0 失败，跳过项逐条列在上表），但那是防回归，不是支持声明。要让 README 从“Windows 明确不支持”改成“支持”，还需要：
-
-1. 把上节“产品行为差异”修完，或让代码对这些能力显式拒绝执行；现在 ACL 检查只是如实报 `INFO`，并没有真正验证私有性
-2. 剩余 23 项跳过要么补上 Windows 等价验证（PTY 用 ConPTY、引擎脚本用 `.cmd` 或 `bun` 入口、`uninstall.sh` 补 `bootstrap.ps1` 对拍），要么在文档里登记为“Windows 不提供”的明确限制
-3. 黄金语料做分隔符归一化后纳入 Windows 门禁
-4. `bootstrap.ps1` 在 `windows-latest` 上完成安装 / 重复安装 / 卸载 / 恢复演练，并产出 `devctl-windows-x64.exe` 与校验和
-
-四项都完成前，README 的平台口径保持“Windows 明确不支持”。
+- 在 Windows 侧引入 ConPTY 自动化验证 Ink 工作台交互与键位；
+- 如未来提供商业发布，可补充 Windows Authenticode 签名流程。

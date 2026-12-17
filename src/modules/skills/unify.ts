@@ -134,9 +134,12 @@ async function probeExtendedAttributes(root: string, signal?: AbortSignal): Prom
   }
 }
 
-/** Test seam: lets the suite simulate a timeout without spawning `xattr`. */
+/** Test seam: lets the suite simulate xattr timeout or Windows EPERM symlink denial. */
 export const unifyHooks = {
   xattr: probeExtendedAttributes,
+  symlink: (target: string, path: string, type?: "dir" | "file" | "junction") =>
+    symlinkSync(target, path, type),
+  isWindows: () => process.platform === "win32",
 };
 
 export async function skillSignature(
@@ -473,7 +476,7 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
             break;
           }
 
-          symlinkSync(canonicalSource, target, dirSymlinkType());
+          unifyHooks.symlink(canonicalSource, target, dirSymlinkType());
           createdLink = true;
 
           // Verify symlink resolves to canonical source and SKILL.md content matches.
@@ -498,6 +501,11 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
             renameSync(backup, target);
           } else {
             log("ERROR", target, `目标被占用，原件保留于 ${backup}`);
+          }
+          if (unifyHooks.isWindows() && (exc as NodeJS.ErrnoException)?.code === "EPERM") {
+            throw new Error(
+              "Windows 创建目录软链被拒绝 (EPERM)：请开启「开发者模式」或以管理员身份运行后重试，原件已自动恢复",
+            );
           }
           throw exc;
         }

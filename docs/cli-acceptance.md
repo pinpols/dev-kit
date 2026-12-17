@@ -162,4 +162,4 @@ CI（[ci.yml](../.github/workflows/ci.yml)）为 TS 单一矩阵（ubuntu/macos�
 | Windows 缺口推进 | 新增 `scripts/install.ps1` / `scripts/uninstall.ps1` 并纳入 `ci.yml` Windows 演练；3 项引擎 `probe` 用例改为 `.cmd` 跨平台（Windows 跳过项预计由 23 降至 20）；`scripts/golden-cases.ts` 补齐 Windows 路径/CRLF 归一化 |
 | 本机入口刷新 | `scripts/install.sh --build` 同步至 `~/.local/bin/devctl`，SHA-256 `f78f2788b1f0835fa732b5fd5d80b3f35a9e45052d82b77077fce6710f644728`；`--version`、`modules`、`doctor --json`、`network dns --json`、`git conflicts --root . --json` 冒烟通过 |
 
-仍未覆盖：Windows 实机（本次新增的 PowerShell 演练与 `.cmd` 探针需推送后由远端 `windows-latest` CI 实跑验证）、代码签名/公证、真实报告视觉走查与断电级隔离原子性验收。
+2026-12-16 远端 CI [run 49808105046](https://github.com/pinpols/devkit/actions/runs/49808105046)（提交 `58b9299`）已在 `ubuntu-latest` 与 `windows-latest` 通过（含 PowerShell 安装/恢复/P0-02 冲突保护演练、`.cmd` 探针与黄金语料，`macos-latest` 同期于 `d8632da` 通过）。仍保留的边界：Windows ConPTY 伪终端交互实测、商业代码签名/公证、真实报告视觉走查与断电级隔离原子性验收。

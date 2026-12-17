@@ -15,7 +15,7 @@
   <a href="https://github.com/pinpols/devkit/actions/workflows/ci.yml"><img src="https://github.com/pinpols/devkit/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <img src="https://img.shields.io/badge/license-Apache--2.0-3b82f6?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/Bun-1.4.5-000?style=flat-square&logo=bun" alt="Bun 1.4.5" />
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555?style=flat-square" alt="macOS | Linux" />
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-555?style=flat-square" alt="macOS | Linux | Windows" />
   <img src="https://img.shields.io/badge/core%20deps-0-2ea44f?style=flat-square" alt="Core dependencies: 0" />
 </p>
 
@@ -30,7 +30,7 @@
 
 ---
 
-> **当前状态**　六项安全与可靠性整改已合入 `main`，本地回归与远端 Linux / macOS CI 门禁通过；尚未发布签名安装包。使用前仍建议阅读[整改计划与验收状态](docs/remediation.md)，并优先从 `check` / `plan` 等只读或预演命令开始。
+> **当前状态**　六项安全与可靠性整改（P0/P1）均已关闭并合入 `main`，本地回归与远端 Linux / macOS / Windows 三平台 CI 门禁通过；尚未发布商业签名安装包。使用前建议阅读[整改计划与验收状态](docs/remediation.md)，并优先从 `check` / `plan` 等只读或预演命令开始。
 
 ## 快速开始
 
@@ -55,7 +55,7 @@ scripts/install.sh --build       # 安装依赖、编译单文件并部署到 ~/
 scripts/uninstall.sh --dry-run   # 预演将移除的文件（仅按 .devkit-manifest 校验哈希）
 ```
 
-**Windows（PowerShell）**　脚本已提供。`windows-latest`（Windows Server 2025）上类型检查、静态检查、单元测试、构建与命令行冒烟已作为阻塞门禁全绿，但安装脚本、交互层与黄金语料尚未验收，暂不作为可用平台声明；差距清单见 [Windows 状态](docs/windows-status.md)。
+**Windows（PowerShell）**　`windows-latest`（Windows Server 2025）已将类型检查、静态检查、单元测试、黄金语料、单文件构建冒烟与 `install.ps1` / `uninstall.ps1` 安装恢复演练全部纳入阻塞门禁并通过，并随发布矩阵产出 `devctl-windows-x64.exe` 与 `.sha256`；ConPTY 交互层实测、POSIX-only 跳过项与 Authenticode 代码签名边界见 [Windows 状态](docs/windows-status.md)。
 
 ```powershell
 irm https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.ps1 | iex
@@ -191,6 +191,6 @@ bun run rehearse:assets --limit 5               # 真实 skills 副本演练（s
 - **第三方软件声明**：核心业务、CLI 解析、SQLite 存储、安全适配器与报告生成均保持 **0 第三方运行时依赖**；单文件产物基于 Bun 构建，仅交互式 TTY 工作台按需加载 `react`（MIT）与 `ink`（MIT），`DEVKIT_BASIC=1` 与直接命令不加载；Cisco Skill Scanner / NVIDIA SkillSpector / Git / Docker 等外部工具**不打包、不分发**，仅在用户本机已安装时以只读子进程调用。
 - **代码签名与证书声明**：
   - 本项目以开源源码本地编译单文件方式分发，**默认未附加 Apple Developer ID 公证签名或 Windows Authenticode 代码签名证书**；本机安装与卸载均通过 `.devkit-manifest` 中的 SHA-256 校验文件完整性。
-  - `bun run build` 生成 `dist/devctl.sha256`；tag 触发的 [release 工作流](.github/workflows/release.yml) 会为 Linux x64 与 macOS arm64 各生成一个二进制与同名 `.sha256`，但不签名、不公证。下载后请先比对 SHA-256，再决定是否运行。
+  - `bun run build` 生成 `dist/devctl.sha256`；tag 触发的 [release 工作流](.github/workflows/release.yml) 会为 Linux x64、macOS arm64 与 Windows x64 各生成一个二进制与同名 `.sha256`，但不签名、不公证。下载后请先比对 SHA-256，再决定是否运行。
   - DevKit **绝不安装、信任、修改或导出任何系统根证书（CA）、TLS 证书或钥匙串（Keychain）条目**，路径安全围栏硬性拦截对 `~/Library/Keychains`、`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.kube` 及系统目录的一切写入。
   - 安全审计结果仅作本机静态 / 启发式诊断参考，按 Apache-2.0 第 7 条“按现状（AS IS）”提供，不构成第三方安全认证或合规背书。

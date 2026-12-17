@@ -74,18 +74,7 @@ export interface UnifyResult {
 
 const EXCLUDED_NAMES = new Set(["codex-primary-runtime", "claude-ban-clean", "claude-cleanup"]);
 
-const EXTRA_LEGACY_ROOTS = [
-  ".kimi/skills",
-  ".glm/skills",
-  ".deepseek/skills",
-  ".omp/skills",
-  ".oh-my-pi/skills",
-  ".muse/skills",
-  ".config/muse/skills",
-  ".orca/skills",
-  ".paseo/skills",
-  ".t3code/skills",
-];
+const EXTRA_LEGACY_ROOTS: readonly string[] = [];
 
 class UnifyKeepError extends Error {}
 class UnifyAbortError extends Error {}

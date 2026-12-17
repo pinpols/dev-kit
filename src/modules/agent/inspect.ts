@@ -8,7 +8,22 @@ import { run, which } from "../../core/runner.ts";
 import type { Check } from "../../core/status.ts";
 import { inspectPath } from "../package/inspect.ts";
 
-export const AGENTS = ["claude", "codex", "gemini", "kimi", "cursor", "opencode"] as const;
+export const AGENTS = [
+  "claude",
+  "codex",
+  "gemini",
+  "agy",
+  "cursor",
+  "opencode",
+  "pi",
+  "omp",
+  "muse",
+  "paseo",
+  "t3",
+  "orca",
+  "dsh",
+  "workbuddy",
+] as const;
 
 export function inspectAgents(args: Args): Check[] {
   return inspectPath(AGENTS, args.action === "duplicates");
@@ -35,23 +50,31 @@ export function inspectMcp(): Check[] {
     const targets = [...new Set(list.map((e) => `${e.transport}:${e.target}`))];
     const missingCmd = list.some((e) => e.commandAvailable === false);
     const secretKeys = [...new Set(list.flatMap((e) => e.hardcodedSecretKeys))].sort();
+    const unpinned = [...new Set(list.map((e) => e.unpinnedRunner).filter(Boolean))] as string[];
     const drifted = targets.length > 1;
 
     const tags: string[] = [];
     if (missingCmd) tags.push("本地命令缺失");
     if (drifted) tags.push("跨 Agent 目标不一致");
     if (secretKeys.length > 0) tags.push(`明文凭据键: ${secretKeys.join(",")}`);
+    if (unpinned.length > 0) tags.push(`未锁版本动态拉取: ${unpinned[0]}`);
 
-    const status = missingCmd ? "ERROR" : drifted || secretKeys.length > 0 ? "WARN" : "OK";
+    const status = missingCmd
+      ? "ERROR"
+      : drifted || secretKeys.length > 0 || unpinned.length > 0
+        ? "WARN"
+        : "OK";
     const summaryTarget = targets[0] ?? "";
     const detail = `${summaryTarget} · ${agents.join(", ")}${tags.length ? ` [${tags.join(" · ")}]` : ""}`;
     const hint = missingCmd
       ? "本地 stdio 命令不存在，请确认已安装或清理失效 MCP 配置"
       : secretKeys.length > 0
         ? "建议改用环境变量引用（如 $ENV_VAR），避免明文凭据落盘"
-        : drifted
-          ? "多个 Agent 中同名 MCP 配置目标不同，建议核对统一"
-          : undefined;
+        : unpinned.length > 0
+          ? "建议锁定明确版本号（如 pkg@1.2.3）或本地安装后再挂载，避免供应链漂移"
+          : drifted
+            ? "多个 Agent 中同名 MCP 配置目标不同，建议核对统一"
+            : undefined;
     rows.push(hint ? { name, status, detail, hint } : { name, status, detail });
   }
   return rows;
@@ -75,48 +98,54 @@ const AGENT_CONFIG_DIRS: Readonly<Record<(typeof AGENTS)[number], string>> = {
   claude: ".claude",
   codex: ".codex",
   gemini: ".gemini",
-  kimi: ".kimi-code",
+  agy: ".gemini/antigravity",
   cursor: ".cursor",
   opencode: ".config/opencode",
+  pi: ".pi/agent",
+  omp: ".omp/agent",
+  muse: ".config/muse",
+  paseo: ".paseo",
+  t3: ".t3",
+  orca: ".orca",
+  dsh: ".dsh",
+  workbuddy: ".workbuddy-ai",
 };
 
 /** 离线只读体检常见 AI Agent 的 CLI 版本与配置目录健康度，不读取任何凭据。 */
 export async function inspectAgentDoctor(home = homedir()): Promise<Check[]> {
-  const rows: Check[] = [];
-  for (const name of AGENTS) {
-    const exe = which(name);
-    const configDir = join(home, AGENT_CONFIG_DIRS[name]);
-    const hasConfig = existsSync(configDir);
-    if (!exe && !hasConfig) {
-      rows.push({ name, status: "SKIP", detail: "未安装且无本地配置目录" });
-      continue;
-    }
-    if (!exe) {
-      rows.push({
+  return Promise.all(
+    AGENTS.map(async (name): Promise<Check> => {
+      const exe = which(name);
+      const configDir = join(home, AGENT_CONFIG_DIRS[name]);
+      const hasConfig = existsSync(configDir);
+      if (!exe && !hasConfig) {
+        return { name, status: "SKIP", detail: "未安装且无本地配置目录" };
+      }
+      if (!exe) {
+        return {
+          name,
+          status: "WARN",
+          detail: `CLI 未在 PATH 中，但存在配置目录 ${configDir}`,
+          hint: "若已卸载该 Agent，可核对残留配置目录",
+        };
+      }
+      const ver = await run([exe, "--version"], { timeoutMs: 3000 });
+      const rawLine =
+        (ver.stdout || ver.stderr)
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .find(Boolean) ?? "";
+      const versionText =
+        !ver.missing && !ver.timedOut && !ver.aborted && ver.code === 0 && rawLine
+          ? rawLine.slice(0, 60)
+          : "version unknown";
+      return {
         name,
-        status: "WARN",
-        detail: `CLI 未在 PATH 中，但存在配置目录 ${configDir}`,
-        hint: "若已卸载该 Agent，可核对残留配置目录",
-      });
-      continue;
-    }
-    const ver = await run([exe, "--version"], { timeoutMs: 3000 });
-    const rawLine =
-      (ver.stdout || ver.stderr)
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .find(Boolean) ?? "";
-    const versionText =
-      !ver.missing && !ver.timedOut && !ver.aborted && ver.code === 0 && rawLine
-        ? rawLine.slice(0, 60)
-        : "version unknown";
-    rows.push({
-      name,
-      status: "OK",
-      detail: `${versionText} · ${exe} · config=${hasConfig ? "present" : "missing"}`,
-    });
-  }
-  return rows;
+        status: "OK",
+        detail: `${versionText} · ${exe} · config=${hasConfig ? "present" : "missing"}`,
+      };
+    }),
+  );
 }
 
 const PRIVACY_ENV_VARS: ReadonlyArray<{ env: string; scope: string }> = [

@@ -102,6 +102,50 @@ export function projectAudit(args: Args): Check[] {
   // Reuse manifest/lockfile check
   rows.push(...project(args));
 
+  // Supply-chain static audit for package.json (unpinned ranges & install lifecycle scripts)
+  const pkgPath = join(root, "package.json");
+  if (isFile(pkgPath)) {
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as Record<string, unknown>;
+      const unpinned: string[] = [];
+      for (const sec of ["dependencies", "devDependencies", "optionalDependencies"]) {
+        const deps = pkg[sec];
+        if (!deps || typeof deps !== "object" || Array.isArray(deps)) continue;
+        for (const [depName, rawVer] of Object.entries(deps as Record<string, unknown>)) {
+          if (typeof rawVer !== "string") continue;
+          const v = rawVer.trim();
+          if (v === "*" || v === "latest" || /^http:\/\//i.test(v) || /^git\+http:\/\//i.test(v)) {
+            unpinned.push(`${depName}@${v}`);
+          }
+        }
+      }
+      if (unpinned.length > 0) {
+        rows.push({
+          name: "deps/unpinned",
+          status: "WARN",
+          detail: `发现未锁版本或明文 HTTP 依赖 (${unpinned.length} 项): ${unpinned.slice(0, 5).join(", ")}`,
+          hint: "建议固定明确 semver 范围并避免使用 latest / * / http:// 源",
+        });
+      }
+      const scripts = pkg.scripts;
+      if (scripts && typeof scripts === "object" && !Array.isArray(scripts)) {
+        const hookNames = ["preinstall", "install", "postinstall"].filter(
+          (k) => typeof (scripts as Record<string, unknown>)[k] === "string",
+        );
+        if (hookNames.length > 0) {
+          rows.push({
+            name: "deps/hooks",
+            status: "INFO",
+            detail: `package.json 声明安装生命周期钩子: ${hookNames.join(", ")}`,
+            hint: "请定期复核 install 钩子脚本，防范依赖供应链注入",
+          });
+        }
+      }
+    } catch {
+      rows.push({ name: "package.json", status: "WARN", detail: "package.json 解析失败" });
+    }
+  }
+
   // Basic engineering hygiene
   const hasReadme = isFile(join(root, "README.md")) || isFile(join(root, "readme.md"));
   const hasCi = existsSync(join(root, ".github", "workflows"));

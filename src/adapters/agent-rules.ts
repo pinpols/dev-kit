@@ -23,8 +23,18 @@ export interface AgentRuleFinding {
 const INSTRUCTION_FILES: ReadonlyArray<{ agent: string; relPath: string }> = [
   { agent: "Claude Code", relPath: ".claude/CLAUDE.md" },
   { agent: "Codex", relPath: ".codex/AGENTS.md" },
-  { agent: "OpenCode", relPath: ".config/opencode/AGENTS.md" },
   { agent: "Antigravity", relPath: ".gemini/GEMINI.md" },
+  { agent: "Cursor", relPath: ".cursorrules" },
+  { agent: "OpenCode", relPath: ".config/opencode/AGENTS.md" },
+  { agent: "Pi", relPath: ".pi/agent/AGENTS.md" },
+  { agent: "OMP", relPath: ".omp/agent/AGENTS.md" },
+  { agent: "Muse", relPath: ".config/muse/AGENTS.md" },
+  { agent: "Paseo", relPath: ".paseo/AGENTS.md" },
+  { agent: "T3", relPath: ".t3/AGENTS.md" },
+  { agent: "Orca", relPath: ".orca/AGENTS.md" },
+  { agent: "DeepSeek", relPath: ".dsh/AGENTS.md" },
+  { agent: "WorkBuddy", relPath: ".workbuddy-ai/USER.md" },
+  { agent: "WorkBuddy", relPath: ".workbuddy-ai/SOUL.md" },
 ];
 
 export function auditClaudeSettings(

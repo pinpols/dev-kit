@@ -309,7 +309,15 @@ test("registry mirrors the Python registration", () => {
   const reg = buildRegistry();
   const skills = reg.find(["skills"])!;
   expect(skills.summary).toBe("Skills 安全审计（双引擎、只读、可复核）");
-  expect([...skills.children.keys()]).toEqual(["scan", "review", "isolate", "reports", "unify"]);
+  expect([...skills.children.keys()]).toEqual([
+    "scan",
+    "review",
+    "isolate",
+    "reports",
+    "unify",
+    "diff",
+    "verify",
+  ]);
   expect([...reg.find(["skills", "review"])!.children.keys()]).toEqual(["list", "set"]);
   expect([...reg.find(["skills", "isolate"])!.children.keys()]).toEqual([
     "plan",

@@ -1,8 +1,11 @@
 /** Static registration of read-only diagnostics (port of commands/checks.py). */
 import type { Registry } from "../cli/registry.ts";
-import { type CommandSpec, modeOptions, reportOptions, str } from "../cli/spec.ts";
+import { type CommandSpec, flag, int, modeOptions, reportOptions, str } from "../cli/spec.ts";
 import type { Args } from "../core/policy.ts";
+import { result } from "../core/result.ts";
 import type { Check } from "../core/status.ts";
+import { inspectAgentContext } from "../modules/agent/context.ts";
+import { buildAgentSnapshot, inspectAgentDrift } from "../modules/agent/drift.ts";
 import {
   inspectAgentDoctor,
   inspectAgents,
@@ -20,6 +23,12 @@ import {
 } from "../modules/git/inspect.ts";
 import { jar, javaTools } from "../modules/java/inspect.ts";
 import {
+  CLEAN_TARGETS,
+  type CleanTarget,
+  cleanCaches,
+  resolveCacheTargets,
+} from "../modules/mac/clean.ts";
+import {
   containers as macContainers,
   devCaches as macDisk,
   machineInfo,
@@ -27,12 +36,15 @@ import {
 } from "../modules/mac/inspect.ts";
 import { dns as networkDns, proxy } from "../modules/network/inspect.ts";
 import { inspectPath, TOOLS } from "../modules/package/inspect.ts";
+import { inspectRuntimes } from "../modules/package/runtimes.ts";
 import { clientTools } from "../modules/postgres/inspect.ts";
 import { project, projectAudit } from "../modules/project/inspect.ts";
 import {
   permissions,
+  dotfiles as securityDotfiles,
   ports as securityPorts,
   secrets as securitySecrets,
+  stagedSecrets as securityStaged,
 } from "../modules/security/inspect.ts";
 import { present } from "./system.ts";
 
@@ -109,6 +121,14 @@ const CHECKS: Record<string, [string, Record<string, Op>]> = {
       permissions: { fn: permissions, doc: "仅检查 DevKit 配置和状态目录的权限位，不读取文件内容" },
       ports: { fn: securityPorts, doc: "只读列出本机监听 TCP 端口与进程，标出全网卡暴露" },
       secrets: { fn: securitySecrets, doc: "离线扫描目录中疑似明文凭据，仅输出脱敏摘要与行号" },
+      staged: {
+        fn: securityStaged,
+        doc: "离线扫描 Git 暂存区新增行中的疑似明文凭据（不输出原值）",
+      },
+      dotfiles: {
+        fn: () => securityDotfiles(),
+        doc: "只读检查 ~/.ssh、.npmrc、.netrc、.gitconfig 等敏感文件权限与凭据线索",
+      },
     },
   ],
   agent: [
@@ -124,11 +144,32 @@ const CHECKS: Record<string, [string, Record<string, Op>]> = {
         fn: () => inspectPrivacy(),
         doc: "离线核查 AI Agent 遥测/隐私配置证据（未知不标已关闭）",
       },
-      mcp: { fn: inspectMcp, doc: "跨 Agent 盘点 MCP Server、命令可用性与明文凭据键（脱敏）" },
+      mcp: {
+        fn: inspectMcp,
+        doc: "跨 Agent 盘点 MCP Server、命令可用性、未锁版本与明文凭据键（脱敏）",
+      },
       rules: { fn: inspectRules, doc: "跨 Agent 盘点全局指令、Hooks 与自动放行权限策略" },
+      context: {
+        fn: () => inspectAgentContext(),
+        doc: "离线统计各 AI Agent 开局指令与 Skills 描述占用体积及估算 Token",
+      },
+      drift: {
+        fn: (args) => inspectAgentDrift(args),
+        doc: "离线对比当前 Agent MCP/规则配置与基线快照的漂移情况",
+      },
     },
   ],
-  package: ["工具来源线索与 PATH 冲突", { list: { fn: packages }, duplicates: { fn: packages } }],
+  package: [
+    "工具来源线索与 PATH 冲突",
+    {
+      list: { fn: packages },
+      duplicates: { fn: packages },
+      runtimes: {
+        fn: () => inspectRuntimes(),
+        doc: "离线检查 Node / Bun / Python / uv 等多运行时版本与 PATH 遮蔽冲突",
+      },
+    },
+  ],
 };
 
 /** Python CHECKS dict order. */
@@ -141,19 +182,78 @@ export function registerChecks(reg: Registry): void {
         path: [name, operation],
         summary: doc ?? helpText,
         options: [
-          ...(name === "git" || name === "project" || operation === "secrets"
+          ...(name === "git" ||
+          name === "project" ||
+          operation === "secrets" ||
+          operation === "staged"
             ? [str(["--root"], "root", undefined, { default: "." })]
             : []),
           ...(name === "backup" && operation === "list"
             ? [str(["--db-path"], "dbPath", "数据库路径（列出其旁 backups 目录快照）")]
             : []),
+          ...(name === "agent" && operation === "drift"
+            ? [
+                str(
+                  ["--baseline"],
+                  "baseline",
+                  "基线快照 JSON 路径（默认 ~/.local/share/devkit/agent-baseline.json）",
+                ),
+                flag(
+                  ["--snapshot"],
+                  "snapshot",
+                  "仅输出当前脱敏基线快照 JSON（可重定向保存为基线文件）",
+                ),
+              ]
+            : []),
+          ...(name === "security" && operation === "ports"
+            ? [int(["--port"], "port", "仅检查指定监听端口号", { positive: true })]
+            : []),
           ...modeOptions(),
           ...reportOptions(),
         ],
         positionals: operation === "jar-check" || operation === "verify" ? [{ dest: "path" }] : [],
-        handler: async (args) => present(args, await fn(args)),
+        handler: async (args) => {
+          if (name === "agent" && operation === "drift" && args.snapshot) {
+            const snap = buildAgentSnapshot();
+            return result(snap, JSON.stringify(snap, null, 2), 0);
+          }
+          return present(args, await fn(args));
+        },
       };
       reg.add(spec, name, { [name]: helpText });
     }
   }
+
+  // Mutating conservative cache cleaner under `mac` (guarded by policy.ts)
+  reg.add(
+    {
+      path: ["mac", "clean"],
+      summary: "保守清理白名单内的可再生开发缓存（bun/npm/pip/uv/homebrew，需 --yes）",
+      mutates: true,
+      requiresYes: true,
+      describeMutation: (a) => {
+        const target = String(a.target ?? "bun") as CleanTarget;
+        const resolved = resolveCacheTargets(target);
+        return {
+          summary: `清理可再生开发缓存 (${target})`,
+          risk: "medium",
+          targets: resolved.map((r) => r.path),
+          rollback: "仅清理可再生包管理缓存，重新安装依赖时自动重建",
+        };
+      },
+      options: [
+        str(["--target"], "target", "清理目标：bun · npm · pip · uv · homebrew · all", {
+          required: true,
+          choices: CLEAN_TARGETS,
+        }),
+        flag(["--yes"], "yes", "确认清理；缺省拒绝执行"),
+        ...modeOptions(),
+        ...reportOptions(),
+      ],
+      handler: (args, ctx) =>
+        present(args, cleanCaches(String(args.target) as CleanTarget, { signal: ctx.signal })),
+    },
+    "mac",
+    { mac: CHECKS.mac![0] },
+  );
 }

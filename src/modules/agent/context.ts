@@ -8,86 +8,14 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { AGENT_CATALOG } from "../../adapters/agent-catalog.ts";
 import type { Check } from "../../core/status.ts";
 
-interface AgentContextSpec {
-  agent: string;
-  instructionFiles: readonly string[];
-  skillsDirs: readonly string[];
-}
-
-const CONTEXT_SPECS: readonly AgentContextSpec[] = [
-  {
-    agent: "Claude Code",
-    instructionFiles: [".claude/CLAUDE.md"],
-    skillsDirs: [".claude/skills"],
-  },
-  {
-    agent: "Codex",
-    instructionFiles: [".codex/AGENTS.md", ".codex/instructions.md"],
-    skillsDirs: [".codex/skills"],
-  },
-  {
-    agent: "Gemini / Antigravity",
-    instructionFiles: [".gemini/GEMINI.md"],
-    skillsDirs: [".gemini/skills", ".gemini/config/skills", ".gemini/antigravity/skills"],
-  },
-  {
-    agent: "Cursor",
-    instructionFiles: [".cursorrules"],
-    skillsDirs: [".cursor/skills"],
-  },
-  {
-    agent: "OpenCode",
-    instructionFiles: [".config/opencode/AGENTS.md", ".config/opencode/CLAUDE.md"],
-    skillsDirs: [".config/opencode/skills"],
-  },
-  {
-    agent: "Pi",
-    instructionFiles: [".pi/agent/AGENTS.md"],
-    skillsDirs: [".pi/agent/skills"],
-  },
-  {
-    agent: "OMP",
-    instructionFiles: [".omp/agent/AGENTS.md"],
-    skillsDirs: [".omp/agent/skills", ".omp/skills"],
-  },
-  {
-    agent: "Muse",
-    instructionFiles: [".config/muse/AGENTS.md"],
-    skillsDirs: [".config/muse/skills", ".muse/skills"],
-  },
-  {
-    agent: "Paseo",
-    instructionFiles: [".paseo/AGENTS.md"],
-    skillsDirs: [".paseo/skills"],
-  },
-  {
-    agent: "T3",
-    instructionFiles: [".t3/AGENTS.md"],
-    skillsDirs: [".t3/skills"],
-  },
-  {
-    agent: "Orca",
-    instructionFiles: [".orca/AGENTS.md"],
-    skillsDirs: [".orca/skills"],
-  },
-  {
-    agent: "DeepSeek Harness",
-    instructionFiles: [".dsh/AGENTS.md"],
-    skillsDirs: [".dsh/skills"],
-  },
-  {
-    agent: "WorkBuddy",
-    instructionFiles: [
-      ".workbuddy-ai/BOOTSTRAP.md",
-      ".workbuddy-ai/IDENTITY.md",
-      ".workbuddy-ai/SOUL.md",
-      ".workbuddy-ai/USER.md",
-    ],
-    skillsDirs: [".workbuddy/skills", ".workbuddy-ai/skills"],
-  },
-];
+const CONTEXT_SPECS = AGENT_CATALOG.map((entry) => ({
+  agent: entry.displayName,
+  instructionFiles: entry.contextInstructions,
+  skillsDirs: entry.skillsDirs,
+}));
 
 const WARN_BYTES = 32 * 1024;
 

@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { isSensitiveEnvKey } from "../core/env.ts";
 import { isFile } from "../core/fs.ts";
 import { which } from "../core/runner.ts";
+import { AGENT_CATALOG } from "./agent-catalog.ts";
 
 export interface McpServerEntry {
   agent: string;
@@ -33,27 +34,13 @@ interface AgentConfigSource {
   format: "json" | "toml";
 }
 
-const DEFAULT_SOURCES: readonly AgentConfigSource[] = [
-  { agent: "Claude Code", relPath: ".claude.json", format: "json" },
-  { agent: "Claude Code", relPath: ".claude/settings.json", format: "json" },
-  { agent: "Codex", relPath: ".codex/config.toml", format: "toml" },
-  { agent: "Antigravity", relPath: ".gemini/settings.json", format: "json" },
-  { agent: "Antigravity", relPath: ".gemini/config/mcp_config.json", format: "json" },
-  { agent: "Antigravity", relPath: ".gemini/antigravity/mcp_config.json", format: "json" },
-  { agent: "Cursor", relPath: ".cursor/mcp.json", format: "json" },
-  { agent: "OpenCode", relPath: ".config/opencode/opencode.json", format: "json" },
-  { agent: "OpenCode", relPath: ".config/opencode/config.json", format: "json" },
-  { agent: "Pi", relPath: ".pi/agent/mcp.json", format: "json" },
-  { agent: "OMP", relPath: ".omp/agent/mcp.json", format: "json" },
-  { agent: "OMP", relPath: ".omp/mcp.json", format: "json" },
-  { agent: "Muse", relPath: ".config/muse/mcp.json", format: "json" },
-  { agent: "Paseo", relPath: ".paseo/mcp.json", format: "json" },
-  { agent: "T3", relPath: ".t3/userdata/mcp.json", format: "json" },
-  { agent: "Orca", relPath: ".orca/mcp.json", format: "json" },
-  { agent: "DeepSeek", relPath: ".dsh/mcp.json", format: "json" },
-  { agent: "WorkBuddy", relPath: ".workbuddy-ai/mcp.json", format: "json" },
-  { agent: "WorkBuddy", relPath: ".workbuddy/mcp.json", format: "json" },
-];
+const DEFAULT_SOURCES: readonly AgentConfigSource[] = AGENT_CATALOG.flatMap((entry) =>
+  entry.mcpConfigs.map((cfg) => ({
+    agent: entry.displayName,
+    relPath: cfg.relPath,
+    format: cfg.format,
+  })),
+);
 
 function looksLikeEnvRef(val: string): boolean {
   const s = val.trim();

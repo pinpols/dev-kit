@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { AGENT_CATALOG } from "../../adapters/agent-catalog.ts";
 import { discoverAgentRules } from "../../adapters/agent-rules.ts";
 import { discoverMcpServers } from "../../adapters/mcp.ts";
 import type { Args } from "../../core/policy.ts";
@@ -8,22 +9,7 @@ import { run, which } from "../../core/runner.ts";
 import type { Check } from "../../core/status.ts";
 import { inspectPath } from "../package/inspect.ts";
 
-export const AGENTS = [
-  "claude",
-  "codex",
-  "gemini",
-  "agy",
-  "cursor",
-  "opencode",
-  "pi",
-  "omp",
-  "muse",
-  "paseo",
-  "t3",
-  "orca",
-  "dsh",
-  "workbuddy",
-] as const;
+export const AGENTS: readonly string[] = AGENT_CATALOG.flatMap((e) => e.clis.map((c) => c.bin));
 
 export function inspectAgents(args: Args): Check[] {
   return inspectPath(AGENTS, args.action === "duplicates");
@@ -94,29 +80,16 @@ export function inspectRules(): Check[] {
   });
 }
 
-const AGENT_CONFIG_DIRS: Readonly<Record<(typeof AGENTS)[number], string>> = {
-  claude: ".claude",
-  codex: ".codex",
-  gemini: ".gemini",
-  agy: ".gemini/antigravity",
-  cursor: ".cursor",
-  opencode: ".config/opencode",
-  pi: ".pi/agent",
-  omp: ".omp/agent",
-  muse: ".config/muse",
-  paseo: ".paseo",
-  t3: ".t3",
-  orca: ".orca",
-  dsh: ".dsh",
-  workbuddy: ".workbuddy-ai",
-};
+const AGENT_CONFIG_DIRS: Readonly<Record<string, string>> = Object.fromEntries(
+  AGENT_CATALOG.flatMap((e) => e.clis.map((c) => [c.bin, c.configDir] as const)),
+);
 
 /** 离线只读体检常见 AI Agent 的 CLI 版本与配置目录健康度，不读取任何凭据。 */
 export async function inspectAgentDoctor(home = homedir()): Promise<Check[]> {
   return Promise.all(
     AGENTS.map(async (name): Promise<Check> => {
       const exe = which(name);
-      const configDir = join(home, AGENT_CONFIG_DIRS[name]);
+      const configDir = join(home, AGENT_CONFIG_DIRS[name] ?? `.${name}`);
       const hasConfig = existsSync(configDir);
       if (!exe && !hasConfig) {
         return { name, status: "SKIP", detail: "未安装且无本地配置目录" };

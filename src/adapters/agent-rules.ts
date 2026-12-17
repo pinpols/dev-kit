@@ -10,6 +10,7 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isFile } from "../core/fs.ts";
+import { AGENT_CATALOG } from "./agent-catalog.ts";
 
 export interface AgentRuleFinding {
   agent: string;
@@ -20,22 +21,9 @@ export interface AgentRuleFinding {
   hint?: string;
 }
 
-const INSTRUCTION_FILES: ReadonlyArray<{ agent: string; relPath: string }> = [
-  { agent: "Claude Code", relPath: ".claude/CLAUDE.md" },
-  { agent: "Codex", relPath: ".codex/AGENTS.md" },
-  { agent: "Antigravity", relPath: ".gemini/GEMINI.md" },
-  { agent: "Cursor", relPath: ".cursorrules" },
-  { agent: "OpenCode", relPath: ".config/opencode/AGENTS.md" },
-  { agent: "Pi", relPath: ".pi/agent/AGENTS.md" },
-  { agent: "OMP", relPath: ".omp/agent/AGENTS.md" },
-  { agent: "Muse", relPath: ".config/muse/AGENTS.md" },
-  { agent: "Paseo", relPath: ".paseo/AGENTS.md" },
-  { agent: "T3", relPath: ".t3/AGENTS.md" },
-  { agent: "Orca", relPath: ".orca/AGENTS.md" },
-  { agent: "DeepSeek", relPath: ".dsh/AGENTS.md" },
-  { agent: "WorkBuddy", relPath: ".workbuddy-ai/USER.md" },
-  { agent: "WorkBuddy", relPath: ".workbuddy-ai/SOUL.md" },
-];
+const INSTRUCTION_FILES: ReadonlyArray<{ agent: string; relPath: string }> = AGENT_CATALOG.flatMap(
+  (entry) => entry.ruleInstructions.map((relPath) => ({ agent: entry.displayName, relPath })),
+);
 
 export function auditClaudeSettings(
   path: string,

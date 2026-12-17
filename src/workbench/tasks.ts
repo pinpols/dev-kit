@@ -6,23 +6,10 @@
  * `AbortController` so `Ctrl-C`, `/tasks cancel`, and `/exit` cleanly terminate
  * child process groups via `core/runner.ts`. Zero daemons, zero persistence.
  */
+import { formatElapsed, type TaskRecord, type TaskState } from "../ui/task-block.ts";
 import { stripAnsi } from "../ui/theme.ts";
 
-export type TaskState = "running" | "done" | "failed" | "cancelled";
-
-export interface TaskRecord {
-  id: string;
-  command: string;
-  argv: string[];
-  state: TaskState;
-  startedAt: number;
-  finishedAt?: number;
-  exitCode?: number;
-  progress: string;
-  stdout: string;
-  stderr: string;
-  controller: AbortController;
-}
+export { formatElapsed, type TaskRecord, type TaskState };
 
 export type TaskListener = (task: TaskRecord, event: "start" | "progress" | "finish") => void;
 
@@ -134,11 +121,4 @@ export class TaskManager {
       if (r.state === "running") r.controller.abort();
     }
   }
-}
-
-export function formatElapsed(startedAt: number, finishedAt?: number): string {
-  const secs = Math.max(0, Math.floor(((finishedAt ?? Date.now()) - startedAt) / 1000));
-  const m = Math.floor(secs / 60);
-  const s = secs % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
 }

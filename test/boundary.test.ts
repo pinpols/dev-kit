@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, normalize } from "node:path";
+import { AGENT_CATALOG } from "../src/adapters/agent-catalog.ts";
 import { buildRegistry } from "../src/commands/index.ts";
+import { VERSION } from "../src/version.ts";
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((n) => {
@@ -148,4 +150,133 @@ test("PowerShell scripts under scripts/ never invoke Invoke-Expression / iex", (
     }
   }
   expect(bad).toEqual([]);
+});
+
+test("offline invariant: src/ never calls network or server APIs", () => {
+  const bad: string[] = [];
+  for (const f of walk(root)) {
+    const text = readFileSync(f, "utf8");
+    if (
+      /\b(?:fetch|Bun\.serve)\s*\(|from\s+["']node:(?:http|https|net|tls|dgram)["']|\bnew\s+WebSocket\s*\(/.test(
+        text,
+      )
+    ) {
+      bad.push(f);
+    }
+  }
+  expect(bad).toEqual([]);
+});
+
+test("package.json dependency allowlist (AGENTS.md zero-dep core contract)", () => {
+  const pkg = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8")) as {
+    version: string;
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual(["ink", "react"]);
+  expect(Object.keys(pkg.devDependencies ?? {}).sort()).toEqual([
+    "@biomejs/biome",
+    "@types/bun",
+    "@types/react",
+    "typescript",
+  ]);
+  expect(VERSION).toBe(pkg.version);
+});
+
+test("coding standards: no bare TODO/FIXME/XXX markers in src/ and explicit any ceiling", () => {
+  const todos: string[] = [];
+  let anyCount = 0;
+  for (const f of walk(root)) {
+    const lines = readFileSync(f, "utf8").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]!;
+      if (/\b(?:TODO|FIXME|XXX)\b/.test(line)) {
+        todos.push(`${slashed(f)}:${i + 1}: ${line.trim()}`);
+      }
+      const matches = line.match(/:\s*any\b|\bas\s+any\b/g);
+      if (matches) anyCount += matches.length;
+    }
+  }
+  expect(todos).toEqual([]);
+  expect(anyCount).toBeLessThanOrEqual(19);
+});
+
+test("strict unidirectional layer DAG and zero circular imports in src/", () => {
+  const files = walk(root).map(slashed);
+  const srcPrefix = `${slashed(root)}/`;
+  const layerOf = (file: string): string => {
+    const rel = file.startsWith(srcPrefix) ? file.slice(srcPrefix.length) : file;
+    const idx = rel.indexOf("/");
+    return idx === -1 ? "root" : rel.slice(0, idx);
+  };
+
+  const layerViolations: string[] = [];
+  const graph = new Map<string, string[]>();
+
+  for (const f of files) {
+    const lay = layerOf(f);
+    const deps: string[] = [];
+    const text = readFileSync(f, "utf8");
+    for (const line of text.split(/\r?\n/)) {
+      const m = line.match(/from\s+["'](\.[^"']+)["']/);
+      if (!m) continue;
+      const target = slashed(normalize(join(dirname(f), m[1]!)));
+      if (!target.startsWith(srcPrefix)) continue;
+      const isTypeOnly = /^\s*import\s+type\b/.test(line);
+      if (!isTypeOnly && (target.endsWith(".ts") || target.endsWith(".tsx"))) deps.push(target);
+      const tlay = layerOf(target);
+      if (lay === "core" && tlay !== "core" && tlay !== "migrations" && tlay !== "root") {
+        layerViolations.push(`${f} -> ${target}`);
+      }
+      if (lay === "adapters" && tlay !== "core" && tlay !== "adapters" && tlay !== "root") {
+        layerViolations.push(`${f} -> ${target}`);
+      }
+      if (lay === "ui" && ["workbench", "commands", "cli"].includes(tlay)) {
+        layerViolations.push(`${f} -> ${target}`);
+      }
+      if (lay === "cli" && ["modules", "adapters", "commands", "workbench"].includes(tlay)) {
+        layerViolations.push(`${f} -> ${target}`);
+      }
+    }
+    graph.set(f, deps);
+  }
+  expect(layerViolations).toEqual([]);
+
+  // DFS cycle detection
+  const state = new Map<string, number>(); // 0=unvisited, 1=visiting, 2=done
+  const cycles: string[] = [];
+  const stack: string[] = [];
+  const dfs = (u: string) => {
+    state.set(u, 1);
+    stack.push(u);
+    for (const v of graph.get(u) ?? []) {
+      if (!graph.has(v)) continue;
+      const st = state.get(v) ?? 0;
+      if (st === 1) {
+        const start = stack.indexOf(v);
+        cycles.push([...stack.slice(start), v].map((p) => p.slice(srcPrefix.length)).join(" -> "));
+      } else if (st === 0) {
+        dfs(v);
+      }
+    }
+    stack.pop();
+    state.set(u, 2);
+  };
+  for (const f of files) {
+    if ((state.get(f) ?? 0) === 0) dfs(f);
+  }
+  expect(cycles).toEqual([]);
+});
+
+test("AGENT_CATALOG stays aligned with config/agents.toml [skills]", () => {
+  const tomlText = readFileSync(join(import.meta.dir, "..", "config", "agents.toml"), "utf8");
+  const parsed = Bun.TOML.parse(tomlText) as { skills?: Record<string, string[]> };
+  const tomlKeys = Object.keys(parsed.skills ?? {}).filter(
+    (k) => k !== "CC Switch" && k !== "Global",
+  );
+  const catalogKeys = AGENT_CATALOG.map((e) => e.tomlKey);
+  expect(catalogKeys).toEqual(tomlKeys);
+  for (const entry of AGENT_CATALOG) {
+    expect(entry.skillsDirs).toEqual(parsed.skills?.[entry.tomlKey] ?? []);
+  }
 });

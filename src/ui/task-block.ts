@@ -6,8 +6,30 @@
  */
 import { extname } from "node:path";
 import { expandUser } from "../core/config.ts";
-import { formatElapsed, type TaskRecord } from "../workbench/tasks.ts";
 import { stripAnsi } from "./theme.ts";
+
+export type TaskState = "running" | "done" | "failed" | "cancelled";
+
+export interface TaskRecord {
+  id: string;
+  command: string;
+  argv: string[];
+  state: TaskState;
+  startedAt: number;
+  finishedAt?: number;
+  exitCode?: number;
+  progress: string;
+  stdout: string;
+  stderr: string;
+  controller: AbortController;
+}
+
+export function formatElapsed(startedAt: number, finishedAt?: number): string {
+  const secs = Math.max(0, Math.floor(((finishedAt ?? Date.now()) - startedAt) / 1000));
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
 
 export const COLLAPSE_THRESHOLD = 16;
 export const COLLAPSE_HEAD = 10;

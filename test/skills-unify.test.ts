@@ -13,7 +13,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatUnifyText, isExcludedSkill, runUnify } from "../src/modules/skills/unify.ts";
+import {
+  formatUnifyText,
+  isExcludedSkill,
+  runUnify,
+  unifyHooks,
+} from "../src/modules/skills/unify.ts";
 import { isolatedHome } from "./helpers/platform.ts";
 import { makeSkillTree } from "./skills-helpers.ts";
 
@@ -246,4 +251,46 @@ test("CLI skills unify apply requires --yes and check/apply work end-to-end", as
   expect(applyData.mode).toBe("apply");
   expect(applyData.counts.OK).toBe(1);
   expect(lstatSync(join(extra, "demo")).isSymbolicLink()).toBe(true);
+});
+
+test("Windows EPERM on symlink creation rolls back original directory with actionable guidance", async () => {
+  const home = tmp();
+  const master = join(home, ".cc-switch", "skills");
+  const claude = join(home, ".claude", "skills");
+  const backupBase = join(home, "reports");
+  mkdirSync(master, { recursive: true });
+  mkdirSync(claude, { recursive: true });
+  makeSkillTree(master, "demo", "# Demo\n");
+  makeSkillTree(claude, "demo", "# Demo\n");
+
+  const origSymlink = unifyHooks.symlink;
+  const origIsWin = unifyHooks.isWindows;
+  unifyHooks.isWindows = () => true;
+  unifyHooks.symlink = () => {
+    const err = new Error("operation not permitted") as NodeJS.ErrnoException;
+    err.code = "EPERM";
+    throw err;
+  };
+  try {
+    const res = await runUnify({
+      apply: true,
+      home,
+      master,
+      roots: [claude],
+      backupBase,
+      checkXattr: false,
+    });
+    expect(res.exitCode).toBe(3);
+    expect(res.counts.ERROR).toBe(1);
+    const rec = res.records.find((r) => r.status === "ERROR");
+    expect(rec?.message).toContain("开发者模式");
+    // Original directory was restored cleanly
+    const target = join(claude, "demo");
+    expect(lstatSync(target).isDirectory()).toBe(true);
+    expect(lstatSync(target).isSymbolicLink()).toBe(false);
+    expect(readFileSync(join(target, "SKILL.md"), "utf8")).toContain("# Demo");
+  } finally {
+    unifyHooks.symlink = origSymlink;
+    unifyHooks.isWindows = origIsWin;
+  }
 });

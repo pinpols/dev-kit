@@ -26,6 +26,7 @@ import {
   CLEAN_TARGETS,
   type CleanTarget,
   cleanCaches,
+  previewCleanCaches,
   resolveCacheTargets,
 } from "../modules/mac/clean.ts";
 import {
@@ -224,11 +225,31 @@ export function registerChecks(reg: Registry): void {
     }
   }
 
-  // Mutating conservative cache cleaner under `mac` (guarded by policy.ts)
+  // Read-only cache cleanup preview + mutating conservative cache cleaner under `mac`
+  reg.add(
+    {
+      path: ["mac", "clean-preview"],
+      summary: "只读预演白名单可再生缓存的可释放体积（不删除任何文件）",
+      options: [
+        str(["--target"], "target", "预演目标：bun · npm · pip · uv · homebrew · all", {
+          default: "all",
+          choices: CLEAN_TARGETS,
+        }),
+        ...modeOptions(),
+        ...reportOptions(),
+      ],
+      handler: (args) =>
+        present(args, previewCleanCaches(String(args.target ?? "all") as CleanTarget)),
+    },
+    "mac",
+    { mac: CHECKS.mac![0] },
+  );
+
   reg.add(
     {
       path: ["mac", "clean"],
-      summary: "保守清理白名单内的可再生开发缓存（bun/npm/pip/uv/homebrew，需 --yes）",
+      summary:
+        "保守清理白名单内的可再生开发缓存（bun/npm/pip/uv/homebrew，先用 clean-preview 预演，需 --yes）",
       mutates: true,
       requiresYes: true,
       describeMutation: (a) => {

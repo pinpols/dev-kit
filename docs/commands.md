@@ -68,7 +68,7 @@ sleep_seconds = 8     # 无操作入睡秒数（1..600）
 |---|---|
 | `modules`、`--version` | 已接入模块与操作、程序版本 |
 | `status [--db-path PATH]` | 读取上一次 Skills 任务的时间及数量。超过 24 小时标旧，有 WAL 或回滚日志则跳过读取 |
-| `doctor [--plain] [--report] [--policy FILE] [--bundle]` | 探测工具是否在 PATH 中；`--policy` 按声明式 TOML 基线执行合规检查（违规返回 3）；`--bundle` 聚合权限、Agent、MCP 与规则为单份脱敏汇总 |
+| `doctor [--plain] [--report] [--policy FILE] [--bundle]` | 探测工具是否在 PATH 中；`--policy` 按声明式 TOML 基线执行合规检查（示例见 [policy.example.toml](../config/policy.example.toml)，违规返回 3）；`--bundle` 聚合权限、Agent、MCP 与规则为单份脱敏汇总 |
 | `skills diff [--from RUN] [--to RUN] [--db-path PATH]` | 对比两次历史扫描的新增/消除风险与资产风险升降级（只读） |
 | `skills verify [--extra PATH] [--db-path PATH]` | 处置后复核隔离记录完整性、同内容残留副本与软链健康度（只读） |
 | `skills scan --inventory-only` | 盘点与去重，不启动版本探测或扫描器 |
@@ -96,11 +96,11 @@ sleep_seconds = 8     # 无操作入睡秒数（1..600）
 | git | `status`、`worktrees`、`branches`、`conflicts`、`overview`（均支持 `--root DIR`） | 统计 worktree 归属/失效状态、本地分支差异、进行中合并/变基与未解决冲突及多项目未提交/未推送总览，不 fetch，不修改仓库 |
 | security | `permissions`、`ports [--port N]`、`secrets [--root DIR]`、`staged [--root DIR]`、`dotfiles` | 检查 DevKit 目录权限、本机监听 TCP 端口（支持 `--port` 精准过滤与进程命令行）、离线明文凭据扫描、Git 暂存区防误提交扫描与敏感 dotfiles（`~/.ssh` / `.npmrc` / `.netrc` / `.gitconfig`）权限及凭据线索 |
 | java | `doctor`、`jar-check FILE` | 工具路径、JDK/`JAVA_HOME`/Maven/`pom.xml` 版本一致性校验，JAR 类与清单统计，不运行 Java 或解压 |
-| mac | `doctor`、`disk`、`clean --target <bun\|npm\|pip\|uv\|homebrew\|all> --yes`、`startup`、`containers` | 系统架构与磁盘余量、开发缓存大户体积排行（只读）、白名单可再生缓存保守清理（`--yes` 授权、跳过软链）、macOS 用户 LaunchAgents 启动项与本机 Docker 容器状态 |
+| mac | `doctor`、`disk`、`clean-preview [--target ...]`、`clean --target <bun\|npm\|pip\|uv\|homebrew\|all> --yes`、`startup`、`containers` | 系统架构与磁盘余量、开发缓存大户体积排行（只读）、缓存清理预演与白名单保守清理（`--yes` 授权、跳过软链）、macOS 用户 LaunchAgents 启动项与本机 Docker 容器状态 |
 | network | `proxy`、`dns` | 只显示代理变量是否设置及离线 `/etc/resolv.conf` / `ipconfig` DNS 配置，不输出代理值、不联网 |
 | postgres | `doctor` | 只看客户端工具，不连接数据库 |
 | backup | `verify FILE`、`list [--db-path PATH]` | 仅 DevKit SQLite 快照校验与 `backups/` 清单巡检 |
-| project | `doctor`、`audit`（均支持 `--root DIR`） | 根目录构建清单、锁文件或 wrapper、`.gitignore`/`.env` 暴露、`package.json` 未锁依赖与 install 生命周期钩子及基础工程体检，不执行构建 |
+| project | `doctor`、`audit`（均支持 `--root DIR`） | 根目录构建清单、锁文件或 wrapper、`.gitignore`/`.env` 暴露、`package.json`/`pyproject.toml`/`pom.xml` 供应链风险及基础工程体检，不执行构建 |
 
 `security secrets` 的根目录不存在或不可读返回 ERROR/3；部分子目录失败或触及发现上限返回 WARN/1；目录内没有可检查文件返回 SKIP/0；只有完成有效检查且无发现才返回 OK/0。文本、JSON 与报告使用同一结论。
 

@@ -79,4 +79,20 @@ describe("Direction 2: local secrets & supply-chain protection", () => {
     expect(checks.some((c) => c.name === "deps/unpinned" && c.status === "WARN")).toBe(true);
     expect(checks.some((c) => c.name === "deps/hooks" && c.status === "INFO")).toBe(true);
   });
+
+  test("projectAudit flags supply-chain risks in pyproject.toml and pom.xml", () => {
+    const dir = tmp("devkit-poly-");
+    writeFileSync(join(dir, ".gitignore"), ".env*\n*.pem\n*.key\n");
+    writeFileSync(
+      join(dir, "pyproject.toml"),
+      '[project]\ndependencies = ["requests==*"]\nurl = "http://insecure.example.org/simple"\n',
+    );
+    writeFileSync(
+      join(dir, "pom.xml"),
+      "<project><dependencies><dependency><version>LATEST</version></dependency></dependencies></project>\n",
+    );
+    const checks = projectAudit({ root: dir });
+    expect(checks.some((c) => c.name === "pyproject/deps" && c.status === "WARN")).toBe(true);
+    expect(checks.some((c) => c.name === "pom/deps" && c.status === "WARN")).toBe(true);
+  });
 });

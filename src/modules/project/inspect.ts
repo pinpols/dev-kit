@@ -146,6 +146,50 @@ export function projectAudit(args: Args): Check[] {
     }
   }
 
+  // Supply-chain static audit for pyproject.toml (unpinned wildcard or plain HTTP sources)
+  const pyprojectPath = join(root, "pyproject.toml");
+  if (isFile(pyprojectPath)) {
+    try {
+      const text = readFileSync(pyprojectPath, "utf8");
+      const issues: string[] = [];
+      if (/==\s*\*|['"][A-Za-z0-9_.-]+\s*\*\s*['"]/.test(text)) issues.push("通配符版本 (*)");
+      if (/https?:\/\/[^\s'"]+/.test(text) && /http:\/\/(?!localhost|127\.0\.0\.1)/i.test(text)) {
+        issues.push("明文 http:// 源");
+      }
+      if (issues.length > 0) {
+        rows.push({
+          name: "pyproject/deps",
+          status: "WARN",
+          detail: `pyproject.toml 检测到供应链风险: ${issues.join("、")}`,
+          hint: "建议固定明确版本范围并仅使用 HTTPS 仓库源",
+        });
+      }
+    } catch {}
+  }
+
+  // Supply-chain static audit for pom.xml (LATEST / RELEASE / SNAPSHOT / plain HTTP repos)
+  const pomPath = join(root, "pom.xml");
+  if (isFile(pomPath)) {
+    try {
+      const text = readFileSync(pomPath, "utf8");
+      const issues: string[] = [];
+      if (/<version>\s*(?:LATEST|RELEASE)\s*<\/version>/i.test(text)) {
+        issues.push("动态版本 (LATEST/RELEASE)");
+      }
+      if (/<url>\s*http:\/\/(?!localhost|127\.0\.0\.1)/i.test(text)) {
+        issues.push("明文 http:// Maven 仓库");
+      }
+      if (issues.length > 0) {
+        rows.push({
+          name: "pom/deps",
+          status: "WARN",
+          detail: `pom.xml 检测到供应链风险: ${issues.join("、")}`,
+          hint: "建议锁定明确构件版本并使用 HTTPS 仓库地址",
+        });
+      }
+    } catch {}
+  }
+
   // Basic engineering hygiene
   const hasReadme = isFile(join(root, "README.md")) || isFile(join(root, "readme.md"));
   const hasCi = existsSync(join(root, ".github", "workflows"));

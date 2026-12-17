@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeCaptured } from "../src/cli/dispatch.ts";
 import { buildRegistry } from "../src/commands/index.ts";
-import { cleanCaches } from "../src/modules/mac/clean.ts";
+import { cleanCaches, previewCleanCaches } from "../src/modules/mac/clean.ts";
 import { inspectRuntimes } from "../src/modules/package/runtimes.ts";
 import { ports } from "../src/modules/security/inspect.ts";
 
@@ -51,6 +51,11 @@ describe("Direction 3: workstation diagnostics & conservative cleanup", () => {
     } finally {
       process.env.HOME = prevHome;
     }
+
+    // Read-only preview reports reclaimable bytes without deleting anything
+    const preview = previewCleanCaches("bun", { home });
+    expect(preview.some((c) => c.name === "bun" && c.detail.includes("预计可释放"))).toBe(true);
+    expect(existsSync(bunCache)).toBe(true);
 
     // Direct cleanCaches on bun -> removes cache
     const resBun = cleanCaches("bun", { home });

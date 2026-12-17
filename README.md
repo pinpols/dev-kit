@@ -40,7 +40,7 @@
 curl -fsSL https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.sh | bash
 ```
 
-安装完成后直接运行 `devctl` 进入内联工作台；脚本与 CI 传入完整子命令，不等待输入，也不污染 `--json`。
+安装脚本优先从 GitHub Release 下载预编译单文件并校验 `.sha256`（免装 Bun/Git）；尚无对应产物或传 `--from-source` 时自动回退源码编译。安装完成后直接运行 `devctl` 进入内联工作台；脚本与 CI 传入完整子命令，不等待输入，也不污染 `--json`。
 
 ```sh
 devctl doctor                          # 本机开发环境总检

@@ -182,6 +182,18 @@ export function showSummary(
     out.push(
       `  ${p.muted("提示：风险等级不是恶意判定；INFO 不计入风险；审计不完整不得当作通过。")}`,
     );
+    const missingHints: string[] = [];
+    for (const [eng, probe] of Object.entries(run.engine_probes)) {
+      if (probe.available) continue;
+      if (eng === "cisco") missingHints.push("cisco: uv tool install cisco-ai-skill-scanner");
+      else if (eng === "nvidia") missingHints.push("nvidia: uv tool install skillspector");
+      else missingHints.push(eng);
+    }
+    if (missingHints.length > 0) {
+      out.push(
+        `  ${p.medium(`▲ 缺失扫描引擎：${missingHints.join(" · ")}（仅盘点可加 --inventory-only）`)}`,
+      );
+    }
   } else {
     for (const line of head.slice(2)) out.push(`  ${p.dim(line)}`);
   }

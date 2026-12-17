@@ -9,7 +9,7 @@ import { parseIcaclsOutput } from "../src/core/acl.ts";
 import { Database } from "../src/core/db.ts";
 import { run } from "../src/core/runner.ts";
 import { backupPath, snapshot } from "../src/core/storage.ts";
-import { inspectAgentDoctor, inspectPrivacy } from "../src/modules/agent/inspect.ts";
+import { AGENTS, inspectAgentDoctor, inspectPrivacy } from "../src/modules/agent/inspect.ts";
 import { listBackups } from "../src/modules/backup/inspect.ts";
 import { conflicts } from "../src/modules/git/inspect.ts";
 import { inspectLaunchAgents, parseLaunchAgentPlist } from "../src/modules/mac/inspect.ts";
@@ -267,7 +267,7 @@ test("agent doctor inspects config directories without crashing", async () => {
   const home = join(tmp, "agent-home");
   mkdirSync(join(home, ".codex"), { recursive: true });
   const rows = await inspectAgentDoctor(home);
-  expect(rows.length).toBe(6);
+  expect(rows.length).toBe(AGENTS.length);
   expect(rows.every((r) => ["OK", "WARN", "SKIP"].includes(r.status))).toBe(true);
 });
 

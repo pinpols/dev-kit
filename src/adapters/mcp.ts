@@ -1,8 +1,8 @@
 /**
  * Cross-Agent read-only MCP configuration auditor.
  *
- * Scans known local MCP config files across Claude Code, Codex, OpenCode,
- * Cursor, Antigravity/Gemini, CodeBuddy, WorkBuddy, Trae, and Qoder.
+ * Scans known local MCP config files across Claude Code, Codex, Gemini/Antigravity,
+ * Cursor, OpenCode, Pi, OMP, Muse, Paseo, T3, Orca, DeepSeek Harness, and WorkBuddy.
  *
  * Security invariant: NEVER reads out or returns secret values — only checks
  * whether a sensitive env/header key holds a hardcoded non-reference literal
@@ -23,6 +23,8 @@ export interface McpServerEntry {
   target: string;
   commandAvailable: boolean | null;
   hardcodedSecretKeys: string[];
+  /** Non-null when stdio invokes a dynamic package runner (npx/uvx/bunx) without a pinned semver. */
+  unpinnedRunner?: string;
 }
 
 interface AgentConfigSource {
@@ -35,15 +37,22 @@ const DEFAULT_SOURCES: readonly AgentConfigSource[] = [
   { agent: "Claude Code", relPath: ".claude.json", format: "json" },
   { agent: "Claude Code", relPath: ".claude/settings.json", format: "json" },
   { agent: "Codex", relPath: ".codex/config.toml", format: "toml" },
+  { agent: "Antigravity", relPath: ".gemini/settings.json", format: "json" },
+  { agent: "Antigravity", relPath: ".gemini/config/mcp_config.json", format: "json" },
+  { agent: "Antigravity", relPath: ".gemini/antigravity/mcp_config.json", format: "json" },
+  { agent: "Cursor", relPath: ".cursor/mcp.json", format: "json" },
   { agent: "OpenCode", relPath: ".config/opencode/opencode.json", format: "json" },
   { agent: "OpenCode", relPath: ".config/opencode/config.json", format: "json" },
-  { agent: "Cursor", relPath: ".cursor/mcp.json", format: "json" },
-  { agent: "Antigravity", relPath: ".gemini/settings.json", format: "json" },
-  { agent: "Antigravity", relPath: ".gemini/antigravity/mcp_config.json", format: "json" },
-  { agent: "CodeBuddy", relPath: ".codebuddy/mcp.json", format: "json" },
+  { agent: "Pi", relPath: ".pi/agent/mcp.json", format: "json" },
+  { agent: "OMP", relPath: ".omp/agent/mcp.json", format: "json" },
+  { agent: "OMP", relPath: ".omp/mcp.json", format: "json" },
+  { agent: "Muse", relPath: ".config/muse/mcp.json", format: "json" },
+  { agent: "Paseo", relPath: ".paseo/mcp.json", format: "json" },
+  { agent: "T3", relPath: ".t3/userdata/mcp.json", format: "json" },
+  { agent: "Orca", relPath: ".orca/mcp.json", format: "json" },
+  { agent: "DeepSeek", relPath: ".dsh/mcp.json", format: "json" },
+  { agent: "WorkBuddy", relPath: ".workbuddy-ai/mcp.json", format: "json" },
   { agent: "WorkBuddy", relPath: ".workbuddy/mcp.json", format: "json" },
-  { agent: "Trae", relPath: ".trae/mcp.json", format: "json" },
-  { agent: "Qoder", relPath: ".qoder/mcp.json", format: "json" },
 ];
 
 function looksLikeEnvRef(val: string): boolean {
@@ -70,6 +79,33 @@ function findHardcodedSecretKeys(obj: unknown): string[] {
   return keys.sort();
 }
 
+const DYNAMIC_RUNNERS = new Set(["npx", "bunx", "uvx", "pnpx", "pipx"]);
+
+function detectUnpinnedRunner(cmd: string, rawArgs: unknown): string | undefined {
+  const base = (cmd.split(/[\\/]/).pop() ?? cmd).toLowerCase().replace(/\.(cmd|exe|bat)$/i, "");
+  if (!DYNAMIC_RUNNERS.has(base)) return undefined;
+  const args = Array.isArray(rawArgs)
+    ? rawArgs.filter((x): x is string => typeof x === "string")
+    : [];
+  // Find first positional package argument (skip flags like -y, --yes, --from, -p)
+  let pkg = "";
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === "--from" || a === "-p" || a === "--package") {
+      pkg = args[i + 1] ?? "";
+      break;
+    }
+    if (a.startsWith("-")) continue;
+    pkg = a;
+    break;
+  }
+  if (!pkg) return base;
+  // Pinned npm (@scope/pkg@1.2.3 or pkg@1.2.3) or Python (pkg==1.2.3)
+  const pinnedNpm = /@\d+\.\d+/.test(pkg.replace(/^@[^/]+\//, ""));
+  const pinnedPy = /==\d+/.test(pkg);
+  if (pinnedNpm || pinnedPy) return undefined;
+  return `${base} ${pkg}`.slice(0, 64);
+}
 function checkCommandExists(cmd: string): boolean {
   if (!cmd) return false;
   if (cmd.includes("/") || cmd.includes("\\")) return isFile(cmd);
@@ -102,6 +138,7 @@ export function extractMcpServers(
       let target = "";
       let commandAvailable: boolean | null = null;
 
+      let unpinnedRunner: string | undefined;
       if (typeof def.url === "string" && def.url) {
         transport = "http";
         // Strip query string / credentials from displayed URL
@@ -115,10 +152,12 @@ export function extractMcpServers(
         transport = "stdio";
         target = def.command;
         commandAvailable = checkCmd(def.command);
+        unpinnedRunner = detectUnpinnedRunner(def.command, def.args);
       } else if (Array.isArray(def.command) && typeof def.command[0] === "string") {
         transport = "stdio";
         target = def.command[0];
         commandAvailable = checkCmd(def.command[0]);
+        unpinnedRunner = detectUnpinnedRunner(def.command[0], def.command.slice(1));
       } else {
         continue;
       }
@@ -136,6 +175,7 @@ export function extractMcpServers(
         target,
         commandAvailable,
         hardcodedSecretKeys: [...new Set(secretKeys)].sort(),
+        ...(unpinnedRunner ? { unpinnedRunner } : {}),
       });
     }
   }

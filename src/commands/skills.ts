@@ -23,6 +23,7 @@ import { resolveReportFormats } from "../core/report.ts";
 import { type Result, result, UsageError } from "../core/result.ts";
 import { run as runCommand } from "../core/runner.ts";
 import { runAudit, scanOptions } from "../modules/skills/audit.ts";
+import { diffSkillRuns, formatSkillsDiffText } from "../modules/skills/diff.ts";
 import { loadRoots } from "../modules/skills/inventory.ts";
 import {
   applyPlan,
@@ -44,9 +45,11 @@ import {
 } from "../modules/skills/pyutil.ts";
 import { findFinding, latestReviews, ReviewStore } from "../modules/skills/review.ts";
 import { defaultCandidateRoots, runUnify } from "../modules/skills/unify.ts";
+import { verifySkillsRemediation } from "../modules/skills/verify.ts";
 import { showSummary, TerminalProgress } from "../ui/skills-terminal.ts";
 import { tildePath } from "../ui/theme.ts";
 import { formatUnifyTerminal } from "../ui/unify-terminal.ts";
+import { present } from "./system.ts";
 
 const positive = { positive: true };
 
@@ -299,6 +302,25 @@ async function listReports(args: Args): Promise<Result> {
   return result(paths, paths.join("\n") || "没有找到扫描报告");
 }
 
+async function diffSkills(args: Args): Promise<Result> {
+  const diff = diffSkillRuns(args.dbPath, {
+    fromRunId: args.fromRun,
+    toRunId: args.toRun,
+    busyTimeoutMs: args.busyTimeoutMs,
+  });
+  const { exitCode, ...data } = diff;
+  return result(data, formatSkillsDiffText(diff), exitCode);
+}
+
+async function verifySkills(args: Args): Promise<Result> {
+  const checks = verifySkillsRemediation({
+    dbPath: args.dbPath,
+    extra: [...(args.extra ?? [])],
+    busyTimeoutMs: args.busyTimeoutMs,
+  });
+  return present(args, checks);
+}
+
 async function unifySkills(args: Args, ctx: Ctx): Promise<Result> {
   const res = await runUnify({
     apply: args.unifyCommand === "apply",
@@ -494,5 +516,29 @@ export function registerSkills(reg: Registry): void {
       flag(["--json"], "json", "输出 JSON", { exclusive: "mode" }),
     ],
     handler: unifySkills,
+  });
+
+  add({
+    path: ["skills", "diff"],
+    summary: "对比两次历史扫描的新增/消除风险与资产变化（只读）",
+    options: [
+      str(["--from"], "fromRun", "起始 run_id（默认倒数第二次扫描）"),
+      str(["--to"], "toRun", "目标 run_id（默认最近一次扫描）"),
+      jsonFlag(),
+      db(),
+    ],
+    handler: diffSkills,
+  });
+
+  add({
+    path: ["skills", "verify"],
+    summary: "处置后复核隔离记录完整性、同内容残留与软链健康度（只读）",
+    options: [
+      append(["--extra"], "extra", "额外 Skill 根目录", { default: [] }),
+      flag(["--plain"], "plain", "纯文本输出", { exclusive: "mode" }),
+      jsonFlag(),
+      db(),
+    ],
+    handler: verifySkills,
   });
 }

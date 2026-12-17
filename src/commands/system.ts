@@ -12,6 +12,9 @@ import { which } from "../core/runner.ts";
 import type { Check } from "../core/status.ts";
 import * as storage from "../core/storage.ts";
 import { describe, latest } from "../core/summary.ts";
+import { inspectAgentDoctor, inspectMcp, inspectRules } from "../modules/agent/inspect.ts";
+import { permissions as securityPermissions } from "../modules/security/inspect.ts";
+import { evaluatePolicy, parsePolicyFile } from "../modules/security/policy-eval.ts";
 import { showChecks } from "../ui/console.ts";
 
 export function present(args: Args, rows: Check[], doctor = false): Result {
@@ -57,13 +60,40 @@ const TOOL_HINTS: Readonly<Record<string, string>> = {
   skillspector: "uv tool install skillspector",
 };
 
-function diagnose(args: Args): Result {
+async function diagnose(args: Args): Promise<Result> {
   const rows: Check[] = TOOLS.map((name) => {
     const ok = which(name) !== null;
     if (ok) return { name, status: "OK", detail: "available" };
     return { name, status: "WARN", detail: "not found", hint: TOOL_HINTS[name] };
   });
-  return present(args, rows, true);
+
+  if (args.bundle) {
+    const permChecks = await securityPermissions();
+    const agentDocs = await inspectAgentDoctor();
+    const mcpChecks = inspectMcp();
+    const ruleChecks = inspectRules();
+    const prefix = (ns: string, list: Check[]): Check[] =>
+      list.map((c) => ({ ...c, name: `${ns}/${c.name}` }));
+    rows.push(
+      ...prefix("security", permChecks),
+      ...prefix("agent", agentDocs),
+      ...prefix("mcp", mcpChecks),
+      ...prefix("rules", ruleChecks),
+    );
+  }
+
+  if (args.policy) {
+    let policyCfg: ReturnType<typeof parsePolicyFile>;
+    try {
+      policyCfg = parsePolicyFile(expandUser(String(args.policy)));
+    } catch (e) {
+      throw new UsageError(String((e as Error)?.message ?? e));
+    }
+    const policyRows = await evaluatePolicy(policyCfg);
+    return present(args, args.bundle ? [...rows, ...policyRows] : policyRows, false);
+  }
+
+  return present(args, rows, !args.bundle);
 }
 
 function store(args: Args, ctx: { signal: AbortSignal }): Result {
@@ -135,8 +165,13 @@ export function registerSystem(reg: Registry, modules: () => string[]): void {
   const add = (s: CommandSpec) => reg.add(s, "system", groups);
   add({
     path: ["doctor"],
-    summary: "轻量只读环境探测",
-    options: [...modeOptions(), ...reportOptions()],
+    summary: "轻量只读环境探测（支持 --policy 合规基线与 --bundle 脱敏诊断汇总）",
+    options: [
+      str(["--policy"], "policy", "声明式安全基线 TOML 文件路径（违规返回退出码 3）"),
+      flag(["--bundle"], "bundle", "聚合权限、Agent、MCP 与规则体检为单份脱敏诊断汇总"),
+      ...modeOptions(),
+      ...reportOptions(),
+    ],
     handler: diagnose,
   });
   add({

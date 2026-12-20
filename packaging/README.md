@@ -19,7 +19,7 @@ brew install pinpols/tap/devkit
 可将 Release 附件中的 `devkit.json` 放入 Scoop Bucket 或直接按 URL 安装：
 
 ```powershell
-scoop install https://github.com/pinpols/devkit/releases/latest/download/devkit.json
+scoop install https://github.com/pinpols/dev-kit/releases/latest/download/devkit.json
 ```
 
 ## 3. 启用可选商业代码签名与公证

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # DevKit 一键安装脚本（macOS / Linux）：
-#   curl -fsSL https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/pinpols/dev-kit/main/scripts/bootstrap.sh | bash
 # 优先从 GitHub Release 下载预编译单文件并校验 SHA-256（免装 Bun/Git）；
 # 若尚无对应 Release 产物或指定 --from-source，自动回退为源码编译安装。
 #
@@ -12,8 +12,8 @@ set -euo pipefail
 
 export PATH="$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-repo="${DEVKIT_REPO:-https://github.com/pinpols/devkit.git}"
-slug="${DEVKIT_REPO_SLUG:-pinpols/devkit}"
+repo="${DEVKIT_REPO:-https://github.com/pinpols/dev-kit.git}"
+slug="${DEVKIT_REPO_SLUG:-pinpols/dev-kit}"
 ref="${DEVKIT_REF:-main}"
 prefix="${DEVKIT_PREFIX:-$HOME/.local/bin}"
 force=0

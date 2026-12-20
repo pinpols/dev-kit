@@ -12,8 +12,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/pinpols/devkit/actions/workflows/ci.yml"><img src="https://github.com/pinpols/devkit/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI (Linux & Windows)" /></a>
-  <a href="https://github.com/pinpols/devkit/actions/workflows/ci-macos.yml"><img src="https://github.com/pinpols/devkit/actions/workflows/ci-macos.yml/badge.svg?branch=main" alt="CI (macOS)" /></a>
+  <a href="https://github.com/pinpols/dev-kit/actions/workflows/ci.yml"><img src="https://github.com/pinpols/dev-kit/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI (Linux & Windows)" /></a>
+  <a href="https://github.com/pinpols/dev-kit/actions/workflows/ci-macos.yml"><img src="https://github.com/pinpols/dev-kit/actions/workflows/ci-macos.yml/badge.svg?branch=main" alt="CI (macOS)" /></a>
   <img src="https://img.shields.io/badge/license-Apache--2.0-3b82f6?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/Bun-1.4.5-000?style=flat-square&logo=bun" alt="Bun 1.4.5" />
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-555?style=flat-square" alt="macOS | Linux | Windows" />
@@ -38,13 +38,13 @@
 **macOS / Linux（优先免 Bun 下载预编译单文件并校验 SHA-256，无产物时自动回退源码编译）**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pinpols/dev-kit/main/scripts/bootstrap.sh | bash
 ```
 
 **Windows（PowerShell）**
 
 ```powershell
-irm https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/pinpols/dev-kit/main/scripts/bootstrap.ps1 | iex
 ```
 
 安装完成后直接运行 `devctl` 进入内联工作台；脚本与 CI 传入完整子命令，不等待输入，也不污染 `--json`。

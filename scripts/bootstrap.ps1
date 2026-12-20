@@ -1,11 +1,11 @@
 ﻿# DevKit Windows PowerShell 一键安装脚本：
-#   irm https://raw.githubusercontent.com/pinpols/devkit/main/scripts/bootstrap.ps1 | iex
+#   irm https://raw.githubusercontent.com/pinpols/dev-kit/main/scripts/bootstrap.ps1 | iex
 # 优先从 GitHub Release 下载预编译 devctl-windows-x64.exe 并校验 SHA-256（免装 Bun/Git）；
 # 若尚无对应 Release 产物或设置 DEVKIT_FROM_SOURCE=1，自动回退为源码编译安装。
 $ErrorActionPreference = "Stop"
 
-$Repo = if ($env:DEVKIT_REPO) { $env:DEVKIT_REPO } else { "https://github.com/pinpols/devkit.git" }
-$Slug = if ($env:DEVKIT_REPO_SLUG) { $env:DEVKIT_REPO_SLUG } else { "pinpols/devkit" }
+$Repo = if ($env:DEVKIT_REPO) { $env:DEVKIT_REPO } else { "https://github.com/pinpols/dev-kit.git" }
+$Slug = if ($env:DEVKIT_REPO_SLUG) { $env:DEVKIT_REPO_SLUG } else { "pinpols/dev-kit" }
 $Ref = if ($env:DEVKIT_REF) { $env:DEVKIT_REF } else { "main" }
 $Version = if ($env:DEVKIT_VERSION) { $env:DEVKIT_VERSION } else { "" }
 $Prefix = if ($env:DEVKIT_PREFIX) { $env:DEVKIT_PREFIX } else { Join-Path $HOME ".local\bin" }

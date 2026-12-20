@@ -61,7 +61,8 @@ jobs:
             bun test --timeout=30000
           else
             files=()
-            for file in test/*.test.ts; do
+            for file in test/*.test.ts test/*.test.tsx; do
+              [ -e "$file" ] || continue
               case "$file" in
                 */golden.test.ts) continue ;;
               esac
@@ -280,7 +281,7 @@ jobs:
             echo "- Linux x64, macOS arm64, and Windows x64 single-file binaries"
             echo "- Matching \`.sha256\` sidecars, GitHub SLSA Build Provenance attestations, \`LICENSE\`, \`NOTICE\`, Homebrew \`devkit.rb\`, and Scoop \`devkit.json\`"
             echo
-            echo "> Verify integrity before running: compare the \`.sha256\` sidecar or run \`gh attestation verify <binary> -R pinpols/devkit\`."
+            echo "> Verify integrity before running: compare the \`.sha256\` sidecar or run \`gh attestation verify <binary> -R ${GITHUB_REPOSITORY}\`."
             echo "> If commercial signing Secrets are not configured for this release, macOS/Windows may show an unsigned-binary warning; installing via Homebrew or verifying SHA-256 + SLSA provenance is recommended."
           } > release-notes.md
       - name: Publish release

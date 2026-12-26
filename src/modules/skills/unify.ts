@@ -13,206 +13,61 @@
 import { createHash } from "node:crypto";
 import {
   existsSync,
-  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
-  symlinkSync,
   unlinkSync,
-  writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
-import { expandUser } from "../../core/config.ts";
-import { dirSymlinkType, isMac } from "../../core/platform.ts";
+import { dirname, join, relative } from "node:path";
+import { dirSymlinkType } from "../../core/platform.ts";
 import { assertSafeWritePath } from "../../core/policy.ts";
-import { csvLine, md } from "../../core/report.ts";
-import { run as runCommand } from "../../core/runner.ts";
 import { stampLocal } from "../../core/time.ts";
-import { loadRoots } from "./inventory.ts";
 import { isDir, isFile, isSymlink } from "./pyutil.ts";
+import { writeBackupSummary } from "./unify-report.ts";
+import {
+  defaultCandidateRoots,
+  expandPath,
+  isExcludedSkill,
+  lexists,
+  skillSignature,
+  UnifyAbortError,
+  UnifyKeepError,
+  type UnifyOptions,
+  type UnifyRecord,
+  type UnifyResult,
+  type UnifyStatus,
+  unifyHooks,
+} from "./unify-signature.ts";
 
-export type UnifyStatus =
-  "PLAN" | "OK" | "SHARED" | "KEEP" | "SKIP" | "CONFLICT" | "WARN" | "ERROR";
+export { formatUnifyText } from "./unify-report.ts";
+export {
+  defaultCandidateRoots,
+  isExcludedSkill,
+  skillSignature,
+  type UnifyOptions,
+  type UnifyRecord,
+  type UnifyResult,
+  type UnifyStatus,
+  type UnifyStepPhase,
+  unifyHooks,
+  type XattrState,
+} from "./unify-signature.ts";
 
-export interface UnifyRecord {
-  status: UnifyStatus;
-  path: string;
-  message: string;
-}
-
-export type UnifyStepPhase =
-  "before-signature" | "after-signature" | "before-move" | "after-move" | "after-item";
-
-export interface UnifyOptions {
-  apply?: boolean;
-  master?: string;
-  extra?: string[];
-  roots?: string[];
-  backupBase?: string;
-  home?: string;
-  checkXattr?: boolean;
-  signal?: AbortSignal;
-  /** Optional deterministic hook for tests to trigger cancellation at exact phases. */
-  onStep?: (phase: UnifyStepPhase, target: string) => void | Promise<void>;
-}
-
-export interface UnifyResult {
-  schema_version: "1.0";
-  mode: "apply" | "dry-run";
-  master: string;
-  backup_dir: string | null;
-  counts: Record<string, number>;
-  records: UnifyRecord[];
-  aborted?: boolean;
-  completed?: string[];
-  unexecuted?: string[];
-  exitCode: number;
-}
-
-const EXCLUDED_NAMES = new Set(["codex-primary-runtime", "claude-ban-clean", "claude-cleanup"]);
-
-const EXTRA_LEGACY_ROOTS: readonly string[] = [];
-
-class UnifyKeepError extends Error {}
-class UnifyAbortError extends Error {}
-
-export function isExcludedSkill(name: string): boolean {
-  return (
-    name.startsWith(".") ||
-    name.startsWith("arkcli-") ||
-    name.startsWith("byted-") ||
-    EXCLUDED_NAMES.has(name)
-  );
-}
-
-function lexists(path: string): boolean {
-  try {
-    lstatSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-const IGNORED_XATTRS = new Set(["com.apple.provenance"]);
-
-/** tri-state: an unreadable/timeout result must never be treated as "no attributes". */
-export type XattrState = "present" | "absent" | "unknown";
-
-async function probeExtendedAttributes(root: string, signal?: AbortSignal): Promise<XattrState> {
-  if (!isMac()) return "absent";
-  if (signal?.aborted) throw new UnifyAbortError("操作已中断");
-  try {
-    const res = await runCommand(["xattr", "-r", root], { timeoutMs: 5000, signal });
-    if (signal?.aborted) throw new UnifyAbortError("操作已中断");
-    if (res.code !== 0) return "unknown";
-    for (const raw of res.stdout.split("\n")) {
-      const line = raw.trim();
-      if (!line) continue;
-      const sep = line.lastIndexOf(": ");
-      const attr = sep >= 0 ? line.slice(sep + 2).trim() : line;
-      if (attr && !IGNORED_XATTRS.has(attr)) return "present";
+function recordUnexecuted(
+  realDir: string,
+  entryNames: string[],
+  startIdx: number,
+  unexecuted: string[],
+): void {
+  for (let rest = startIdx; rest < entryNames.length; rest++) {
+    const restTarget = join(realDir, entryNames[rest]!);
+    if (!isExcludedSkill(entryNames[rest]!) && isDir(restTarget) && !isSymlink(restTarget)) {
+      unexecuted.push(restTarget);
     }
-    return "absent";
-  } catch (exc) {
-    if (exc instanceof UnifyAbortError || signal?.aborted) throw new UnifyAbortError("操作已中断");
-    return "unknown";
   }
-}
-
-/** Test seam: lets the suite simulate xattr timeout or Windows EPERM symlink denial. */
-export const unifyHooks = {
-  xattr: probeExtendedAttributes,
-  symlink: (target: string, path: string, type?: "dir" | "file" | "junction") =>
-    symlinkSync(target, path, type),
-  isWindows: () => process.platform === "win32",
-};
-
-export async function skillSignature(
-  root: string,
-  opts: { checkXattr?: boolean; signal?: AbortSignal } = {},
-): Promise<string> {
-  if (opts.signal?.aborted) throw new UnifyAbortError("操作已中断");
-  if (isSymlink(root)) throw new UnifyKeepError("根目录是软链接");
-  const rootStat = lstatSync(root);
-  if (!rootStat.isDirectory()) throw new UnifyKeepError("非目录");
-
-  if (opts.checkXattr !== false) {
-    const xattr = await unifyHooks.xattr(root, opts.signal);
-    if (xattr === "present") throw new UnifyKeepError("存在扩展属性，保留原样");
-    if (xattr === "unknown") throw new UnifyKeepError("扩展属性检查失败，保留原样");
-  }
-
-  const entries: Record<string, unknown> = {};
-  const visit = (dir: string) => {
-    if (opts.signal?.aborted) throw new UnifyAbortError("操作已中断");
-    const names = readdirSync(dir).sort();
-    for (const name of names) {
-      if (opts.signal?.aborted) throw new UnifyAbortError("操作已中断");
-      const full = join(dir, name);
-      const rel = relative(root, full);
-      const st = lstatSync(full);
-      const mode = st.mode & 0o7777;
-      if (st.isSymbolicLink()) {
-        throw new UnifyKeepError(`存在内部软链接: ${rel}`);
-      }
-      if (st.isDirectory()) {
-        entries[rel] = ["dir", mode];
-        visit(full);
-      } else if (st.isFile()) {
-        if (st.nlink !== 1) throw new UnifyKeepError(`存在硬链接: ${rel}`);
-        const hash = createHash("sha256").update(readFileSync(full)).digest("hex");
-        entries[rel] = ["file", mode, hash];
-      } else {
-        throw new UnifyKeepError(`特殊文件: ${rel}`);
-      }
-    }
-  };
-  visit(root);
-  return JSON.stringify([rootStat.mode & 0o7777, entries]);
-}
-
-function expandPath(path: string, home: string): string {
-  if (path === "~") return resolve(home);
-  if (path.startsWith("~/")) return resolve(join(home, path.slice(2)));
-  return resolve(expandUser(path));
-}
-
-export function defaultCandidateRoots(home: string, extra: string[]): string[] {
-  const fromConfig = loadRoots({ home }).map((r) => r.path);
-  const fromLegacy = EXTRA_LEGACY_ROOTS.map((rel) => join(home, rel));
-  const fromExtra = extra.map((p) => expandPath(p, home));
-  return [...fromConfig, ...fromLegacy, ...fromExtra];
-}
-
-function writeBackupSummary(dir: string, res: Omit<UnifyResult, "exitCode">): void {
-  const lines = res.records.map(
-    (r) => `[${r.status}] ${r.path}${r.message ? ` ${r.message}` : ""}`,
-  );
-  writeFileSync(join(dir, "unify.log"), `${lines.join("\n")}\n`, "utf8");
-
-  const summary = [
-    "# DevKit Skills Unify",
-    "",
-    `- 模式：${res.mode}`,
-    `- 主仓库：${md(res.master)}`,
-    `- 备份目录：${md(res.backup_dir ?? "-")}`,
-    "",
-    "| 状态 | 路径 | 说明 |",
-    "|---|---|---|",
-    ...res.records.map((r) => `| ${md(r.status)} | ${md(r.path)} | ${md(r.message)} |`),
-    "",
-  ].join("\n");
-  writeFileSync(join(dir, "summary.md"), summary, "utf8");
-
-  const csvRows = [
-    csvLine(["status", "path", "message"]),
-    ...res.records.map((r) => csvLine([r.status, r.path, r.message])),
-  ];
-  writeFileSync(join(dir, "results.csv"), `\ufeff${csvRows.join("")}`, "utf8");
 }
 
 export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult> {
@@ -325,12 +180,7 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
       const source = join(masterReal, name);
       if (signal?.aborted) {
         aborted = true;
-        for (let rest = idx; rest < entryNames.length; rest++) {
-          const restTarget = join(realDir, entryNames[rest]!);
-          if (!isExcludedSkill(entryNames[rest]!) && isDir(restTarget) && !isSymlink(restTarget)) {
-            unexecuted.push(restTarget);
-          }
-        }
+        recordUnexecuted(realDir, entryNames, idx, unexecuted);
         break;
       }
       try {
@@ -357,16 +207,7 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
         if (signal?.aborted) {
           aborted = true;
           unexecuted.push(target);
-          for (let rest = idx + 1; rest < entryNames.length; rest++) {
-            const restTarget = join(realDir, entryNames[rest]!);
-            if (
-              !isExcludedSkill(entryNames[rest]!) &&
-              isDir(restTarget) &&
-              !isSymlink(restTarget)
-            ) {
-              unexecuted.push(restTarget);
-            }
-          }
+          recordUnexecuted(realDir, entryNames, idx + 1, unexecuted);
           break;
         }
         const sourceSig = await getMasterSig(source);
@@ -375,16 +216,7 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
         if (signal?.aborted) {
           aborted = true;
           unexecuted.push(target);
-          for (let rest = idx + 1; rest < entryNames.length; rest++) {
-            const restTarget = join(realDir, entryNames[rest]!);
-            if (
-              !isExcludedSkill(entryNames[rest]!) &&
-              isDir(restTarget) &&
-              !isSymlink(restTarget)
-            ) {
-              unexecuted.push(restTarget);
-            }
-          }
+          recordUnexecuted(realDir, entryNames, idx + 1, unexecuted);
           break;
         }
         if (sourceSig !== targetSig) {
@@ -426,16 +258,7 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
         if (signal?.aborted) {
           aborted = true;
           unexecuted.push(target);
-          for (let rest = idx + 1; rest < entryNames.length; rest++) {
-            const restTarget = join(realDir, entryNames[rest]!);
-            if (
-              !isExcludedSkill(entryNames[rest]!) &&
-              isDir(restTarget) &&
-              !isSymlink(restTarget)
-            ) {
-              unexecuted.push(restTarget);
-            }
-          }
+          recordUnexecuted(realDir, entryNames, idx + 1, unexecuted);
           break;
         }
 
@@ -452,16 +275,7 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
             }
             aborted = true;
             unexecuted.push(target);
-            for (let rest = idx + 1; rest < entryNames.length; rest++) {
-              const restTarget = join(realDir, entryNames[rest]!);
-              if (
-                !isExcludedSkill(entryNames[rest]!) &&
-                isDir(restTarget) &&
-                !isSymlink(restTarget)
-              ) {
-                unexecuted.push(restTarget);
-              }
-            }
+            recordUnexecuted(realDir, entryNames, idx + 1, unexecuted);
             break;
           }
 
@@ -532,48 +346,4 @@ export async function runUnify(options: UnifyOptions = {}): Promise<UnifyResult>
     ...payload,
     exitCode: aborted ? 130 : (counts.ERROR ?? 0) > 0 ? 3 : 0,
   };
-}
-
-const STATUS_LABELS: ReadonlyArray<[UnifyStatus, string]> = [
-  ["PLAN", "待合并"],
-  ["OK", "已合并"],
-  ["CONFLICT", "冲突保留"],
-  ["SHARED", "已共享"],
-  ["KEEP", "原样保留"],
-  ["SKIP", "跳过"],
-  ["WARN", "警告"],
-  ["ERROR", "错误"],
-];
-
-export function formatUnifyText(res: UnifyResult, opts: { verbose?: boolean } = {}): string {
-  const quiet = new Set<UnifyStatus>(["SKIP", "SHARED", "KEEP"]);
-  const modeLabel = res.mode === "apply" ? "执行（已备份）" : "预演（只读）";
-  const lines: string[] = [`Skills 重复整理 · ${modeLabel}`, `主仓库: ${res.master}`];
-
-  const shown = res.records.filter(
-    (r) => opts.verbose || res.mode === "apply" || !quiet.has(r.status),
-  );
-  if (shown.length > 0) {
-    lines.push("");
-    for (const r of shown) {
-      lines.push(`[${r.status.padEnd(8)}] ${r.path}${r.message ? `  ${r.message}` : ""}`);
-    }
-  }
-
-  const parts = STATUS_LABELS.filter(([k]) => (res.counts[k] ?? 0) > 0).map(
-    ([k, label]) => `${label} ${res.counts[k]}`,
-  );
-  lines.push("");
-  lines.push(`汇总: ${parts.join(" · ") || "无记录"}`);
-  if (res.backup_dir) {
-    lines.push(`备份与报告: ${res.backup_dir}`);
-  } else if (res.mode === "dry-run") {
-    const planCount = res.counts.PLAN ?? 0;
-    lines.push(
-      planCount > 0
-        ? `下一步: 确认无误后执行 devctl skills unify apply --yes（共 ${planCount} 项可合并）`
-        : "状态: 无需合并",
-    );
-  }
-  return lines.join("\n");
 }

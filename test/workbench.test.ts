@@ -454,8 +454,10 @@ describe.skipIf(windows)("pseudo-terminal", () => {
 
     const submit = async (cmd: string, expectedNotice: string) => {
       const m = p.mark;
+      const escaped = cmd.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       await p.type(cmd);
-      await p.waitFor(`❯ ${cmd}`, m);
+      // Allow ANSI color sequences between the prompt glyph and typed text on color TTYs.
+      await p.waitFor(new RegExp(`❯ (?:\\x1b\\[[0-9;?]*[A-Za-z])*${escaped}`), m);
       await p.type("\r");
       await p.waitFor(expectedNotice, m);
     };

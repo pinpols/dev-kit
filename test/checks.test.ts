@@ -170,7 +170,7 @@ test("modules lists the full business module surface", async () => {
   expect(r.code).toBe(0);
   expect(r.out).toContain(
     [
-      "skills: scan/review/isolate/reports/unify/diff/verify",
+      "skills: scan/review/isolate/reports/unify/diff/verify/collisions",
       "backup: verify/list",
       "postgres: doctor",
       "project: doctor/audit",
@@ -179,7 +179,7 @@ test("modules lists the full business module surface", async () => {
       "network: proxy/dns",
       "git: status/worktrees/branches/conflicts/overview",
       "security: permissions/ports/secrets/staged/dotfiles",
-      "agent: list/duplicates/doctor/privacy/mcp/rules/context/drift",
+      "agent: list/duplicates/doctor/privacy/mcp/rules/context/drift/auth/workspaces",
       "package: list/duplicates/runtimes",
     ].join("\n"),
   );

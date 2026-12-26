@@ -1,0 +1,217 @@
+/**
+ * Offline, read-only, zero-plaintext credential & provider inventory across
+ * shell startup files and mainstream AI Coding Agent config files.
+ *
+ * Security invariant: NEVER reads or emits any secret value — only variable
+ * names, provider names, auth kinds (oauth/api/env), line numbers and paths.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { Check } from "../../core/status.ts";
+
+const SHELL_FILES = [
+  ".zshenv",
+  ".zprofile",
+  ".zshrc",
+  ".bash_profile",
+  ".bashrc",
+  ".profile",
+  ".env",
+] as const;
+
+const KEY_NAME_RE =
+  /(?:KEY|TOKEN|SECRET|API|OPENAI|ANTHROPIC|CLAUDE|GEMINI|GOOGLE|DEEPSEEK|KIMI|MOONSHOT|DASHSCOPE|QWEN|ARK|VOLC|ZHIPU|GLM|MINIMAX|OPENROUTER|GROK|XAI|GITHUB|GH_)/i;
+
+const AI_GLOBAL_KEY_RE =
+  /^(?:OPENAI|ANTHROPIC|CLAUDE|GEMINI|GOOGLE_API|DEEPSEEK|KIMI|MOONSHOT|DASHSCOPE|QWEN|ARK|VOLC|ZHIPU|GLM|MINIMAX|OPENROUTER|XAI)_.*(?:KEY|TOKEN|SECRET)$/i;
+
+const EXPORT_LINE_RE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/;
+
+function readJsonSafe(path: string): Record<string, unknown> | null {
+  if (!existsSync(path)) return null;
+  try {
+    const raw = JSON.parse(readFileSync(path, "utf8"));
+    return raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function scanKeyNamesInText(path: string): string[] {
+  if (!existsSync(path)) return [];
+  const names = new Set<string>();
+  try {
+    for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+      const s = line.trim();
+      if (!s || s.startsWith("#")) continue;
+      const m = s.match(/^([A-Za-z0-9_.-]+)\s*[:=]/);
+      if (m?.[1] && KEY_NAME_RE.test(m[1])) names.add(m[1]);
+    }
+  } catch {
+    return [];
+  }
+  return [...names].sort();
+}
+
+function isDict(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function summarizeProviderMap(map: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const [name, value] of Object.entries(map).sort(([a], [b]) => a.localeCompare(b))) {
+    if (!isDict(value)) {
+      out.push(name);
+      continue;
+    }
+    const opts = isDict(value.options) ? value.options : {};
+    const hasCred =
+      Object.keys(value).some((k) => KEY_NAME_RE.test(k)) ||
+      Object.keys(opts).some((k) => KEY_NAME_RE.test(k));
+    out.push(hasCred ? `${name}[含凭据]` : name);
+  }
+  return out;
+}
+
+function summarizeAuthRecords(data: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(data).sort(([a], [b]) => a.localeCompare(b))) {
+    if (isDict(v)) {
+      const kind =
+        typeof v.type === "string"
+          ? v.type
+          : "access" in v || "refresh" in v
+            ? "oauth"
+            : "key" in v || "apiKey" in v
+              ? "api"
+              : "已配置";
+      out.push(`${k}(${kind})`);
+    } else if (v !== null && v !== undefined && v !== "" && KEY_NAME_RE.test(k)) {
+      out.push(`${k}(已设置)`);
+    }
+  }
+  return out;
+}
+
+export function inspectAgentAuth(opts: { home?: string } = {}): Check[] {
+  const home = opts.home ?? (process.env.HOME || homedir());
+  const checks: Check[] = [];
+  let shellAiWarnings = 0;
+  let configuredSources = 0;
+
+  // 1. Shell startup files (variable names only, zero values).
+  for (const rel of SHELL_FILES) {
+    const full = join(home, rel);
+    if (!existsSync(full)) continue;
+    const found: Array<{ name: string; line: number; isAiKey: boolean }> = [];
+    try {
+      const lines = readFileSync(full, "utf8").split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        const s = lines[i]!.trim();
+        if (!s || s.startsWith("#")) continue;
+        const m = s.match(EXPORT_LINE_RE);
+        if (m?.[1] && KEY_NAME_RE.test(m[1])) {
+          found.push({ name: m[1], line: i + 1, isAiKey: AI_GLOBAL_KEY_RE.test(m[1]) });
+        }
+      }
+    } catch {
+      continue;
+    }
+    if (found.length === 0) continue;
+    configuredSources++;
+    const aiKeys = found.filter((f) => f.isAiKey);
+    if (aiKeys.length > 0) shellAiWarnings += aiKeys.length;
+    const list = found.map((f) => `${f.name}(L${f.line})`).join(", ");
+    checks.push({
+      name: `shell:${rel}`,
+      status: aiKeys.length > 0 ? "WARN" : "INFO",
+      detail:
+        aiKeys.length > 0
+          ? `${list}（全局 AI Key 暴露给所有子进程，建议移入各工具专属认证文件）`
+          : list,
+    });
+  }
+
+  // 2. Per-agent auth / provider configs (names + auth kind only).
+  const jsonAuthTargets: Array<{
+    label: string;
+    rel: string;
+    mode: "auth" | "opencode" | "claude";
+  }> = [
+    { label: "OpenCode", rel: ".local/share/opencode/auth.json", mode: "auth" },
+    { label: "OpenCode 配置", rel: ".config/opencode/opencode.json", mode: "opencode" },
+    { label: "Codex", rel: ".codex/auth.json", mode: "auth" },
+    { label: "Claude Code", rel: ".claude/settings.json", mode: "claude" },
+    { label: "Claude OAuth", rel: ".claude/.credentials.json", mode: "auth" },
+    { label: "Pi", rel: ".pi/agent/auth.json", mode: "auth" },
+    { label: "Gemini OAuth", rel: ".gemini/oauth_creds.json", mode: "auth" },
+    { label: "Qwen OAuth", rel: ".qwen/oauth_creds.json", mode: "auth" },
+    { label: "Kimi", rel: ".kimi/config.json", mode: "auth" },
+    { label: "Cursor", rel: ".cursor/auth.json", mode: "auth" },
+  ];
+
+  for (const item of jsonAuthTargets) {
+    const full = join(home, item.rel);
+    if (!existsSync(full)) continue;
+    const data = readJsonSafe(full);
+    if (!data) {
+      checks.push({
+        name: `${item.label} (~/${item.rel})`,
+        status: "WARN",
+        detail: "文件存在但非标准 JSON（已跳过解析）",
+      });
+      continue;
+    }
+    let summary: string[] = [];
+    if (item.mode === "opencode") {
+      if (isDict(data.provider)) summary = summarizeProviderMap(data.provider);
+    } else if (item.mode === "claude") {
+      if (isDict(data.env)) {
+        summary = Object.keys(data.env)
+          .filter((k) => KEY_NAME_RE.test(k))
+          .sort()
+          .map((k) => `env.${k}`);
+      }
+    } else {
+      summary = summarizeAuthRecords(data);
+    }
+    if (summary.length === 0) continue;
+    configuredSources++;
+    checks.push({
+      name: `${item.label} (~/${item.rel})`,
+      status: "OK",
+      detail: summary.join(", "),
+    });
+  }
+
+  const textAuthTargets: Array<{ label: string; rel: string }> = [
+    { label: "DeepSeek Harness", rel: ".dsh/.credentials.yaml" },
+    { label: "Gemini Env", rel: ".gemini/.env" },
+    { label: "Kimi TOML", rel: ".kimi/config.toml" },
+  ];
+  for (const item of textAuthTargets) {
+    const full = join(home, item.rel);
+    if (!existsSync(full)) continue;
+    const keys = scanKeyNamesInText(full);
+    if (keys.length === 0) continue;
+    configuredSources++;
+    checks.push({
+      name: `${item.label} (~/${item.rel})`,
+      status: "OK",
+      detail: keys.join(", "),
+    });
+  }
+
+  const summaryCheck: Check = {
+    name: "agent-auth",
+    status: shellAiWarnings > 0 ? "WARN" : configuredSources > 0 ? "OK" : "INFO",
+    detail:
+      configuredSources === 0
+        ? "未发现已配置的 Shell 或 AI Agent 凭据文件（仅脱敏统计键名，零明文输出）"
+        : `发现 ${configuredSources} 处凭据/Provider 配置 · 全局 Shell AI Key 暴露 ${shellAiWarnings} 项（零明文输出）`,
+  };
+  return [summaryCheck, ...checks];
+}

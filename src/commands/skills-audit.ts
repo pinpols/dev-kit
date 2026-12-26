@@ -8,6 +8,7 @@ import type { Args } from "../core/policy.ts";
 import { resolveReportFormats } from "../core/report.ts";
 import { type Result, result, UsageError } from "../core/result.ts";
 import { runAudit, scanOptions } from "../modules/skills/audit.ts";
+import { inspectSkillCollisions } from "../modules/skills/collisions.ts";
 import { diffSkillRuns, formatSkillsDiffText } from "../modules/skills/diff.ts";
 import { loadRoots } from "../modules/skills/inventory.ts";
 import { isDir, isFile, isSymlink, pyNormPath, sortedUnique } from "../modules/skills/pyutil.ts";
@@ -135,6 +136,14 @@ async function verifySkills(args: Args): Promise<Result> {
   return present(args, checks);
 }
 
+async function collisionsSkills(args: Args): Promise<Result> {
+  const checks = inspectSkillCollisions({
+    extra: [...(args.extra ?? [])],
+    full: Boolean(args.full),
+  });
+  return present(args, checks);
+}
+
 export function registerSkillsScan(add: AddSkillsCommand): void {
   add({
     path: ["skills", "scan"],
@@ -206,5 +215,17 @@ export function registerSkillsDiffVerify(add: AddSkillsCommand): void {
       dbOpt(),
     ],
     handler: verifySkills,
+  });
+
+  add({
+    path: ["skills", "collisions"],
+    summary: "按 Skill 名直查跨 Agent 同名冲突、重复物理副本与内容漂移（只读）",
+    options: [
+      append(["--extra"], "extra", "额外 Skill 根目录", { default: [] }),
+      flag(["--full"], "full", "额外纳入配置的插件目录"),
+      flag(["--plain"], "plain", "纯文本输出", { exclusive: "mode" }),
+      jsonFlag(),
+    ],
+    handler: collisionsSkills,
   });
 }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -386,6 +387,33 @@ test("incomplete rollback reports manual recovery required and preserves quarant
   expect(existsSync(join(quarantine, "payload"))).toBe(true);
   expect(existsSync(join(quarantine, "manifest.json"))).toBe(true);
   // Plan file itself was compensated back to PLANNED.
+  expect(JSON.parse(readFileSync(file, "utf8")).status).toBe("PLANNED");
+  db.close();
+});
+
+test("quarantine cleanup failure after rollback does not claim rolled back cleanly", () => {
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  const { skill, db, plan: make } = setup();
+  const plan = make();
+  const file = planFile(plan.plan_id);
+  const qRoot = join(tmp, "q");
+  const quarantine = join(qRoot, plan.isolation_id);
+
+  // Inject DB failure AND make quarantine root read-only right before rollback cleanup.
+  const realTx = db.transaction.bind(db);
+  db.transaction = ((_fn: () => unknown) => {
+    chmodSync(qRoot, 0o500);
+    throw new Error("simulated db failure");
+  }) as typeof db.transaction;
+  try {
+    expect(() => applyPlan(db, file)).toThrow(/quarantine directory could not be cleaned/);
+  } finally {
+    chmodSync(qRoot, 0o700);
+    db.transaction = realTx;
+  }
+
+  expect(statSync(skill).isDirectory()).toBe(true);
+  expect(existsSync(quarantine)).toBe(true);
   expect(JSON.parse(readFileSync(file, "utf8")).status).toBe("PLANNED");
   db.close();
 });

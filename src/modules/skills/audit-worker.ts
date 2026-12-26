@@ -46,6 +46,8 @@ function findingsFingerprint(result: EngineResult, contentHash: string | null): 
 export interface WorkerArgs {
   adapter: EngineAdapterLike;
   asset: Asset;
+  /** Optional verified immutable snapshot directory for the external scanner to read. */
+  scanPath?: string;
   engine: string;
   artifact: string;
   metaPath: string;
@@ -66,9 +68,12 @@ export const isFile = (p: string): boolean => {
 
 export async function worker(w: WorkerArgs): Promise<EngineResult> {
   const { adapter, asset, engine, artifact, metaPath, probe, timeout } = w;
+  const targetPath = w.scanPath ?? asset.canonical_path;
   let argv: string[] = [];
+  let displayArgv: string[] = [];
   try {
-    argv = adapter.buildArgv(asset.canonical_path, artifact);
+    argv = adapter.buildArgv(targetPath, artifact);
+    displayArgv = w.scanPath ? adapter.buildArgv(asset.canonical_path, artifact) : argv;
   } catch (exc) {
     const message = String((exc as Error)?.message ?? exc);
     return new EngineResult({
@@ -171,7 +176,7 @@ export async function worker(w: WorkerArgs): Promise<EngineResult> {
     rules_fingerprint: probe.rules_fingerprint,
     evidence_path: artifact,
     evidence_sha256: evidenceSha,
-    command: argv,
+    command: displayArgv,
     scan_depth: adapter.describeDepth(),
     content_hash: asset.content_hash,
     stderr: proc.stderr.length ? "[omitted]" : "",
@@ -197,6 +202,15 @@ export async function worker(w: WorkerArgs): Promise<EngineResult> {
       result.completeness = Completeness.FAILED;
       result.completeness_detail = reason;
       if (!result.error) result.error = reason;
+    } else if (w.scanPath) {
+      const [snapHash, snapStatus] = fingerprintTree(w.scanPath);
+      if (snapStatus !== "OK" || snapHash !== asset.content_hash) {
+        contentChanged = true;
+        const reason = "scan snapshot integrity check failed";
+        result.completeness = Completeness.FAILED;
+        result.completeness_detail = reason;
+        if (!result.error) result.error = reason;
+      }
     }
   }
   findingsFingerprint(result, asset.content_hash);

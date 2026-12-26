@@ -279,7 +279,7 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
         }
         return;
       }
-      if (items.length > 0) {
+      if (items.length > 0 && liveBuf === buf) {
         const trimmed = liveBuf.trim();
         const body = trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
         const head = body.split(/\s+/)[0] ?? "";

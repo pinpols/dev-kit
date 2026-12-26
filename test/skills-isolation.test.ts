@@ -277,3 +277,115 @@ test("a second apply of the same plan is refused", () => {
   expect(() => applyPlan(db, planFile(plan.plan_id))).toThrow(/expected PLANNED/);
   db.close();
 });
+
+test("backup failure cleans up quarantine scaffolding so the same plan can be retried", () => {
+  const { skill, db, plan: make } = setup();
+  const plan = make();
+  const file = planFile(plan.plan_id);
+  const quarantine = join(tmp, "q", plan.isolation_id);
+
+  const realCopy = hooks.copyTree;
+  hooks.copyTree = () => {
+    throw new Error("ENOSPC: disk full");
+  };
+  try {
+    expect(() => applyPlan(db, file)).toThrow(/backup failed/);
+  } finally {
+    hooks.copyTree = realCopy;
+  }
+  expect(existsSync(skill)).toBe(true);
+  expect(existsSync(quarantine)).toBe(false);
+  expect(JSON.parse(readFileSync(file, "utf8")).status).toBe("PLANNED");
+
+  // Retry succeeds cleanly once disk space recovers.
+  const applied = applyPlan(db, file);
+  expect(applied.status).toBe("APPLIED");
+  expect(existsSync(skill)).toBe(false);
+  expect(statSync(join(applied.quarantine_path, "payload")).isDirectory()).toBe(true);
+  db.close();
+});
+
+test("backup hash verification failure cleans up quarantine dir and allows retry", () => {
+  const { skill, db, plan: make } = setup();
+  const plan = make();
+  const file = planFile(plan.plan_id);
+  const quarantine = join(tmp, "q", plan.isolation_id);
+
+  const realHash = hooks.currentHash;
+  let calls = 0;
+  hooks.currentHash = (p: string) => {
+    calls++;
+    // First call validates `real` before backup; second validates `backup`.
+    return calls === 2 ? "0".repeat(64) : realHash(p);
+  };
+  try {
+    expect(() => applyPlan(db, file)).toThrow(/backup verification failed/);
+  } finally {
+    hooks.currentHash = realHash;
+  }
+  expect(existsSync(skill)).toBe(true);
+  expect(existsSync(quarantine)).toBe(false);
+
+  const applied = applyPlan(db, file);
+  expect(applied.status).toBe("APPLIED");
+  db.close();
+});
+
+test("SQLite failure during apply rolls back asset, plan file and quarantine so retry succeeds", () => {
+  const { skill, db, plan: make } = setup();
+  const plan = make();
+  const file = planFile(plan.plan_id);
+  const quarantine = join(tmp, "q", plan.isolation_id);
+
+  // Inject a SQLite write failure on UPDATE isolation_records.
+  db.exec(
+    "CREATE TRIGGER fail_iso_update BEFORE UPDATE ON isolation_records BEGIN SELECT RAISE(ABORT, 'injected sqlite failure'); END;",
+  );
+  try {
+    expect(() => applyPlan(db, file)).toThrow(/rolled back cleanly.*injected sqlite failure/);
+  } finally {
+    db.exec("DROP TRIGGER IF EXISTS fail_iso_update;");
+  }
+
+  // Asset, plan file, DB row, and quarantine dir must all be consistent (PLANNED).
+  expect(statSync(skill).isDirectory()).toBe(true);
+  expect(existsSync(quarantine)).toBe(false);
+  expect(JSON.parse(readFileSync(file, "utf8")).status).toBe("PLANNED");
+  const row = db.get<{ status: string }>("SELECT status FROM isolation_records WHERE plan_id = ?", [
+    plan.plan_id,
+  ]);
+  expect(row?.status).toBe("PLANNED");
+
+  // Re-applying the same plan succeeds after the transient DB failure clears.
+  const applied = applyPlan(db, file);
+  expect(applied.status).toBe("APPLIED");
+  expect(existsSync(skill)).toBe(false);
+  db.close();
+});
+
+test("incomplete rollback reports manual recovery required and preserves quarantine manifest", () => {
+  const { skill, db, plan: make } = setup();
+  const plan = make();
+  const file = planFile(plan.plan_id);
+  const quarantine = join(tmp, "q", plan.isolation_id);
+
+  // Simulate another process recreating `skill` after move, right before DB failure triggers rollback.
+  const realTx = db.transaction.bind(db);
+  db.transaction = ((_fn: () => unknown) => {
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, "new.txt"), "occupied");
+    throw new Error("db unavailable");
+  }) as typeof db.transaction;
+  try {
+    expect(() => applyPlan(db, file)).toThrow(/rollback incomplete, manual recovery required/);
+  } finally {
+    db.transaction = realTx;
+  }
+
+  // Quarantine payload and manifest must be preserved for manual recovery.
+  expect(existsSync(join(quarantine, "payload"))).toBe(true);
+  expect(existsSync(join(quarantine, "manifest.json"))).toBe(true);
+  // Plan file itself was compensated back to PLANNED.
+  expect(JSON.parse(readFileSync(file, "utf8")).status).toBe("PLANNED");
+  db.close();
+});

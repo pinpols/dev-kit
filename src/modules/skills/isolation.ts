@@ -12,7 +12,6 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
-  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -49,6 +48,30 @@ export const hooks = {
 };
 
 const currentHash = (path: string): string | null => hooks.currentHash(path);
+
+/** Atomically write UTF-8 text to `targetPath` via a sibling temporary file + rename. */
+function writeFileAtomic(targetPath: string, content: string, mode = 0o600): void {
+  const tmpPath = `${targetPath}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    writeFileSync(tmpPath, content, { encoding: "utf8", mode });
+    try {
+      chmodSync(tmpPath, mode);
+    } catch {}
+    renameSync(tmpPath, targetPath);
+  } catch (error) {
+    try {
+      rmSync(tmpPath, { force: true });
+    } catch {}
+    throw error;
+  }
+}
+
+/** Remove scaffolding created before the original asset was moved. */
+function cleanupPreMoveQuarantine(quarantine: string): void {
+  try {
+    rmSync(quarantine, { recursive: true, force: true });
+  } catch {}
+}
 
 /** str(Path(x)): lexical normalisation, no trailing slash. */
 function pyPath(path: string): string {
@@ -419,6 +442,7 @@ export function applyPlan(
     throw new IsolationError("quarantine destination already exists");
   }
   throwIfAborted(options.signal);
+  const originalPlanRaw = readFileSync(planPath, "utf8");
   const payload = join(quarantine, "payload");
   const manifestPath = join(quarantine, "manifest.json");
   mkdirSync(quarantine, { mode: 0o700 });
@@ -426,9 +450,11 @@ export function applyPlan(
   try {
     hooks.copyTree(real, backup);
   } catch {
+    cleanupPreMoveQuarantine(quarantine);
     throw new IsolationError("backup failed; no move attempted");
   }
   if (currentHash(backup) !== plan.expected_hash || currentHash(real) !== plan.expected_hash) {
+    cleanupPreMoveQuarantine(quarantine);
     throw new IsolationError("backup verification failed; no move attempted");
   }
   // Last abortable boundary: the move below is the single irreversible step.
@@ -436,19 +462,17 @@ export function applyPlan(
   try {
     throwIfAborted(options.signal);
   } catch (error) {
-    try {
-      rmSync(quarantine, { recursive: true, force: true });
-    } catch {}
+    cleanupPreMoveQuarantine(quarantine);
     throw error;
   }
   try {
     renameSync(real, payload);
   } catch (error) {
-    try {
-      rmdirSync(quarantine);
-    } catch {}
+    cleanupPreMoveQuarantine(quarantine);
     throw new IsolationError(`move failed: ${(error as Error).message}`);
   }
+  let planUpdated = false;
+  let dbUpdated = false;
   try {
     if (currentHash(payload) !== plan.expected_hash) {
       throw new IsolationError("content changed during move");
@@ -474,10 +498,10 @@ export function applyPlan(
       applied_at: isoUtc(),
       type: "directory",
     };
-    writeFileSync(manifestPath, pyDumps(manifest, { indent: 2 }), "utf8");
-    chmodSync(manifestPath, 0o600);
+    writeFileAtomic(manifestPath, pyDumps(manifest, { indent: 2 }), 0o600);
     plan.status = "APPLIED";
-    writeFileSync(planPath, pyDumps(plan.toDict(), { indent: 2 }), "utf8");
+    writeFileAtomic(planPath, pyDumps(plan.toDict(), { indent: 2 }), 0o600);
+    planUpdated = true;
     db.transaction(() => {
       db.run(
         "UPDATE isolation_records SET quarantine_path=?, status=?, manifest_path=?," +
@@ -485,14 +509,51 @@ export function applyPlan(
         [quarantine, "APPLIED", manifestPath, isoUtc(), plan.isolation_id],
       );
     });
+    dbUpdated = true;
   } catch (error) {
-    // Best-effort rollback: put the payload back only if the original path is
-    // still free. If rollback fails, leave the manifest for manual work.
+    // Compensating rollback: move payload back only if original path is free,
+    // restore the plan file and DB row if already updated, and clean up the
+    // quarantine scaffolding only when every step rolled back cleanly.
+    let payloadRestored = false;
     try {
-      if (resolved(real) === real && !exists(real) && !isSymlink(real)) renameSync(payload, real);
+      if (resolved(real) === real && !exists(real) && !isSymlink(real) && exists(payload)) {
+        renameSync(payload, real);
+        payloadRestored = exists(real) && !exists(payload);
+      }
     } catch {}
+
+    let planRestored = !planUpdated;
+    if (planUpdated) {
+      plan.status = "PLANNED";
+      try {
+        writeFileAtomic(planPath, originalPlanRaw, 0o600);
+        planRestored = true;
+      } catch {}
+    }
+
+    let dbRestored = !dbUpdated;
+    if (dbUpdated) {
+      try {
+        db.transaction(() => {
+          db.run(
+            "UPDATE isolation_records SET status=?, manifest_path=?, updated_at=? WHERE isolation_id=?",
+            ["PLANNED", planPath, isoUtc(), plan.isolation_id],
+          );
+        });
+        dbRestored = true;
+      } catch {}
+    }
+
+    if (payloadRestored && planRestored && dbRestored) {
+      cleanupPreMoveQuarantine(quarantine);
+      throw new IsolationError(`apply failed; rolled back cleanly: ${(error as Error).message}`);
+    }
+    const pending: string[] = [];
+    if (!payloadRestored) pending.push("asset still in quarantine payload");
+    if (!planRestored) pending.push("plan file could not be restored to PLANNED");
+    if (!dbRestored) pending.push("database row could not be restored to PLANNED");
     throw new IsolationError(
-      `apply failed and was rolled back when possible: ${(error as Error).message}`,
+      `apply failed; rollback incomplete, manual recovery required (${pending.join("; ")}): ${(error as Error).message}`,
     );
   }
   return {

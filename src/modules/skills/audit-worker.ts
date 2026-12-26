@@ -11,7 +11,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync
 import { dirname } from "node:path";
 import { pyDumps } from "./cache.ts";
 import type { EngineAdapterLike, EngineProbe } from "./engines.ts";
-import type { Asset } from "./inventory.ts";
+import { type Asset, fingerprintTree } from "./inventory.ts";
 import { Completeness, EngineResult, TaskStatus } from "./models.ts";
 import type { RunFn } from "./runner.ts";
 
@@ -183,6 +183,22 @@ export async function worker(w: WorkerArgs): Promise<EngineResult> {
     result.completeness = Completeness.FAILED;
     result.error = `cannot read artifact: ${readError}`;
   }
+  let contentChanged = false;
+  let postScanHash: string | null = null;
+  if (asset.content_hash !== null && asset.fingerprint_status === "OK") {
+    const [afterHash, afterStatus, afterErr] = fingerprintTree(asset.canonical_path);
+    postScanHash = afterHash;
+    if (afterStatus !== "OK" || afterHash !== asset.content_hash) {
+      contentChanged = true;
+      const reason =
+        afterStatus !== "OK"
+          ? `asset changed during scan (${afterStatus}${afterErr ? `: ${afterErr}` : ""})`
+          : "asset content changed during scan (fingerprint mismatch)";
+      result.completeness = Completeness.FAILED;
+      result.completeness_detail = reason;
+      if (!result.error) result.error = reason;
+    }
+  }
   findingsFingerprint(result, asset.content_hash);
   writeMeta(metaPath, {
     engine,
@@ -196,6 +212,7 @@ export async function worker(w: WorkerArgs): Promise<EngineResult> {
     stdout_bytes: proc.stdout.length,
     status: result.status,
     completeness: result.completeness,
+    ...(contentChanged ? { content_changed: true, post_scan_hash: postScanHash } : {}),
   });
   return result;
 }

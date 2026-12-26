@@ -57,12 +57,36 @@ devctl agent context                                # 统计各 Agent 开局指�
 devctl security ports                               # 监听端口与 0.0.0.0 / :: 暴露面
 ```
 
-**从源码安装、本地 pre-commit hook 或预演卸载**
+**从源码安装、本地 pre-commit hook 或便捷卸载**
 
 ```sh
 scripts/install.sh --build       # 安装依赖、编译单文件并部署到 ~/.local/bin/devctl
 scripts/install-hooks.sh         # 可选：安装零依赖本地 pre-commit hook（lint + 暂存区防泄露）
 scripts/uninstall.sh --dry-run   # 预演将移除的文件（仅按 .devkit-manifest 校验哈希）
+scripts/uninstall.sh --purge --yes  # 卸载并一并清理 ~/.config/devkit、~/.cache/devkit 与运行库（自动保留非空 quarantine/）
+```
+
+**免源码远程一键卸载（macOS / Linux）**
+
+```sh
+# 1. 先只读预演（含配置/缓存/数据目录）
+curl -fsSL https://raw.githubusercontent.com/pinpols/dev-kit/main/scripts/uninstall.sh | bash -s -- --dry-run --purge
+
+# 2. 仅卸载 devctl 入口（默认保留本地配置、SQLite 库与隔离区）
+curl -fsSL https://raw.githubusercontent.com/pinpols/dev-kit/main/scripts/uninstall.sh | bash
+
+# 3. 彻底卸载并清理 DevKit 数据（非空 quarantine/ 仍会自动保留防误删）
+curl -fsSL https://raw.githubusercontent.com/pinpols/dev-kit/main/scripts/uninstall.sh | bash -s -- --purge --yes
+```
+
+**免源码远程卸载（Windows PowerShell）**
+
+```powershell
+$u = Join-Path $env:TEMP "devkit-uninstall.ps1"
+irm https://raw.githubusercontent.com/pinpols/dev-kit/main/scripts/uninstall.ps1 -OutFile $u
+pwsh -File $u -DryRun -Purge   # 先预演
+pwsh -File $u -Purge -Yes      # 确认卸载并清理数据（非空 quarantine\ 自动保留）
+Remove-Item $u
 ```
 
 ## 为什么做 DevKit

@@ -105,9 +105,11 @@ Remove-Item $u
 | `devctl skills scan` | 跨 Agent 发现 Skills，支持双引擎扫描（Cisco Skill Scanner + NVIDIA SkillSpector）、行为分析、内容去重与 SQLite 增量缓存 |
 | `devctl skills diff` / `verify` | 对比两次历史扫描的新增/消除风险与升降级；处置后复核隔离完整性、残留副本与软链健康度 |
 | `devctl skills unify check / apply` | 盘点多端重复 Skills，只读预演后经 `--yes` 备份并收敛为主仓库绝对软链 |
+| `devctl skills collisions` | 按 Skill 名直查跨 Agent 同名冲突、重复物理副本与内容漂移（附各副本修改时间与哈希） |
 | `devctl skills review set / list` | 按规则指纹记录人工复核结论（误报 / 已确认 / 备注） |
 | `devctl skills isolate plan / apply / restore` | 可恢复隔离：先计划、校验 SHA-256、再显式 `--yes` 移动，绝不提供直接删除 |
 | `devctl agent mcp` / `rules` | 跨 Agent 盘点 MCP（命令可用性、未锁版本 `npx`/`uvx` 动态拉取、明文凭据键脱敏）与全局指令 / Hooks / 放行策略 |
+| `devctl agent auth` / `workspaces` | 离线脱敏盘点 Shell 与各 Agent 已配置 Provider / OAuth / API Key（零明文）；巡检 OpenCode / Claude / Codex 失效项目目录、重复记录与误开 `$HOME`/配置目录 |
 | `devctl agent context` / `drift` | 统计各 Agent 开局指令与 Skills 占用体积及估算 Token；`--snapshot` 导出脱敏基线、`--baseline` 离线比对漂移 |
 | `devctl agent doctor` / `privacy` | 并发探测 CLI 版本与配置目录健康度，离线核查遥测/隐私退出配置证据（未知绝不标已关闭） |
 

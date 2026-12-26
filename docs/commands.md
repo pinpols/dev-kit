@@ -91,7 +91,7 @@ sleep_seconds = 8     # 无操作入睡秒数（1..600）
 
 | 模块 | 可用操作 | 边界 |
 |---|---|---|
-| agent | `list`、`duplicates`、`doctor`、`privacy`、`mcp`、`rules`、`context`、`drift [--baseline FILE] [--snapshot]` | 查 PATH 目标/重复安装、离线 CLI 版本与配置目录健康度、遥测/隐私配置证据、MCP Server（含未锁版本动态拉取与明文凭据键检测）、全局指令/Hooks/放行策略、开局上下文体积与估算 Token 及配置基线漂移（`--snapshot` 导出脱敏基线 JSON） |
+| agent | `list`、`duplicates`、`doctor`、`privacy`、`mcp`、`rules`、`context`、`drift [--baseline FILE] [--snapshot]`、`auth`、`workspaces` | 查 PATH 目标/重复安装、离线 CLI 版本与配置目录健康度、遥测/隐私配置证据、MCP Server（含未锁版本动态拉取与明文凭据键检测）、全局指令/Hooks/放行策略、开局上下文体积与估算 Token、配置基线漂移、Shell 与各 Agent 凭据/Provider 脱敏总览（零明文）及历史项目失效目录/重复/异常根路径盘点 |
 | package | `list`、`duplicates`、`runtimes` | 预设命令 PATH 目标与重复安装（shim 单列），以及 Node/Bun/Python/uv/npm/pnpm 多运行时版本与 PATH 遮蔽冲突检查 |
 | git | `status`、`worktrees`、`branches`、`conflicts`、`overview`（均支持 `--root DIR`） | 统计 worktree 归属/失效状态、本地分支差异、进行中合并/变基与未解决冲突及多项目未提交/未推送总览，不 fetch，不修改仓库 |
 | security | `permissions`、`ports [--port N]`、`secrets [--root DIR]`、`staged [--root DIR]`、`dotfiles` | 检查 DevKit 目录权限、本机监听 TCP 端口（支持 `--port` 精准过滤与进程命令行）、离线明文凭据扫描、Git 暂存区防误提交扫描与敏感 dotfiles（`~/.ssh` / `.npmrc` / `.netrc` / `.gitconfig`）权限及凭据线索 |

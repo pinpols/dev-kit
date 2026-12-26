@@ -4,6 +4,7 @@ import { type CommandSpec, flag, int, modeOptions, reportOptions, str } from "..
 import type { Args } from "../core/policy.ts";
 import { result } from "../core/result.ts";
 import type { Check } from "../core/status.ts";
+import { inspectAgentAuth } from "../modules/agent/auth.ts";
 import { inspectAgentContext } from "../modules/agent/context.ts";
 import { buildAgentSnapshot, inspectAgentDrift } from "../modules/agent/drift.ts";
 import {
@@ -13,6 +14,7 @@ import {
   inspectPrivacy,
   inspectRules,
 } from "../modules/agent/inspect.ts";
+import { inspectAgentWorkspaces } from "../modules/agent/workspaces.ts";
 import { listBackups, verify } from "../modules/backup/inspect.ts";
 import {
   branches as gitBranches,
@@ -157,6 +159,14 @@ const CHECKS: Record<string, [string, Record<string, Op>]> = {
       drift: {
         fn: (args) => inspectAgentDrift(args),
         doc: "离线对比当前 Agent MCP/规则配置与基线快照的漂移情况",
+      },
+      auth: {
+        fn: () => inspectAgentAuth(),
+        doc: "离线脱敏盘点 Shell 与各 AI Agent 已配置的 Provider / OAuth / API Key（零明文输出）",
+      },
+      workspaces: {
+        fn: () => inspectAgentWorkspaces(),
+        doc: "离线只读盘点 OpenCode / Claude Code / Codex 历史项目中的失效目录、重复与异常根路径",
       },
     },
   ],

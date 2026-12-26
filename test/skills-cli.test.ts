@@ -317,6 +317,7 @@ test("registry mirrors the Python registration", () => {
     "unify",
     "diff",
     "verify",
+    "collisions",
   ]);
   expect([...reg.find(["skills", "review"])!.children.keys()]).toEqual(["list", "set"]);
   expect([...reg.find(["skills", "isolate"])!.children.keys()]).toEqual([

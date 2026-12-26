@@ -8,6 +8,8 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -334,4 +336,100 @@ test("no_db runs without cache or db file", async () => {
   });
   expect(run.cache_enabled).toBe(false);
   expect(existsSync(join(tmp, "db.sqlite"))).toBe(false);
+});
+
+test("mutating asset content during scan marks run incomplete and forbids caching", async () => {
+  const root = join(tmp, "root");
+  const skill = makeSkillTree(root, "demo", "original body\n");
+  const skillMd = join(skill, "SKILL.md");
+  const original = readFileSync(skillMd, "utf8");
+  const inner = writer("cisco_clean.json");
+  const mutating: RunFn = async (argv, opts) => {
+    writeFileSync(skillMd, `${original}\n# mutated mid-scan\n`);
+    return inner(argv, opts);
+  };
+  const run1 = await runAudit(options(root), {
+    runFn: mutating,
+    adapters: { cisco: new FakeAdapter("cisco", "Cisco fake") },
+  });
+  expect(run1.skills[0]?.verdict).toBe(Verdict.AUDIT_INCOMPLETE);
+  expect(run1.skills[0]?.engines.cisco?.completeness).toBe(Completeness.FAILED);
+  expect(run1.skills[0]?.incomplete_reasons.join(" ")).toMatch(/changed during scan/i);
+  expect(count("scan_cache")).toBe(0);
+
+  // Restoring the original content must NOT hit any poisoned cache entry.
+  writeFileSync(skillMd, original);
+  let ranAgain = 0;
+  const run2 = await runAudit(options(root), {
+    runFn: async (argv, opts) => {
+      ranAgain++;
+      return inner(argv, opts);
+    },
+    adapters: { cisco: new FakeAdapter("cisco", "Cisco fake") },
+  });
+  expect(ranAgain).toBe(1);
+  expect(run2.cache_hits).toBe(0);
+  expect(run2.skills[0]?.verdict).toBe(Verdict.NO_RISK_REPORTED);
+  expect(count("scan_cache")).toBe(1);
+});
+
+test("deleting or replacing asset with symlink during scan marks incomplete and skips cache", async () => {
+  const root = join(tmp, "root");
+  const skillDel = makeSkillTree(root, "del-me", "body 1\n");
+  const skillSym = makeSkillTree(root, "sym-me", "body 2\n");
+  const outside = join(tmp, "outside.txt");
+  writeFileSync(outside, "external\n");
+  const inner = writer("cisco_clean.json");
+  const tampering: RunFn = async (argv, opts) => {
+    const target = argv[1] as string;
+    if (target === skillDel) {
+      rmSync(skillDel, { recursive: true, force: true });
+    } else if (target === skillSym) {
+      unlinkSync(join(skillSym, "SKILL.md"));
+      symlinkSync(outside, join(skillSym, "SKILL.md"));
+    }
+    return inner(argv, opts);
+  };
+  const run = await runAudit(options(root), {
+    runFn: tampering,
+    adapters: { cisco: new FakeAdapter("cisco", "Cisco fake") },
+  });
+  expect(run.skills.length).toBe(2);
+  for (const s of run.skills) {
+    expect(s.verdict).toBe(Verdict.AUDIT_INCOMPLETE);
+    expect(s.engines.cisco?.completeness).toBe(Completeness.FAILED);
+  }
+  expect(count("scan_cache")).toBe(0);
+});
+
+test("dual-engine scan invalidates both engines when asset mutates then reverts mid-scan", async () => {
+  const root = join(tmp, "root");
+  const skill = makeSkillTree(root, "dual", "stable body\n");
+  const skillMd = join(skill, "SKILL.md");
+  const original = readFileSync(skillMd, "utf8");
+  const ciscoWriter = writer("cisco_clean.json");
+  const nvidiaWriter = writer("nvidia_clean.json");
+  const runFn: RunFn = async (argv, opts) => {
+    const bin = argv[0] as string;
+    if (bin === "fake-cisco") {
+      // Mutate during first engine
+      writeFileSync(skillMd, `${original}\n# transient mutation\n`);
+      return ciscoWriter(argv, opts);
+    }
+    // Revert back to original before second engine finishes
+    writeFileSync(skillMd, original);
+    return nvidiaWriter(argv, opts);
+  };
+  const run = await runAudit(options(root, { engines: ["cisco", "nvidia"], jobs: 1 }), {
+    runFn,
+    adapters: {
+      cisco: new FakeAdapter("cisco", "Cisco fake"),
+      nvidia: new FakeAdapter("nvidia", "Nvidia fake"),
+    },
+  });
+  const s = run.skills[0]!;
+  expect(s.verdict).toBe(Verdict.AUDIT_INCOMPLETE);
+  expect(s.engines.cisco?.completeness).toBe(Completeness.FAILED);
+  expect(s.engines.nvidia?.completeness).toBe(Completeness.FAILED);
+  expect(count("scan_cache")).toBe(0);
 });

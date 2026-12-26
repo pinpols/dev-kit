@@ -16,7 +16,7 @@ import {
   sourceContextHash,
 } from "./cache.ts";
 import type { EngineAdapterLike, EngineProbe } from "./engines.ts";
-import type { Asset } from "./inventory.ts";
+import { type Asset, fingerprintTree } from "./inventory.ts";
 import { Completeness, EngineResult, TaskStatus } from "./models.ts";
 import { isOsError } from "./pyutil.ts";
 import type { RunFn } from "./runner.ts";
@@ -185,6 +185,48 @@ export async function collectEngineResults(
       results.set(taskKey(asset.asset_id, engine), result);
       progress?.("engine_done", { skill: asset.name, engine, result });
     });
+  }
+
+  // Re-verify each asset's fingerprint across all engines after collection.
+  // If an asset mutated during scanning (even if reverted before another engine
+  // finished), downgrade every engine result for that asset and forbid caching.
+  if (!interrupted) {
+    for (const asset of assets) {
+      if (asset.content_hash === null || asset.fingerprint_status !== "OK") continue;
+      let driftReason = "";
+      for (const engine of Object.keys(adapterMap)) {
+        const res = results.get(taskKey(asset.asset_id, engine));
+        if (res?.completeness_detail.startsWith("asset ")) {
+          driftReason = res.completeness_detail;
+          break;
+        }
+      }
+      if (!driftReason) {
+        const [afterHash, afterStatus, afterErr] = fingerprintTree(asset.canonical_path);
+        if (afterStatus !== "OK" || afterHash !== asset.content_hash) {
+          driftReason =
+            afterStatus !== "OK"
+              ? `asset changed during scan (${afterStatus}${afterErr ? `: ${afterErr}` : ""})`
+              : "asset content changed during scan (fingerprint mismatch)";
+        }
+      }
+      if (!driftReason) continue;
+      for (const engine of Object.keys(adapterMap)) {
+        const k = taskKey(asset.asset_id, engine);
+        cacheInputs.delete(k);
+        const res = results.get(k);
+        if (!res) continue;
+        if (res.cache_hit) {
+          res.cache_hit = false;
+          cache.hits = Math.max(0, cache.hits - 1);
+        }
+        if (res.status !== TaskStatus.MISSING_ENGINE) {
+          res.completeness = Completeness.FAILED;
+          res.completeness_detail = driftReason;
+          if (!res.error) res.error = driftReason;
+        }
+      }
+    }
   }
 
   // Any task that never produced a result (interrupt/cancel) is explicitly

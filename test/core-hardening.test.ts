@@ -30,6 +30,10 @@ test("sanitizeEnv strips credentials and linker/runtime injection vars", () => {
     DYLD_INSERT_LIBRARIES: "/tmp/evil.dylib",
     LD_PRELOAD: "/tmp/evil.so",
     NODE_OPTIONS: "--require /tmp/evil.js",
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "core.fsmonitor",
+    GIT_CONFIG_VALUE_0: "/tmp/evil",
+    GIT_CONFIG_PARAMETERS: "'core.sshCommand=evil'",
     CUSTOM_SAFE_FLAG: "1",
   });
   expect(cleaned.PATH).toBe("/usr/bin:/bin");
@@ -41,6 +45,10 @@ test("sanitizeEnv strips credentials and linker/runtime injection vars", () => {
   expect(cleaned.DYLD_INSERT_LIBRARIES).toBeUndefined();
   expect(cleaned.LD_PRELOAD).toBeUndefined();
   expect(cleaned.NODE_OPTIONS).toBeUndefined();
+  expect(cleaned.GIT_CONFIG_COUNT).toBeUndefined();
+  expect(cleaned.GIT_CONFIG_KEY_0).toBeUndefined();
+  expect(cleaned.GIT_CONFIG_VALUE_0).toBeUndefined();
+  expect(cleaned.GIT_CONFIG_PARAMETERS).toBeUndefined();
 });
 
 test("runner does not leak secret env vars to child processes by default", async () => {

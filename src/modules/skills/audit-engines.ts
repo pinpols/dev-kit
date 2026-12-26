@@ -5,7 +5,9 @@
  *
  * No terminal I/O and no report writing: callers pass a progress callback.
  */
-import { join } from "node:path";
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import type { ProgressFn, ScanOptions } from "./audit.ts";
 import { CacheCopyError, copyEvidence, worker, writeMeta } from "./audit-worker.ts";
 import {
@@ -144,70 +146,141 @@ export async function collectEngineResults(
   }
 
   let interrupted = false;
-  if (pending.length) {
-    await pool(pending, options.jobs, async ([asset, engine, , artifact, metaPath]) => {
-      if (signal?.aborted) {
-        interrupted = true;
-        return;
+  let snapRoot: string | null = null;
+  const snapshotByAsset = new Map<string, string>();
+  const snapshotFailed = new Map<string, string>();
+
+  try {
+    if (pending.length) {
+      // Build verified immutable snapshots for cacheable assets (`content_hash` + `OK`,
+      // guaranteed symlink-free by `fingerprintTree`) so transient mid-scan edits and
+      // reverts on the live directory can never feed unverified bytes into scanners.
+      const pendingAssets = new Map<string, Asset>();
+      for (const [asset] of pending) {
+        if (asset.content_hash !== null && asset.fingerprint_status === "OK") {
+          pendingAssets.set(asset.asset_id, asset);
+        }
       }
-      const adapter = adapterMap[engine]!;
-      let result: EngineResult;
+      if (pendingAssets.size > 0) {
+        snapRoot = mkdtempSync(join(tmpdir(), "devkit-scan-snap-"));
+        for (const [assetId, asset] of pendingAssets) {
+          const destParent = join(snapRoot, assetId);
+          const dest = join(destParent, basename(asset.canonical_path) || assetId);
+          try {
+            mkdirSync(destParent, { recursive: true, mode: 0o700 });
+            cpSync(asset.canonical_path, dest, { recursive: true, verbatimSymlinks: true });
+            const [snapHash, snapStatus, snapErr] = fingerprintTree(dest);
+            if (snapStatus !== "OK" || snapHash !== asset.content_hash) {
+              snapshotFailed.set(
+                assetId,
+                snapStatus !== "OK"
+                  ? `asset changed during snapshot (${snapStatus}${snapErr ? `: ${snapErr}` : ""})`
+                  : "asset content changed during snapshot (fingerprint mismatch)",
+              );
+            } else {
+              snapshotByAsset.set(assetId, dest);
+            }
+          } catch (exc) {
+            snapshotFailed.set(
+              assetId,
+              `asset snapshot failed: ${(exc as Error)?.message ?? String(exc)}`,
+            );
+          }
+        }
+      }
+
+      await pool(pending, options.jobs, async ([asset, engine, , artifact, metaPath]) => {
+        if (signal?.aborted) {
+          interrupted = true;
+          return;
+        }
+        const adapter = adapterMap[engine]!;
+        const snapErr = snapshotFailed.get(asset.asset_id);
+        if (snapErr) {
+          const result = new EngineResult({
+            engine,
+            display_name: adapter.display_name,
+            status: TaskStatus.EXIT_ERROR,
+            completeness: Completeness.FAILED,
+            completeness_detail: snapErr,
+            error: snapErr,
+          });
+          results.set(taskKey(asset.asset_id, engine), result);
+          progress?.("engine_done", { skill: asset.name, engine, result });
+          return;
+        }
+        let result: EngineResult;
+        try {
+          result = await worker({
+            adapter,
+            asset,
+            scanPath: snapshotByAsset.get(asset.asset_id),
+            engine,
+            artifact,
+            metaPath,
+            probe: probes[engine]!,
+            timeout: options.timeout,
+            runDir,
+            runFn,
+            signal,
+          });
+        } catch (exc) {
+          // worker bug must not kill the report
+          const message = `worker error: ${(exc as Error)?.message ?? exc}`;
+          result = new EngineResult({
+            engine,
+            display_name: adapter.display_name,
+            status: TaskStatus.EXIT_ERROR,
+            completeness: Completeness.FAILED,
+            completeness_detail: message,
+            error: message,
+          });
+        }
+        if (signal?.aborted) {
+          // The interrupted result is never trusted, cached or recorded.
+          interrupted = true;
+          return;
+        }
+        results.set(taskKey(asset.asset_id, engine), result);
+        progress?.("engine_done", { skill: asset.name, engine, result });
+      });
+    }
+  } finally {
+    if (snapRoot) {
       try {
-        result = await worker({
-          adapter,
-          asset,
-          engine,
-          artifact,
-          metaPath,
-          probe: probes[engine]!,
-          timeout: options.timeout,
-          runDir,
-          runFn,
-          signal,
-        });
-      } catch (exc) {
-        // worker bug must not kill the report
-        const message = `worker error: ${(exc as Error)?.message ?? exc}`;
-        result = new EngineResult({
-          engine,
-          display_name: adapter.display_name,
-          status: TaskStatus.EXIT_ERROR,
-          completeness: Completeness.FAILED,
-          completeness_detail: message,
-          error: message,
-        });
-      }
-      if (signal?.aborted) {
-        // The interrupted result is never trusted, cached or recorded.
-        interrupted = true;
-        return;
-      }
-      results.set(taskKey(asset.asset_id, engine), result);
-      progress?.("engine_done", { skill: asset.name, engine, result });
-    });
+        rmSync(snapRoot, { recursive: true, force: true });
+      } catch {}
+    }
   }
 
-  // Re-verify each asset's fingerprint across all engines after collection.
-  // If an asset mutated during scanning (even if reverted before another engine
-  // finished), downgrade every engine result for that asset and forbid caching.
+  // Re-verify EVERY physical copy (canonical_path + deduplicated copies) across all
+  // engines after collection. If any copy mutated or disappeared during scanning,
+  // downgrade every engine result for that asset and forbid caching.
   if (!interrupted) {
     for (const asset of assets) {
       if (asset.content_hash === null || asset.fingerprint_status !== "OK") continue;
-      let driftReason = "";
-      for (const engine of Object.keys(adapterMap)) {
-        const res = results.get(taskKey(asset.asset_id, engine));
-        if (res?.completeness_detail.startsWith("asset ")) {
-          driftReason = res.completeness_detail;
-          break;
+      let driftReason = snapshotFailed.get(asset.asset_id) ?? "";
+      if (!driftReason) {
+        for (const engine of Object.keys(adapterMap)) {
+          const res = results.get(taskKey(asset.asset_id, engine));
+          if (res?.completeness_detail.startsWith("asset ")) {
+            driftReason = res.completeness_detail;
+            break;
+          }
         }
       }
       if (!driftReason) {
-        const [afterHash, afterStatus, afterErr] = fingerprintTree(asset.canonical_path);
-        if (afterStatus !== "OK" || afterHash !== asset.content_hash) {
-          driftReason =
-            afterStatus !== "OK"
-              ? `asset changed during scan (${afterStatus}${afterErr ? `: ${afterErr}` : ""})`
-              : "asset content changed during scan (fingerprint mismatch)";
+        const physicalCopies = new Set<string>([asset.canonical_path, ...asset.copies]);
+        for (const copyPath of physicalCopies) {
+          const [afterHash, afterStatus, afterErr] = fingerprintTree(copyPath);
+          if (afterStatus !== "OK" || afterHash !== asset.content_hash) {
+            const label = copyPath === asset.canonical_path ? "asset" : `copy (${copyPath})`;
+            driftReason =
+              afterStatus !== "OK"
+                ? `${label} changed during scan (${afterStatus}${afterErr ? `: ${afterErr}` : ""})`
+                : `${label} content changed during scan (fingerprint mismatch)`;
+            break;
+          }
         }
       }
       if (!driftReason) continue;

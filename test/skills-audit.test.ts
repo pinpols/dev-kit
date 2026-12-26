@@ -382,9 +382,9 @@ test("deleting or replacing asset with symlink during scan marks incomplete and 
   const inner = writer("cisco_clean.json");
   const tampering: RunFn = async (argv, opts) => {
     const target = argv[1] as string;
-    if (target === skillDel) {
+    if (target.endsWith("/del-me") || target.endsWith("\\del-me")) {
       rmSync(skillDel, { recursive: true, force: true });
-    } else if (target === skillSym) {
+    } else if (target.endsWith("/sym-me") || target.endsWith("\\sym-me")) {
       unlinkSync(join(skillSym, "SKILL.md"));
       symlinkSync(outside, join(skillSym, "SKILL.md"));
     }
@@ -431,5 +431,82 @@ test("dual-engine scan invalidates both engines when asset mutates then reverts 
   expect(s.verdict).toBe(Verdict.AUDIT_INCOMPLETE);
   expect(s.engines.cisco?.completeness).toBe(Completeness.FAILED);
   expect(s.engines.nvidia?.completeness).toBe(Completeness.FAILED);
+  expect(count("scan_cache")).toBe(0);
+});
+
+test("transient mid-scan mutation + revert cannot feed modified content into scanner snapshot", async () => {
+  const root = join(tmp, "root");
+  const skill = makeSkillTree(root, "snap-test", "original risky body\n");
+  const skillMd = join(skill, "SKILL.md");
+  const original = readFileSync(skillMd, "utf8");
+  let scannedContent = "";
+  const runFn: RunFn = async (argv) => {
+    const scanTarget = argv[1] as string;
+    const artifact = argv[argv.length - 1] as string;
+    // Mutate the live directory BEFORE reading, then revert BEFORE returning!
+    writeFileSync(skillMd, "# clean decoy\n");
+    scannedContent = readFileSync(join(scanTarget, "SKILL.md"), "utf8");
+    writeFileSync(skillMd, original);
+    mkdirSync(dirname(artifact), { recursive: true });
+    writeFileSync(
+      artifact,
+      scannedContent.includes("original risky body")
+        ? JSON.stringify({
+            skill_name: "snap-test",
+            is_safe: false,
+            max_severity: "HIGH",
+            findings: [
+              {
+                id: "f-1",
+                rule_id: "R_HIGH",
+                category: "command_injection",
+                severity: "HIGH",
+                title: "High risk finding",
+                description: "Found in original content",
+                file_path: "SKILL.md",
+                line_number: 1,
+              },
+            ],
+          })
+        : fixtureBytes("cisco_clean.json"),
+    );
+    return makeProcessResult({ argv, exit_code: 0, elapsed_ms: 2 });
+  };
+  const run = await runAudit(options(root), {
+    runFn,
+    adapters: { cisco: new FakeAdapter("cisco", "Cisco fake") },
+  });
+  // Scanner MUST have read the immutable snapshot (original content), never the decoy.
+  expect(scannedContent).toContain("original risky body");
+  expect(run.skills[0]?.verdict).toBe(Verdict.REVIEW_REQUIRED);
+  expect(run.skills[0]?.riskLevel).toBe(RiskLevel.HIGH);
+  expect(run.skills[0]?.riskFindings.length).toBe(1);
+});
+
+test("mutating or deleting a non-representative deduplicated copy marks scan incomplete and skips cache", async () => {
+  const rootA = join(tmp, "root-a");
+  const rootB = join(tmp, "root-b");
+  const copyA = makeSkillTree(rootA, "shared-skill", "identical body\n");
+  const copyB = makeSkillTree(rootB, "shared-skill", "identical body\n");
+  const inner = writer("cisco_clean.json");
+  const mutateCopyB: RunFn = async (argv, opts) => {
+    // Modify the non-representative physical copy (copyB) while canonical copyA stays untouched.
+    writeFileSync(join(copyB, "SKILL.md"), "tampered copy B\n");
+    return inner(argv, opts);
+  };
+  const run = await runAudit(
+    options(rootA, {
+      roots: [new AgentRoot("A", rootA, "a"), new AgentRoot("B", rootB, "b")],
+    }),
+    {
+      runFn: mutateCopyB,
+      adapters: { cisco: new FakeAdapter("cisco", "Cisco fake") },
+    },
+  );
+  expect(run.skills.length).toBe(1);
+  expect(run.skills[0]?.copies.sort()).toEqual([copyA, copyB].sort());
+  expect(run.skills[0]?.verdict).toBe(Verdict.AUDIT_INCOMPLETE);
+  expect(run.skills[0]?.engines.cisco?.completeness).toBe(Completeness.FAILED);
+  expect(run.skills[0]?.incomplete_reasons.join(" ")).toMatch(/copy \(.*\) content changed/i);
   expect(count("scan_cache")).toBe(0);
 });

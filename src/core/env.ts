@@ -25,7 +25,12 @@ export const BLOCKED_INJECTION_VARS: ReadonlySet<string> = new Set([
   "BASH_ENV",
   "ENV",
   "IFS",
+  "GIT_CONFIG_COUNT",
+  "GIT_CONFIG_PARAMETERS",
 ]);
+
+/** Git indexed config env vars must be stripped as a group with GIT_CONFIG_COUNT. */
+const GIT_CONFIG_GROUP_RE = /^GIT_CONFIG_(?:KEY|VALUE)_\d+$/i;
 
 const SENSITIVE_KEY_RE =
   /(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL|AUTH|AUTHORIZATION|COOKIE|PRIVATE|CERT|APIKEY)(?:$|_)/i;
@@ -41,7 +46,8 @@ const SENSITIVE_EXACT: ReadonlySet<string> = new Set([
 ]);
 
 export function isBlockedInjectionVar(key: string): boolean {
-  return BLOCKED_INJECTION_VARS.has(key.toUpperCase());
+  const upper = key.toUpperCase();
+  return BLOCKED_INJECTION_VARS.has(upper) || GIT_CONFIG_GROUP_RE.test(upper);
 }
 
 export function isSensitiveEnvKey(key: string): boolean {

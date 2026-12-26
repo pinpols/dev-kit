@@ -53,8 +53,10 @@ jobs:
         run: bun run test:coverage
       - run: GOLDEN_ALL=1 bun test test/golden.test.ts --timeout=30000
       - run: bun run golden:check
-      - name: Benchmark floors (engine-independent)
-        run: bun run bench:ci
+      - name: Benchmark floors (engine-independent + cache lifecycle)
+        run: |
+          bun run bench:ci
+          bun run bench:cache
       - run: bun run build
       - name: Binary size budget & CI summary
         shell: bash

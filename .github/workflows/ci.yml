@@ -125,6 +125,28 @@ jobs:
           test "$(sha256_of "$prefix/devctl")" = "$third_sha"
           test "$(sha256_of "$prefix/devctl.bak.20990101-000000")" = "$backup_sha"
           test -e "$prefix/.devkit-manifest"
+
+          # --purge requires --yes and must preserve non-empty quarantine/ + isolation-plans/.
+          purge_home="$RUNNER_TEMP/purge-home"
+          mkdir -p "$purge_home/.config/devkit" "$purge_home/.cache/devkit" \
+            "$purge_home/.local/share/devkit/quarantine/iso-1" \
+            "$purge_home/.local/share/devkit/isolation-plans"
+          printf 'cfg\n' > "$purge_home/.config/devkit/config.toml"
+          printf 'db\n' > "$purge_home/.local/share/devkit/devkit.db"
+          printf 'iso\n' > "$purge_home/.local/share/devkit/quarantine/iso-1/manifest.json"
+          printf 'plan\n' > "$purge_home/.local/share/devkit/isolation-plans/p1.json"
+          HOME="$purge_home" scripts/uninstall.sh --prefix "$prefix" --purge --dry-run
+          test -f "$purge_home/.config/devkit/config.toml"
+          if HOME="$purge_home" scripts/uninstall.sh --prefix "$prefix" --purge; then
+            echo "expected --purge without --yes to fail" >&2
+            exit 1
+          fi
+          HOME="$purge_home" scripts/uninstall.sh --prefix "$prefix" --purge --yes
+          test ! -e "$purge_home/.config/devkit"
+          test ! -e "$purge_home/.cache/devkit"
+          test ! -e "$purge_home/.local/share/devkit/devkit.db"
+          test -f "$purge_home/.local/share/devkit/quarantine/iso-1/manifest.json"
+          test -f "$purge_home/.local/share/devkit/isolation-plans/p1.json"
   windows:
     # Full Windows blocking gate: typecheck, lint, unit + golden corpus tests,
     # single-file build, smoke probes, and PowerShell install/restore rehearsal.
@@ -260,6 +282,36 @@ jobs:
           if ((Get-Sha256 (Join-Path $prefix "devctl.exe")) -ne $thirdSha) { throw "third-party target modified" }
           if ((Get-Sha256 (Join-Path $prefix "devctl.exe.bak.20990101-000000")) -ne $backupSha) { throw "backup modified" }
           if (-not (Test-Path (Join-Path $prefix ".devkit-manifest"))) { throw "manifest removed during conflict" }
+
+          # -Purge requires -Yes and must preserve non-empty quarantine\ + isolation-plans\.
+          $purgeHome = Join-Path $env:RUNNER_TEMP "devkit-win-purge-home"
+          New-Item -ItemType Directory -Force -Path `
+            (Join-Path $purgeHome ".config\devkit"), `
+            (Join-Path $purgeHome ".cache\devkit"), `
+            (Join-Path $purgeHome ".local\share\devkit\quarantine\iso-1"), `
+            (Join-Path $purgeHome ".local\share\devkit\isolation-plans") | Out-Null
+          Set-Content -Path (Join-Path $purgeHome ".config\devkit\config.toml") -Value "cfg"
+          Set-Content -Path (Join-Path $purgeHome ".local\share\devkit\devkit.db") -Value "db"
+          Set-Content -Path (Join-Path $purgeHome ".local\share\devkit\quarantine\iso-1\manifest.json") -Value "iso"
+          Set-Content -Path (Join-Path $purgeHome ".local\share\devkit\isolation-plans\p1.json") -Value "plan"
+          $oldProfile = $env:USERPROFILE
+          $env:USERPROFILE = $purgeHome
+          try {
+            & pwsh -File scripts/uninstall.ps1 -Prefix $prefix -Purge -DryRun
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (-not (Test-Path (Join-Path $purgeHome ".config\devkit\config.toml"))) { throw "dry-run removed config" }
+            & pwsh -File scripts/uninstall.ps1 -Prefix $prefix -Purge
+            if ($LASTEXITCODE -ne 2) { throw "expected -Purge without -Yes to exit 2, got $LASTEXITCODE" }
+            & pwsh -File scripts/uninstall.ps1 -Prefix $prefix -Purge -Yes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            $env:USERPROFILE = $oldProfile
+          }
+          if (Test-Path (Join-Path $purgeHome ".config\devkit")) { throw "config not purged" }
+          if (Test-Path (Join-Path $purgeHome ".cache\devkit")) { throw "cache not purged" }
+          if (Test-Path (Join-Path $purgeHome ".local\share\devkit\devkit.db")) { throw "db not purged" }
+          if (-not (Test-Path (Join-Path $purgeHome ".local\share\devkit\quarantine\iso-1\manifest.json"))) { throw "quarantine was deleted!" }
+          if (-not (Test-Path (Join-Path $purgeHome ".local\share\devkit\isolation-plans\p1.json"))) { throw "isolation-plans was deleted!" }
           exit 0
   dependency-review:
     name: dependency-review

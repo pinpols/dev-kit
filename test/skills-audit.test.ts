@@ -510,3 +510,52 @@ test("mutating or deleting a non-representative deduplicated copy marks scan inc
   expect(run.skills[0]?.incomplete_reasons.join(" ")).toMatch(/copy \(.*\) content changed/i);
   expect(count("scan_cache")).toBe(0);
 });
+
+test("absolute snapshot paths emitted by scanners normalize to asset-relative paths with stable fingerprints", async () => {
+  const root = join(tmp, "root");
+  const skill = makeSkillTree(root, "abs-path-skill", "body with finding\n");
+  mkdirSync(join(skill, "scripts"), { recursive: true });
+  writeFileSync(join(skill, "scripts", "run.sh"), "echo hi\n");
+
+  const emittingAbsolutePath: RunFn = async (argv) => {
+    const scanTarget = argv[1] as string;
+    const artifact = argv[argv.length - 1] as string;
+    mkdirSync(dirname(artifact), { recursive: true });
+    writeFileSync(
+      artifact,
+      JSON.stringify({
+        skill_name: "abs-path-skill",
+        is_safe: false,
+        max_severity: "HIGH",
+        findings: [
+          {
+            id: "f-abs",
+            rule_id: "R_ABS",
+            category: "command_injection",
+            severity: "HIGH",
+            title: "Absolute path finding",
+            description: "Engine emitted absolute snapshot path",
+            file_path: join(scanTarget, "scripts", "run.sh"),
+            line_number: 1,
+          },
+        ],
+      }),
+    );
+    return makeProcessResult({ argv, exit_code: 0, elapsed_ms: 2 });
+  };
+
+  const run1 = await runAudit(options(root, { no_cache: true }), {
+    runFn: emittingAbsolutePath,
+    adapters: { cisco: new FakeAdapter("cisco", "Cisco fake") },
+  });
+  const run2 = await runAudit(options(root, { no_cache: true }), {
+    runFn: emittingAbsolutePath,
+    adapters: { cisco: new FakeAdapter("cisco", "Cisco fake") },
+  });
+  const f1 = run1.skills[0]?.findings[0];
+  const f2 = run2.skills[0]?.findings[0];
+  expect(f1?.file).toBe("scripts/run.sh");
+  expect(f2?.file).toBe("scripts/run.sh");
+  expect(f1?.fingerprint).toBeTruthy();
+  expect(f1?.fingerprint).toBe(f2?.fingerprint);
+});

@@ -417,3 +417,29 @@ test("quarantine cleanup failure after rollback does not claim rolled back clean
   expect(JSON.parse(readFileSync(file, "utf8")).status).toBe("PLANNED");
   db.close();
 });
+
+test("inaccessible quarantine parent (EACCES) during backup failure is not misreported as cleanly cleaned", () => {
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  const { skill, db, plan: make } = setup();
+  const plan = make();
+  const file = planFile(plan.plan_id);
+  const qRoot = join(tmp, "q");
+  const quarantine = join(qRoot, plan.isolation_id);
+
+  const realCopy = hooks.copyTree;
+  hooks.copyTree = () => {
+    // Strip all permissions on parent so both rmSync and lstatSync fail with EACCES.
+    chmodSync(qRoot, 0o000);
+    throw new Error("disk full");
+  };
+  try {
+    expect(() => applyPlan(db, file)).toThrow(/quarantine directory could not be cleaned/);
+  } finally {
+    chmodSync(qRoot, 0o700);
+    hooks.copyTree = realCopy;
+  }
+
+  expect(statSync(skill).isDirectory()).toBe(true);
+  expect(existsSync(quarantine)).toBe(true);
+  db.close();
+});

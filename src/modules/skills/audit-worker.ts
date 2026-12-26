@@ -7,8 +7,16 @@
  * files. No terminal I/O lives here.
  */
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pyDumps } from "./cache.ts";
 import type { EngineAdapterLike, EngineProbe } from "./engines.ts";
 import { type Asset, fingerprintTree } from "./inventory.ts";
@@ -35,6 +43,40 @@ export function copyEvidence(source: string, target: string): string {
   chmodSync(tmp, 0o600);
   renameSync(tmp, target);
   return sha256(data);
+}
+
+function normalizeSnapshotFindingPaths(result: EngineResult, scanPath: string): void {
+  const roots = new Set<string>([resolve(scanPath)]);
+  try {
+    roots.add(realpathSync(scanPath));
+  } catch {}
+  const prefixes = [...roots].map((r) => ({
+    root: r,
+    prefix: r.endsWith(sep) ? r : `${r}${sep}`,
+  }));
+  for (const finding of [...result.findings, ...result.suppressed]) {
+    if (!finding.file || !isAbsolute(finding.file)) continue;
+    const candidates = [resolve(finding.file)];
+    try {
+      candidates.push(realpathSync(finding.file));
+    } catch {}
+    for (const candidate of candidates) {
+      let matched = false;
+      for (const { root, prefix } of prefixes) {
+        if (candidate === root) {
+          finding.file = ".";
+          matched = true;
+          break;
+        }
+        if (candidate.startsWith(prefix)) {
+          finding.file = relative(root, candidate).split("\\").join("/");
+          matched = true;
+          break;
+        }
+      }
+      if (matched) break;
+    }
+  }
 }
 
 function findingsFingerprint(result: EngineResult, contentHash: string | null): void {
@@ -212,6 +254,9 @@ export async function worker(w: WorkerArgs): Promise<EngineResult> {
         if (!result.error) result.error = reason;
       }
     }
+  }
+  if (w.scanPath) {
+    normalizeSnapshotFindingPaths(result, w.scanPath);
   }
   findingsFingerprint(result, asset.content_hash);
   writeMeta(metaPath, {

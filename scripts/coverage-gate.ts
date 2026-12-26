@@ -25,7 +25,12 @@ const FLOORS: Record<string, number> = {
   "src/core/runner.ts": 80,
   "src/core/acl.ts": 75,
   "src/modules/skills/isolation.ts": 85,
+  "src/modules/skills/isolation-plan.ts": 85,
+  "src/modules/skills/isolation-restore.ts": 85,
   "src/modules/skills/unify.ts": 75,
+  "src/modules/skills/unify-signature.ts": 75,
+  "src/modules/skills/inventory-fingerprint.ts": 85,
+  "src/modules/skills/audit-engines.ts": 80,
 };
 const GLOBAL_FLOOR = 75;
 

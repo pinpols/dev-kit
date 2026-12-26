@@ -63,12 +63,22 @@ export function writeFileAtomic(targetPath: string, content: string, mode = 0o60
   }
 }
 
-/** Remove scaffolding created before the original asset was moved. Returns true only if gone. */
+/**
+ * Remove scaffolding created before the original asset was moved.
+ * Returns true ONLY when `lstatSync` explicitly confirms `ENOENT`; permission
+ * (`EACCES`/`EPERM`) or I/O errors return false so residual directories are
+ * never misreported as cleanly removed.
+ */
 export function cleanupPreMoveQuarantine(quarantine: string): boolean {
   try {
     rmSync(quarantine, { recursive: true, force: true });
   } catch {}
-  return !exists(quarantine) && !isSymlink(quarantine);
+  try {
+    lstatSync(quarantine);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException)?.code === "ENOENT";
+  }
 }
 
 /** str(Path(x)): lexical normalisation, no trailing slash. */

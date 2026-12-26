@@ -6,6 +6,8 @@
  *   - aligned (same realpath across roots -> auto-deduped by Agents)
  *   - duplicate (distinct physical directories with identical tree hash)
  *   - drifted (distinct physical directories with divergent content + mtime)
+ *
+ * Unreadable roots always emit WARN so incomplete inspection is never reported OK.
  */
 import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -31,6 +33,12 @@ export interface SkillCollision {
   occurrences: CollisionOccurrence[];
 }
 
+export interface UnreadableSkillRoot {
+  agent: string;
+  path: string;
+  error: string;
+}
+
 function latestMtimeMs(dir: string): number {
   let latest = 0;
   try {
@@ -48,19 +56,36 @@ function fmtDate(ms: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export function findSkillCollisions(
+export function scanSkillCollisions(
   opts: { roots?: AgentRoot[]; extra?: string[]; full?: boolean; home?: string } = {},
-): SkillCollision[] {
+): { collisions: SkillCollision[]; unreadable: UnreadableSkillRoot[] } {
   const roots = opts.roots ?? loadRoots({ extra: opts.extra, full: opts.full, home: opts.home });
   const byName = new Map<string, CollisionOccurrence[]>();
   const seenEntries = new Set<string>();
+  const unreadable: UnreadableSkillRoot[] = [];
 
   for (const root of roots) {
-    if (!exists(root.path) || !isDir(root.path)) continue;
+    let rootStat: ReturnType<typeof lstatSync>;
+    try {
+      rootStat = lstatSync(root.path);
+    } catch (exc) {
+      const code = (exc as NodeJS.ErrnoException)?.code;
+      if (code === "ENOENT" || code === "ENOTDIR") continue;
+      unreadable.push({ agent: root.agent, path: root.path, error: code ?? "STAT_ERROR" });
+      continue;
+    }
+    if (rootStat.isSymbolicLink() && !exists(root.path)) continue;
+    if (!isDir(root.path)) continue;
+
     let names: string[];
     try {
       names = readdirSync(root.path).sort();
-    } catch {
+    } catch (exc) {
+      unreadable.push({
+        agent: root.agent,
+        path: root.path,
+        error: (exc as NodeJS.ErrnoException)?.code ?? "READ_ERROR",
+      });
       continue;
     }
     for (const name of names) {
@@ -126,27 +151,41 @@ export function findSkillCollisions(
     const kind: SkillCollision["kind"] = allOk && hashes.size === 1 ? "duplicate" : "drifted";
     collisions.push({ name, kind, occurrences: list });
   }
-  return collisions;
+  return { collisions, unreadable };
+}
+
+export function findSkillCollisions(
+  opts: { roots?: AgentRoot[]; extra?: string[]; full?: boolean; home?: string } = {},
+): SkillCollision[] {
+  return scanSkillCollisions(opts).collisions;
 }
 
 export function inspectSkillCollisions(
   opts: { roots?: AgentRoot[]; extra?: string[]; full?: boolean; home?: string } = {},
 ): Check[] {
-  const all = findSkillCollisions(opts);
+  const { collisions: all, unreadable } = scanSkillCollisions(opts);
   const aligned = all.filter((c) => c.kind === "aligned");
   const duplicates = all.filter((c) => c.kind === "duplicate");
   const drifted = all.filter((c) => c.kind === "drifted");
 
+  const hasWarn = drifted.length > 0 || duplicates.length > 0 || unreadable.length > 0;
   const checks: Check[] = [
     {
       name: "skills-collisions",
-      status: drifted.length > 0 || duplicates.length > 0 ? "WARN" : "OK",
-      detail:
-        drifted.length === 0 && duplicates.length === 0
-          ? `无同名冲突（${aligned.length} 个跨端共享 Skill 已通过软链对齐同一真实路径）`
-          : `发现 ${drifted.length} 个内容漂移 · ${duplicates.length} 个重复物理副本（另有 ${aligned.length} 个已软链对齐）；重复副本可用 devctl skills unify check 预演收敛`,
+      status: hasWarn ? "WARN" : "OK",
+      detail: !hasWarn
+        ? `无同名冲突（${aligned.length} 个跨端共享 Skill 已通过软链对齐同一真实路径）`
+        : `发现 ${drifted.length} 个内容漂移 · ${duplicates.length} 个重复物理副本 · ${unreadable.length} 个不可读根目录（另有 ${aligned.length} 个已软链对齐）；重复副本可用 devctl skills unify check 预演收敛`,
     },
   ];
+
+  for (const u of unreadable) {
+    checks.push({
+      name: `unreadable:${u.agent}`,
+      status: "WARN",
+      detail: `Skill 根目录无权读取（${u.error}），碰撞检测不完整: ${u.path}`,
+    });
+  }
 
   for (const c of drifted) {
     const byReal = new Map<string, CollisionOccurrence>();

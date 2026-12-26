@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeCaptured } from "../src/cli/dispatch.ts";
 import { buildRegistry } from "../src/commands/index.ts";
 import { Database } from "../src/core/db.ts";
 import { inspectAgentAuth } from "../src/modules/agent/auth.ts";
-import { inspectAgentWorkspaces } from "../src/modules/agent/workspaces.ts";
+import { inspectAgentWorkspaces, isBroadOrConfigDir } from "../src/modules/agent/workspaces.ts";
 import { inspectSkillCollisions } from "../src/modules/skills/collisions.ts";
 import { AgentRoot } from "../src/modules/skills/inventory-roots.ts";
 
@@ -144,5 +152,70 @@ test("CLI dispatch supports agent auth, agent workspaces, and skills collisions 
     expect([0, 1]).toContain(res.code);
     const parsed = JSON.parse(res.stdout);
     expect(Array.isArray(parsed.checks)).toBe(true);
+  }
+});
+
+test("defensive edge cases: unallowlisted auth type never leaks, Windows broad paths match, and EACCES never masquerades as clean/missing", () => {
+  // 1. Secret-like value placed in `type` field must be redacted to "已配置".
+  const leakCandidate = "sk-DO-NOT-ECHO-IN-TYPE-FIELD";
+  mkdirSync(join(tmp, ".pi", "agent"), { recursive: true });
+  writeFileSync(
+    join(tmp, ".pi", "agent", "auth.json"),
+    JSON.stringify({ custom: { type: leakCandidate } }),
+  );
+  const authChecks = inspectAgentAuth({ home: tmp });
+  expect(JSON.stringify(authChecks)).not.toContain(leakCandidate);
+  expect(authChecks.some((c) => c.detail.includes("custom(已配置)"))).toBe(true);
+
+  // 2. Windows backslash paths match broad/config detection.
+  expect(isBroadOrConfigDir("C:\\Users\\alice\\.config\\opencode", "C:\\Users\\alice")).toBe(true);
+  expect(isBroadOrConfigDir("C:\\Users\\alice\\projects\\app", "C:\\Users\\alice")).toBe(false);
+
+  // 3. Corrupt .claude.json emits explicit WARN rather than silently reporting 0 workspaces.
+  writeFileSync(join(tmp, ".claude.json"), "{broken-json");
+  const wsCorrupt = inspectAgentWorkspaces({ home: tmp });
+  expect(wsCorrupt[0]?.status).toBe("WARN");
+  expect(wsCorrupt.some((c) => c.name === "Claude Code" && c.status === "WARN")).toBe(true);
+
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+
+  // 4. Unreadable auth file emits WARN instead of silent skip.
+  const lockedZshrc = join(tmp, ".zshrc");
+  writeFileSync(lockedZshrc, "export OPENAI_API_KEY=secret\n");
+  chmodSync(lockedZshrc, 0o000);
+  try {
+    const c = inspectAgentAuth({ home: tmp });
+    expect(c[0]?.status).toBe("WARN");
+    expect(c.some((x) => x.name === "shell:.zshrc" && x.detail.includes("无权读取"))).toBe(true);
+  } finally {
+    chmodSync(lockedZshrc, 0o600);
+  }
+
+  // 5. Unreadable workspace parent reports `unreadable`, never `missing`.
+  const lockedParent = join(tmp, "locked-parent");
+  const childProj = join(lockedParent, "repo");
+  mkdirSync(childProj, { recursive: true });
+  writeFileSync(join(tmp, ".claude.json"), JSON.stringify({ projects: { [childProj]: {} } }));
+  chmodSync(lockedParent, 0o000);
+  try {
+    const ws = inspectAgentWorkspaces({ home: tmp });
+    expect(ws.some((x) => x.name === "Claude Code:unreadable")).toBe(true);
+    expect(ws.some((x) => x.name === "Claude Code:missing")).toBe(false);
+  } finally {
+    chmodSync(lockedParent, 0o700);
+  }
+
+  // 6. Unreadable skill root reports `unreadable` WARN, never OK.
+  const lockedSkills = join(tmp, "locked-skills");
+  mkdirSync(lockedSkills, { recursive: true });
+  chmodSync(lockedSkills, 0o000);
+  try {
+    const col = inspectSkillCollisions({
+      roots: [new AgentRoot("LockedAgent", lockedSkills, "locked")],
+    });
+    expect(col[0]?.status).toBe("WARN");
+    expect(col.some((x) => x.name === "unreadable:LockedAgent" && x.status === "WARN")).toBe(true);
+  } finally {
+    chmodSync(lockedSkills, 0o700);
   }
 });

@@ -3,11 +3,12 @@
  * local AI Coding Agents (OpenCode, Claude Code, Codex).
  *
  * Flags:
- *   - missing: recorded directory no longer exists on disk
+ *   - missing: recorded directory confirmed absent via lstatSync ENOENT
+ *   - unreadable: parent/target returned EACCES/EPERM (never misreported as missing)
  *   - duplicate: same directory recorded multiple times in one Agent
  *   - broad: $HOME, filesystem root, or an Agent config directory opened as a project
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, normalize, resolve } from "node:path";
 import { openRawReadonly } from "../../core/db.ts";
@@ -20,24 +21,54 @@ export interface AgentWorkspaceEntry {
   sessions?: number;
 }
 
+function toPosix(p: string): string {
+  const out = p.replace(/\\/g, "/").replace(/\/+/g, "/");
+  return out.length > 1 && out.endsWith("/") ? out.slice(0, -1) : out;
+}
+
 function normPath(p: string): string {
   const out = normalize(p);
   return out.length > 1 && (out.endsWith("/") || out.endsWith("\\")) ? out.slice(0, -1) : out;
 }
 
-function isBroadOrConfigDir(path: string, home: string): boolean {
-  const p = normPath(path);
-  const h = normPath(home);
-  if (p === h) return true;
-  if (p.startsWith(`${h}/.config/`) || p === `${h}/.config`) return true;
-  if (p.startsWith(`${h}/.paseo/`) || p === `${h}/.paseo`) return true;
-  if (p.startsWith(`${h}/.local/`) || p === `${h}/.local`) return true;
+export function isBroadOrConfigDir(path: string, home: string): boolean {
+  const p = toPosix(path);
+  const homes = new Set<string>([toPosix(home)]);
+  try {
+    homes.add(toPosix(realpathSync(home)));
+  } catch {}
+  for (const h of homes) {
+    if (p === h) return true;
+    for (const sub of [".config", ".paseo", ".local"]) {
+      if (p === `${h}/${sub}` || p.startsWith(`${h}/${sub}/`)) return true;
+    }
+  }
   return false;
+}
+
+function probePath(path: string): "exists" | "missing" | "unreadable" {
+  try {
+    lstatSync(path);
+    return "exists";
+  } catch (exc) {
+    const code = (exc as NodeJS.ErrnoException)?.code;
+    return code === "ENOENT" || code === "ENOTDIR" ? "missing" : "unreadable";
+  }
 }
 
 function readOpenCodeWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; error?: string } {
   const dbPath = join(home, ".local", "share", "opencode", "opencode.db");
   if (!existsSync(dbPath)) return { entries: [] };
+  try {
+    if (lstatSync(dbPath).isSymbolicLink()) {
+      return { entries: [], error: "OpenCode 数据库路径为符号链接，已跳过只读打开" };
+    }
+  } catch (exc) {
+    return {
+      entries: [],
+      error: `无法检查 OpenCode 数据库: ${(exc as Error)?.message ?? exc}`,
+    };
+  }
   let db: ReturnType<typeof openRawReadonly> | null = null;
   try {
     db = openRawReadonly(dbPath);
@@ -76,77 +107,106 @@ function readOpenCodeWorkspaces(home: string): { entries: AgentWorkspaceEntry[];
   }
 }
 
-function readClaudeWorkspaces(home: string): AgentWorkspaceEntry[] {
+function readClaudeWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; error?: string } {
   const path = join(home, ".claude.json");
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) return { entries: [] };
   try {
     const data = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
     const projects = data?.projects;
-    if (!projects || typeof projects !== "object" || Array.isArray(projects)) return [];
-    return Object.keys(projects as Record<string, unknown>)
-      .filter((k) => k && k !== "/")
-      .map((k) => ({ agent: "Claude Code", path: k }));
-  } catch {
-    return [];
+    if (!projects || typeof projects !== "object" || Array.isArray(projects))
+      return { entries: [] };
+    return {
+      entries: Object.keys(projects as Record<string, unknown>)
+        .filter((k) => k && k !== "/")
+        .map((k) => ({ agent: "Claude Code", path: k })),
+    };
+  } catch (exc) {
+    return {
+      entries: [],
+      error: `无法读取或解析 ~/.claude.json: ${(exc as Error)?.message ?? exc}`,
+    };
   }
 }
 
-function readCodexWorkspaces(home: string): AgentWorkspaceEntry[] {
+function readCodexWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; error?: string } {
   const path = join(home, ".codex", "config.toml");
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) return { entries: [] };
   try {
     const data = Bun.TOML.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
     const projects = data?.projects;
-    if (!projects || typeof projects !== "object" || Array.isArray(projects)) return [];
-    return Object.keys(projects as Record<string, unknown>)
-      .filter((k) => k && k !== "/")
-      .map((k) => ({ agent: "Codex", path: k }));
-  } catch {
-    return [];
+    if (!projects || typeof projects !== "object" || Array.isArray(projects))
+      return { entries: [] };
+    return {
+      entries: Object.keys(projects as Record<string, unknown>)
+        .filter((k) => k && k !== "/")
+        .map((k) => ({ agent: "Codex", path: k })),
+    };
+  } catch (exc) {
+    return {
+      entries: [],
+      error: `无法读取或解析 ~/.codex/config.toml: ${(exc as Error)?.message ?? exc}`,
+    };
   }
 }
 
 export function inspectAgentWorkspaces(opts: { home?: string } = {}): Check[] {
   const home = resolve(opts.home ?? (process.env.HOME || homedir()));
   const checks: Check[] = [];
+  let sourceErrors = 0;
 
   const oc = readOpenCodeWorkspaces(home);
   if (oc.error) {
+    sourceErrors++;
     checks.push({ name: "OpenCode", status: "WARN", detail: oc.error });
   }
-  const all: AgentWorkspaceEntry[] = [
-    ...oc.entries,
-    ...readClaudeWorkspaces(home),
-    ...readCodexWorkspaces(home),
-  ];
+  const claude = readClaudeWorkspaces(home);
+  if (claude.error) {
+    sourceErrors++;
+    checks.push({ name: "Claude Code", status: "WARN", detail: claude.error });
+  }
+  const codex = readCodexWorkspaces(home);
+  if (codex.error) {
+    sourceErrors++;
+    checks.push({ name: "Codex", status: "WARN", detail: codex.error });
+  }
+
+  const all: AgentWorkspaceEntry[] = [...oc.entries, ...claude.entries, ...codex.entries];
 
   let missingCount = 0;
+  let unreadableCount = 0;
   let broadCount = 0;
   let dupCount = 0;
   let activeCount = 0;
 
   const seenPerAgent = new Map<string, number>();
   for (const e of all) {
-    const key = `${e.agent}\0${normPath(e.path)}`;
+    const key = `${e.agent}\0${toPosix(e.path)}`;
     seenPerAgent.set(key, (seenPerAgent.get(key) ?? 0) + 1);
   }
   const reportedDups = new Set<string>();
 
   for (const e of all) {
     const np = normPath(e.path);
-    const key = `${e.agent}\0${np}`;
+    const key = `${e.agent}\0${toPosix(e.path)}`;
     const count = seenPerAgent.get(key) ?? 1;
-    const existsOnDisk = existsSync(np);
+    const state = probePath(np);
     const broad = isBroadOrConfigDir(np, home);
     const sessNote = e.sessions !== undefined ? ` · 会话 ${e.sessions}` : "";
     const archNote = e.archived ? " · 已归档" : "";
 
-    if (!existsOnDisk) {
+    if (state === "missing") {
       missingCount++;
       checks.push({
         name: `${e.agent}:missing`,
         status: "WARN",
         detail: `${np}（本地目录已不存在${archNote}${sessNote}）`,
+      });
+    } else if (state === "unreadable") {
+      unreadableCount++;
+      checks.push({
+        name: `${e.agent}:unreadable`,
+        status: "WARN",
+        detail: `${np}（无权限访问，无法确认目录是否存在${archNote}${sessNote}）`,
       });
     } else if (broad) {
       broadCount++;
@@ -170,14 +230,14 @@ export function inspectAgentWorkspaces(opts: { home?: string } = {}): Check[] {
     }
   }
 
-  const issues = missingCount + broadCount + dupCount + (oc.error ? 1 : 0);
+  const issues = missingCount + unreadableCount + broadCount + dupCount + sourceErrors;
   const summary: Check = {
     name: "agent-workspaces",
     status: issues > 0 ? "WARN" : all.length > 0 ? "OK" : "INFO",
     detail:
-      all.length === 0 && !oc.error
+      all.length === 0 && sourceErrors === 0
         ? "未发现 OpenCode / Claude Code / Codex 的历史项目记录"
-        : `共盘点 ${all.length} 条记录（活跃 ${activeCount} · 失效目录 ${missingCount} · 异常根/配置目录 ${broadCount} · 重复记录 ${dupCount}）`,
+        : `共盘点 ${all.length} 条记录（活跃 ${activeCount} · 失效目录 ${missingCount} · 不可读 ${unreadableCount} · 异常根/配置目录 ${broadCount} · 重复记录 ${dupCount}）`,
   };
   return [summary, ...checks];
 }

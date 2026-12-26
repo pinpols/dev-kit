@@ -3,7 +3,8 @@
  * shell startup files and mainstream AI Coding Agent config files.
  *
  * Security invariant: NEVER reads or emits any secret value — only variable
- * names, provider names, auth kinds (oauth/api/env), line numbers and paths.
+ * names, provider names, allowlisted auth kinds (oauth/api/env), line numbers
+ * and paths. Unreadable existing files always emit WARN (never silently clean).
  */
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -28,30 +29,56 @@ const AI_GLOBAL_KEY_RE =
 
 const EXPORT_LINE_RE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/;
 
-function readJsonSafe(path: string): Record<string, unknown> | null {
-  if (!existsSync(path)) return null;
+/** Allowlist of auth type labels safe to echo; any other string maps to "已配置". */
+const SAFE_AUTH_TYPES: ReadonlySet<string> = new Set([
+  "oauth",
+  "oauth2",
+  "api",
+  "api_key",
+  "apikey",
+  "token",
+  "bearer",
+  "basic",
+  "pat",
+  "session",
+  "service_account",
+]);
+
+type ReadResult<T> =
+  | { state: "missing" }
+  | { state: "unreadable"; error: string }
+  | { state: "invalid" }
+  | { state: "ok"; data: T };
+
+function readTextSafe(path: string): ReadResult<string> {
+  if (!existsSync(path)) return { state: "missing" };
   try {
-    const raw = JSON.parse(readFileSync(path, "utf8"));
-    return raw && typeof raw === "object" && !Array.isArray(raw)
-      ? (raw as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
+    return { state: "ok", data: readFileSync(path, "utf8") };
+  } catch (exc) {
+    return { state: "unreadable", error: (exc as NodeJS.ErrnoException)?.code ?? "READ_ERROR" };
   }
 }
 
-function scanKeyNamesInText(path: string): string[] {
-  if (!existsSync(path)) return [];
-  const names = new Set<string>();
+function readJsonSafe(path: string): ReadResult<Record<string, unknown>> {
+  const text = readTextSafe(path);
+  if (text.state !== "ok") return text;
   try {
-    for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
-      const s = line.trim();
-      if (!s || s.startsWith("#")) continue;
-      const m = s.match(/^([A-Za-z0-9_.-]+)\s*[:=]/);
-      if (m?.[1] && KEY_NAME_RE.test(m[1])) names.add(m[1]);
-    }
+    const raw = JSON.parse(text.data);
+    return raw && typeof raw === "object" && !Array.isArray(raw)
+      ? { state: "ok", data: raw as Record<string, unknown> }
+      : { state: "invalid" };
   } catch {
-    return [];
+    return { state: "invalid" };
+  }
+}
+
+function scanKeyNamesInText(text: string): string[] {
+  const names = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    const s = line.trim();
+    if (!s || s.startsWith("#")) continue;
+    const m = s.match(/^([A-Za-z0-9_.-]+)\s*[:=]/);
+    if (m?.[1] && KEY_NAME_RE.test(m[1])) names.add(m[1]);
   }
   return [...names].sort();
 }
@@ -76,19 +103,20 @@ function summarizeProviderMap(map: Record<string, unknown>): string[] {
   return out;
 }
 
+function safeAuthKind(v: Record<string, unknown>): string {
+  if (typeof v.type === "string" && SAFE_AUTH_TYPES.has(v.type.toLowerCase())) {
+    return v.type.toLowerCase();
+  }
+  if ("access" in v || "refresh" in v || "access_token" in v) return "oauth";
+  if ("key" in v || "apiKey" in v || "api_key" in v) return "api";
+  return "已配置";
+}
+
 function summarizeAuthRecords(data: Record<string, unknown>): string[] {
   const out: string[] = [];
   for (const [k, v] of Object.entries(data).sort(([a], [b]) => a.localeCompare(b))) {
     if (isDict(v)) {
-      const kind =
-        typeof v.type === "string"
-          ? v.type
-          : "access" in v || "refresh" in v
-            ? "oauth"
-            : "key" in v || "apiKey" in v
-              ? "api"
-              : "已配置";
-      out.push(`${k}(${kind})`);
+      out.push(`${k}(${safeAuthKind(v)})`);
     } else if (v !== null && v !== undefined && v !== "" && KEY_NAME_RE.test(k)) {
       out.push(`${k}(已设置)`);
     }
@@ -100,25 +128,33 @@ export function inspectAgentAuth(opts: { home?: string } = {}): Check[] {
   const home = opts.home ?? (process.env.HOME || homedir());
   const checks: Check[] = [];
   let shellAiWarnings = 0;
+  let unreadableWarnings = 0;
   let configuredSources = 0;
 
   // 1. Shell startup files (variable names only, zero values).
   for (const rel of SHELL_FILES) {
     const full = join(home, rel);
-    if (!existsSync(full)) continue;
-    const found: Array<{ name: string; line: number; isAiKey: boolean }> = [];
-    try {
-      const lines = readFileSync(full, "utf8").split(/\r?\n/);
-      for (let i = 0; i < lines.length; i++) {
-        const s = lines[i]!.trim();
-        if (!s || s.startsWith("#")) continue;
-        const m = s.match(EXPORT_LINE_RE);
-        if (m?.[1] && KEY_NAME_RE.test(m[1])) {
-          found.push({ name: m[1], line: i + 1, isAiKey: AI_GLOBAL_KEY_RE.test(m[1]) });
-        }
-      }
-    } catch {
+    const read = readTextSafe(full);
+    if (read.state === "missing") continue;
+    if (read.state === "unreadable") {
+      unreadableWarnings++;
+      checks.push({
+        name: `shell:${rel}`,
+        status: "WARN",
+        detail: `文件存在但无权读取（${read.error}），未检查`,
+      });
       continue;
+    }
+    if (read.state !== "ok") continue;
+    const found: Array<{ name: string; line: number; isAiKey: boolean }> = [];
+    const lines = read.data.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i]!.trim();
+      if (!s || s.startsWith("#")) continue;
+      const m = s.match(EXPORT_LINE_RE);
+      if (m?.[1] && KEY_NAME_RE.test(m[1])) {
+        found.push({ name: m[1], line: i + 1, isAiKey: AI_GLOBAL_KEY_RE.test(m[1]) });
+      }
     }
     if (found.length === 0) continue;
     configuredSources++;
@@ -135,7 +171,7 @@ export function inspectAgentAuth(opts: { home?: string } = {}): Check[] {
     });
   }
 
-  // 2. Per-agent auth / provider configs (names + auth kind only).
+  // 2. Per-agent auth / provider configs (names + allowlisted auth kind only).
   const jsonAuthTargets: Array<{
     label: string;
     rel: string;
@@ -155,9 +191,19 @@ export function inspectAgentAuth(opts: { home?: string } = {}): Check[] {
 
   for (const item of jsonAuthTargets) {
     const full = join(home, item.rel);
-    if (!existsSync(full)) continue;
-    const data = readJsonSafe(full);
-    if (!data) {
+    const read = readJsonSafe(full);
+    if (read.state === "missing") continue;
+    if (read.state === "unreadable") {
+      unreadableWarnings++;
+      checks.push({
+        name: `${item.label} (~/${item.rel})`,
+        status: "WARN",
+        detail: `文件存在但无权读取（${read.error}），未检查`,
+      });
+      continue;
+    }
+    if (read.state === "invalid") {
+      unreadableWarnings++;
       checks.push({
         name: `${item.label} (~/${item.rel})`,
         status: "WARN",
@@ -167,16 +213,16 @@ export function inspectAgentAuth(opts: { home?: string } = {}): Check[] {
     }
     let summary: string[] = [];
     if (item.mode === "opencode") {
-      if (isDict(data.provider)) summary = summarizeProviderMap(data.provider);
+      if (isDict(read.data.provider)) summary = summarizeProviderMap(read.data.provider);
     } else if (item.mode === "claude") {
-      if (isDict(data.env)) {
-        summary = Object.keys(data.env)
+      if (isDict(read.data.env)) {
+        summary = Object.keys(read.data.env)
           .filter((k) => KEY_NAME_RE.test(k))
           .sort()
           .map((k) => `env.${k}`);
       }
     } else {
-      summary = summarizeAuthRecords(data);
+      summary = summarizeAuthRecords(read.data);
     }
     if (summary.length === 0) continue;
     configuredSources++;
@@ -194,8 +240,19 @@ export function inspectAgentAuth(opts: { home?: string } = {}): Check[] {
   ];
   for (const item of textAuthTargets) {
     const full = join(home, item.rel);
-    if (!existsSync(full)) continue;
-    const keys = scanKeyNamesInText(full);
+    const read = readTextSafe(full);
+    if (read.state === "missing") continue;
+    if (read.state === "unreadable") {
+      unreadableWarnings++;
+      checks.push({
+        name: `${item.label} (~/${item.rel})`,
+        status: "WARN",
+        detail: `文件存在但无权读取（${read.error}），未检查`,
+      });
+      continue;
+    }
+    if (read.state !== "ok") continue;
+    const keys = scanKeyNamesInText(read.data);
     if (keys.length === 0) continue;
     configuredSources++;
     checks.push({
@@ -205,13 +262,14 @@ export function inspectAgentAuth(opts: { home?: string } = {}): Check[] {
     });
   }
 
+  const hasWarn = shellAiWarnings > 0 || unreadableWarnings > 0;
   const summaryCheck: Check = {
     name: "agent-auth",
-    status: shellAiWarnings > 0 ? "WARN" : configuredSources > 0 ? "OK" : "INFO",
+    status: hasWarn ? "WARN" : configuredSources > 0 ? "OK" : "INFO",
     detail:
-      configuredSources === 0
+      configuredSources === 0 && unreadableWarnings === 0
         ? "未发现已配置的 Shell 或 AI Agent 凭据文件（仅脱敏统计键名，零明文输出）"
-        : `发现 ${configuredSources} 处凭据/Provider 配置 · 全局 Shell AI Key 暴露 ${shellAiWarnings} 项（零明文输出）`,
+        : `发现 ${configuredSources} 处凭据/Provider 配置 · 全局 Shell AI Key 暴露 ${shellAiWarnings} 项 · 不可读/异常 ${unreadableWarnings} 项（零明文输出）`,
   };
   return [summaryCheck, ...checks];
 }

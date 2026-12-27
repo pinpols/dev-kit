@@ -12,9 +12,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/pinpols/dev-kit/actions/workflows/ci.yml"><img src="https://github.com/pinpols/dev-kit/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI (Linux & Windows)" /></a>
-  <a href="https://github.com/pinpols/dev-kit/actions/workflows/ci-macos.yml"><img src="https://github.com/pinpols/dev-kit/actions/workflows/ci-macos.yml/badge.svg?branch=main" alt="CI (macOS)" /></a>
-  <img src="https://img.shields.io/badge/license-Apache--2.0-3b82f6?style=flat-square" alt="License" />
+  <a href="https://github.com/pinpols/dev-kit/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pinpols/dev-kit/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI%20%28Linux%20%26%20Win%29" alt="CI (Linux & Windows)" /></a>
+  <a href="https://github.com/pinpols/dev-kit/actions/workflows/ci-macos.yml"><img src="https://img.shields.io/github/actions/workflow/status/pinpols/dev-kit/ci-macos.yml?branch=main&style=flat-square&logo=apple&logoColor=white&label=CI%20%28macOS%29" alt="CI (macOS)" /></a>
+  <a href="https://github.com/pinpols/dev-kit/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/pinpols/dev-kit/codeql.yml?branch=main&style=flat-square&logo=github&logoColor=white&label=CodeQL" alt="CodeQL" /></a>
+  <a href="https://github.com/pinpols/dev-kit/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/pinpols/dev-kit/release.yml?style=flat-square&logo=github&logoColor=white&label=Release" alt="Release" /></a>
+  <br />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-3b82f6?style=flat-square" alt="License: Apache-2.0" /></a>
   <img src="https://img.shields.io/badge/Bun-1.4.5-000?style=flat-square&logo=bun" alt="Bun 1.4.5" />
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-555?style=flat-square" alt="macOS | Linux | Windows" />
   <img src="https://img.shields.io/badge/core%20deps-0-2ea44f?style=flat-square" alt="Core dependencies: 0" />
@@ -229,7 +232,7 @@ bun run rehearse:assets --limit 5               # 真实 skills 副本演练（s
 - **开源协议**：基于 **[Apache License 2.0](LICENSE)** 发布（完整第三方组件归属与免责声明见 [NOTICE](NOTICE)）。
 - **第三方软件声明**：核心业务、CLI 解析、SQLite 存储、安全适配器与报告生成均保持 **0 第三方运行时依赖**；单文件产物基于 Bun 构建，仅交互式 TTY 工作台按需加载 `react`（MIT）与 `ink`（MIT，其全部传递依赖均为 MIT / ISC / CC0-1.0 宽松协议，零 copyleft），`DEVKIT_BASIC=1` 与直接命令不加载；Cisco Skill Scanner / NVIDIA SkillSpector / Git / Docker 等外部工具**不打包、不分发**，仅在用户本机已安装时以只读子进程调用。
 - **代码签名、溯源与证书声明**：
-  - Tag 触发的 [release 工作流](.github/workflows/release.yml) 为 Linux x64、macOS arm64 与 Windows x64 产出单文件二进制、`.sha256`、`LICENSE`、`NOTICE`、Homebrew `devkit.rb`、Scoop `devkit.json` 及 **GitHub SLSA Build Provenance** 溯源证明（可用 `gh attestation verify <binary> -R pinpols/devkit` 校验）。
+  - Tag 触发的 [release 工作流](.github/workflows/release.yml) 为 Linux x64、macOS arm64 与 Windows x64 产出单文件二进制、`.sha256`、`LICENSE`、`NOTICE`、Homebrew `devkit.rb`、Scoop `devkit.json` 及 **GitHub SLSA Build Provenance** 溯源证明（可用 `gh attestation verify <binary> -R pinpols/dev-kit` 校验）。
   - 除非对应发版配置了商业签名 Secrets（见 [packaging/README.md](packaging/README.md)），二进制**默认未附加 Apple Developer ID 公证或 Windows Authenticode 证书**；macOS 用户推荐使用 Homebrew 安装或校验 SHA-256 + SLSA 溯源。
   - DevKit **绝不安装、信任、修改或导出任何系统根证书（CA）、TLS 证书或钥匙串（Keychain）条目**，路径安全围栏硬性拦截对 `~/Library/Keychains`、`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.kube` 及系统目录的一切写入。
   - 安全审计结果仅作本机静态 / 启发式诊断参考，按 Apache-2.0 第 7 条“按现状（AS IS）”提供，不构成第三方安全认证或合规背书。

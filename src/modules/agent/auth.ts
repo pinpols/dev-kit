@@ -6,7 +6,7 @@
  * names, provider names, allowlisted auth kinds (oauth/api/env), line numbers
  * and paths. Unreadable existing files always emit WARN (never silently clean).
  */
-import { existsSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Check } from "../../core/status.ts";
@@ -51,11 +51,19 @@ type ReadResult<T> =
   | { state: "ok"; data: T };
 
 function readTextSafe(path: string): ReadResult<string> {
-  if (!existsSync(path)) return { state: "missing" };
+  try {
+    lstatSync(path);
+  } catch (exc) {
+    const code = (exc as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return { state: "missing" };
+    return { state: "unreadable", error: code ?? "STAT_ERROR" };
+  }
   try {
     return { state: "ok", data: readFileSync(path, "utf8") };
   } catch (exc) {
-    return { state: "unreadable", error: (exc as NodeJS.ErrnoException)?.code ?? "READ_ERROR" };
+    const code = (exc as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return { state: "missing" };
+    return { state: "unreadable", error: code ?? "READ_ERROR" };
   }
 }
 

@@ -212,7 +212,7 @@ bun run rehearse:assets --limit 5               # 真实 skills 副本演练（s
 
 ## 文档
 
-- [命令与配置手册](docs/commands.md) · [分发与签名说明](packaging/README.md) · [安全策略](.github/SECURITY.md)
+- [命令与配置手册](docs/commands.md) · [分发与签名说明](packaging/README.md) · [安全策略](.github/SECURITY.md) · [参与贡献](CONTRIBUTING.md) · [变更日志](CHANGELOG.md)
 - [Skills 维护手册](docs/skills-maintenance.md) · [安全边界](docs/security.md)
 - [编码与分层边界规范](docs/coding-standards.md)（由 `test/boundary.test.ts` 自动强制）
 - [系统设计 V2.1](docs/design.md) · [ADR-001 CLI](docs/adr-001-cli.md) · [ADR-002 TypeScript + Bun](docs/adr-002-typescript-bun.md)

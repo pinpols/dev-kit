@@ -118,6 +118,50 @@ if [ "$restore" -eq 1 ]; then
   fi
 fi
 
+# Thin wrapper: delegate all isolation safety verification to TypeScript (`devctl storage purge-check`)
+# BEFORE any binary/manifest/data deletion happens (zero side effects on refusal).
+run_ts_purge_check() {
+  local data_dir="$1"
+  if [ ! -e "$data_dir" ] && [ ! -L "$data_dir" ]; then
+    return 0
+  fi
+  if [ -L "$data_dir" ]; then
+    return 0
+  fi
+  local script_dir=""
+  if [ -f "${BASH_SOURCE[0]:-}" ]; then
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  fi
+  if [ "$preserved" -eq 0 ] && [ "${#to_remove[@]}" -gt 0 ] && [ -x "$target" ]; then
+    "$target" storage purge-check --data-dir "$data_dir"
+    return $?
+  fi
+  if [ -n "$script_dir" ] && [ -f "$script_dir/src/main.ts" ] && command -v bun >/dev/null 2>&1; then
+    bun run "$script_dir/src/main.ts" storage purge-check --data-dir "$data_dir"
+    return $?
+  fi
+  if command -v devctl >/dev/null 2>&1; then
+    devctl storage purge-check --data-dir "$data_dir"
+    return $?
+  fi
+  echo "拒绝清理用户数据：未找到可信的 devctl 核验入口，无法确认 ${data_dir} 是否存在未恢复的隔离资产（已保留全部文件）。" >&2
+  return 3
+}
+
+# Pre-flight --purge validation BEFORE deleting devctl or .devkit-manifest (R5-02: zero side effects).
+if [ "$purge" -eq 1 ]; then
+  if [ -z "${HOME:-}" ] || [ "$HOME" = "/" ]; then
+    echo "拒绝清理：HOME 无效（${HOME:-<empty>}）。" >&2
+    exit 3
+  fi
+  cfg_dir="$HOME/.config/devkit"
+  cache_dir="$HOME/.cache/devkit"
+  data_dir="$HOME/.local/share/devkit"
+  if ! run_ts_purge_check "$data_dir"; then
+    exit 3
+  fi
+fi
+
 for path in "${to_remove[@]+"${to_remove[@]}"}"; do
   if [ "$dry" -eq 1 ]; then
     echo "将删除: $path"
@@ -146,43 +190,9 @@ if [ "$restore" -eq 1 ]; then
 fi
 
 if [ "$purge" -eq 1 ]; then
-  if [ -z "${HOME:-}" ] || [ "$HOME" = "/" ]; then
-    echo "拒绝清理：HOME 无效（${HOME:-<empty>}）。" >&2
-    exit 3
-  fi
-  cfg_dir="$HOME/.config/devkit"
-  cache_dir="$HOME/.cache/devkit"
-  data_dir="$HOME/.local/share/devkit"
-
   remove_safe_dir "$cfg_dir"
   remove_safe_dir "$cache_dir"
-
-  if [ -L "$data_dir" ]; then
-    echo "跳过（符号链接，不自动清理）: $data_dir" >&2
-  elif [ -d "$data_dir" ]; then
-    if dir_non_empty "$data_dir/quarantine"; then
-      echo "保留隔离区与计划（含已隔离资产，请先 restore 或确认后再手动删除）: $data_dir/quarantine" >&2
-      for entry in "$data_dir"/* "$data_dir"/.*; do
-        base="$(basename "$entry")"
-        case "$base" in
-          .|..|quarantine|isolation-plans) continue ;;
-        esac
-        [ -e "$entry" ] || [ -L "$entry" ] || continue
-        if [ -L "$entry" ]; then
-          echo "跳过（符号链接）: $entry" >&2
-          continue
-        fi
-        if [ "$dry" -eq 1 ]; then
-          echo "将清理: $entry"
-        else
-          rm -rf "$entry"
-          echo "已清理: $entry"
-        fi
-      done
-    else
-      remove_safe_dir "$data_dir"
-    fi
-  fi
+  remove_safe_dir "$data_dir"
 elif [ "$removed" -eq 1 ] && [ "$restore" -eq 0 ] && [ "$dry" -eq 0 ]; then
   if [ -d "${HOME:-}/.config/devkit" ] || [ -d "${HOME:-}/.local/share/devkit" ] || [ -d "${HOME:-}/.cache/devkit" ]; then
     echo "提示：已保留用户数据（~/.config/devkit、~/.local/share/devkit、~/.cache/devkit）；如需一并清理请追加 --purge --yes。"

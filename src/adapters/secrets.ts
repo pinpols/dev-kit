@@ -102,12 +102,29 @@ const BINARY_EXTS = new Set([
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_FINDINGS = 100;
 
+const PLACEHOLDER_HOSTS = new Set(["example.com", "foo.com", "bar.com"]);
+
+function hasPlaceholderHost(line: string): boolean {
+  const urls = line.match(/[a-z][a-z0-9+.-]*:\/\/[^\s"'`<>]+/gi);
+  if (!urls) return false;
+  for (const candidate of urls) {
+    try {
+      const host = new URL(candidate).hostname.toLowerCase();
+      if (PLACEHOLDER_HOSTS.has(host)) return true;
+      for (const placeholder of PLACEHOLDER_HOSTS) {
+        if (host.endsWith(`.${placeholder}`)) return true;
+      }
+    } catch {
+      // ignore malformed URL candidates
+    }
+  }
+  return false;
+}
+
 function isPlaceholderLine(line: string): boolean {
   return (
     line.includes("REDACTED") ||
-    line.includes("example.com") ||
-    line.includes("foo.com") ||
-    line.includes("bar.com") ||
+    hasPlaceholderHost(line) ||
     line.includes("host:port") ||
     /\/\/(?:user|username|foo):(?:pass|password|bar|secret)@/i.test(line) ||
     line.includes("your_") ||

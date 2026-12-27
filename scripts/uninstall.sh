@@ -132,7 +132,7 @@ run_ts_purge_check() {
   if [ -f "${BASH_SOURCE[0]:-}" ]; then
     script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   fi
-  if [ -x "$target" ]; then
+  if [ "$preserved" -eq 0 ] && [ "${#to_remove[@]}" -gt 0 ] && [ -x "$target" ]; then
     "$target" storage purge-check --data-dir "$data_dir"
     return $?
   fi

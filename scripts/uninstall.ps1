@@ -112,7 +112,7 @@ if ($Restore -and (Test-Path $Target) -and (-not $TargetOwned)) {
 function Invoke-TsPurgeCheck([string]$DataDirPath) {
   if (-not (Test-Path -LiteralPath $DataDirPath)) { return $true }
   if (Test-ReparsePoint $DataDirPath) { return $true }
-  if (Test-Path -LiteralPath $Target) {
+  if ((-not $Preserved) -and ($ToRemove.Count -gt 0) -and (Test-Path -LiteralPath $Target)) {
     & $Target storage purge-check --data-dir $DataDirPath
     return ($LASTEXITCODE -eq 0)
   }

@@ -196,6 +196,80 @@ describe("uninstall --purge isolation safety & restore closure (P0-01 & P1-01)",
     },
   );
 
+  test.skipIf(IS_WIN)(
+    "R5-01 & R5-02: multi-DB (--db-path alt.db) + custom quarantine refuses purge with ZERO side effects on devctl/manifest",
+    () => {
+      const home = makeTempHome();
+      const prefix = join(home, ".local", "bin");
+      const dataDir = join(home, ".local", "share", "devkit");
+      const defaultDbPath = join(dataDir, "devkit.db");
+      const altDbPath = join(home, "alt.db");
+      const customQuarantine = join(dataDir, "held");
+      const plansDir = join(dataDir, "isolation-plans");
+      const skillDir = join(home, ".claude", "skills", "multi-db-skill");
+      const skillBody = "---\nname: multi-db-skill\ndescription: multi-db test\n---\n# Payload\n";
+      const expectedHash = sha256(skillBody);
+
+      mkdirSync(prefix, { recursive: true });
+      mkdirSync(skillDir, { recursive: true });
+      writeFileSync(join(skillDir, "SKILL.md"), skillBody);
+
+      // Install a real manifest-tracked wrapper pointing to repo src/main.ts to test R5-02 zero side effects.
+      const devctlBin = join(prefix, "devctl");
+      const wrapperBody = `#!/bin/sh\nexec "${process.execPath}" run "${join(REPO_ROOT, "src", "main.ts")}" "$@"\n`;
+      writeFileSync(devctlBin, wrapperBody, { mode: 0o755 });
+      const binSha = sha256(wrapperBody);
+      const manifestPath = join(prefix, ".devkit-manifest");
+      writeFileSync(manifestPath, `${binSha}  ${devctlBin}\n`);
+
+      // Default devkit.db exists with ZERO isolation records, while alt.db holds the real APPLIED record.
+      const defaultDb = new Database(defaultDbPath).open();
+      defaultDb.close();
+
+      const altDb = new Database(altDbPath).open();
+      const skillsRoot = join(home, ".claude", "skills");
+      const assetId = seedSkillAsset(altDb, skillDir);
+      const plan = createPlan(altDb, {
+        asset_id: assetId,
+        reason: "round5-multi-db",
+        operator: "tester",
+        roots: [skillsRoot],
+        quarantine_root: customQuarantine,
+        plans_dir: plansDir,
+      });
+      const planPath = join(plansDir, `${plan.plan_id}.json`);
+      const applied = applyPlan(altDb, planPath);
+      altDb.close();
+      expect(applied.status).toBe("APPLIED");
+      expect(existsSync(applied.quarantine_path)).toBe(true);
+
+      // Both --purge --dry-run and --purge --yes MUST refuse (exit 3) AND leave devctl + manifest untouched!
+      const dryRes = runUninstall(home, prefix, ["--purge", "--dry-run"]);
+      expect(dryRes.code).toBe(3);
+
+      const purgeRes = runUninstall(home, prefix, ["--purge", "--yes"]);
+      expect(purgeRes.code).toBe(3);
+      expect(existsSync(devctlBin)).toBe(true);
+      expect(existsSync(manifestPath)).toBe(true);
+      expect(existsSync(applied.quarantine_path)).toBe(true);
+      expect(existsSync(defaultDbPath)).toBe(true);
+
+      // Restore using alt.db MUST succeed with identical SHA-256 and update plan.json to RESTORED.
+      const altDb2 = new Database(altDbPath).open();
+      const restored = restore(altDb2, applied.isolation_id, { operator: "tester" });
+      altDb2.close();
+      expect(restored.status).toBe("RESTORED");
+      expect(sha256(readFileSync(join(skillDir, "SKILL.md"), "utf8"))).toBe(expectedHash);
+
+      // Now that alt.db restored the asset and updated plan.json, --purge --yes succeeds cleanly.
+      const cleanPurge = runUninstall(home, prefix, ["--purge", "--yes"]);
+      expect(cleanPurge.code).toBe(0);
+      expect(existsSync(devctlBin)).toBe(false);
+      expect(existsSync(manifestPath)).toBe(false);
+      expect(existsSync(dataDir)).toBe(false);
+    },
+  );
+
   test.skipIf(IS_WIN || process.getuid?.() === 0)(
     "refuses --purge fail-closed when devkit.db is unreadable",
     () => {

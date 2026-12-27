@@ -8,7 +8,7 @@
  *   - duplicate: same directory recorded multiple times in one Agent
  *   - broad: $HOME, filesystem root, or an Agent config directory opened as a project
  */
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, normalize, resolve } from "node:path";
 import { openRawReadonly } from "../../core/db.ts";
@@ -64,9 +64,9 @@ export function isBroadOrConfigDir(path: string, home: string): boolean {
   return false;
 }
 
-type ProbeState = "present" | "missing" | "unreadable";
+type FileProbeState = "present" | "missing" | "unreadable";
 
-function probePath(path: string): { state: ProbeState; code?: string } {
+function probeFilePath(path: string): { state: FileProbeState; code?: string } {
   try {
     lstatSync(path);
     return { state: "present" };
@@ -78,25 +78,39 @@ function probePath(path: string): { state: ProbeState; code?: string } {
   }
 }
 
-/** Never echo raw parser messages (they can quote config tokens/secrets). */
+type WorkspaceDirState =
+  "present" | "missing" | "dangling_symlink" | "not_dir" | "symlink_loop" | "unreadable";
+
+/** Validate that a recorded workspace path resolves to an actual accessible directory. */
+function probeWorkspaceDir(path: string): WorkspaceDirState {
+  try {
+    const st = statSync(path);
+    return st.isDirectory() ? "present" : "not_dir";
+  } catch (exc) {
+    const code = (exc as NodeJS.ErrnoException)?.code;
+    if (code === "ELOOP") return "symlink_loop";
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      try {
+        if (lstatSync(path).isSymbolicLink()) return "dangling_symlink";
+      } catch {}
+      return "missing";
+    }
+    return "unreadable";
+  }
+}
+
+/** Never echo raw parser messages or JS stack line/column (which point to TS source, not config). */
 function safeParseError(kind: "JSON" | "TOML", label: string, exc: unknown): string {
-  const err = exc as { code?: unknown; line?: unknown; column?: unknown } | null;
+  const err = exc as { code?: unknown } | null;
   if (typeof err?.code === "string" && /^[A-Z0-9_]+$/.test(err.code)) {
     return `无法读取 ${label}（${err.code}，已跳过）`;
   }
-  const line =
-    typeof err?.line === "number" && Number.isInteger(err.line) && err.line > 0 ? err.line : null;
-  const col =
-    typeof err?.column === "number" && Number.isInteger(err.column) && err.column > 0
-      ? err.column
-      : null;
-  const loc = line !== null ? (col !== null ? `，行 ${line} 列 ${col}` : `，行 ${line}`) : "";
-  return `无法解析 ${label}（${kind} 格式错误${loc}，原始内容已省略）`;
+  return `无法解析 ${label}（${kind} 格式错误，原始内容已省略）`;
 }
 
 function readOpenCodeWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; error?: string } {
   const dbPath = join(home, ".local", "share", "opencode", "opencode.db");
-  const probed = probePath(dbPath);
+  const probed = probeFilePath(dbPath);
   if (probed.state === "missing") return { entries: [] };
   if (probed.state === "unreadable") {
     return { entries: [], error: `无法访问 OpenCode 数据库（${probed.code}，已跳过）` };
@@ -150,7 +164,7 @@ function readOpenCodeWorkspaces(home: string): { entries: AgentWorkspaceEntry[];
 
 function readClaudeWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; error?: string } {
   const path = join(home, ".claude.json");
-  const probed = probePath(path);
+  const probed = probeFilePath(path);
   if (probed.state === "missing") return { entries: [] };
   if (probed.state === "unreadable") {
     return { entries: [], error: `无法访问 ~/.claude.json（${probed.code}，已跳过）` };
@@ -175,7 +189,7 @@ function readClaudeWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; e
 
 function readCodexWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; error?: string } {
   const path = join(home, ".codex", "config.toml");
-  const probed = probePath(path);
+  const probed = probeFilePath(path);
   if (probed.state === "missing") return { entries: [] };
   if (probed.state === "unreadable") {
     return { entries: [], error: `无法访问 ~/.codex/config.toml（${probed.code}，已跳过）` };
@@ -238,19 +252,40 @@ export function inspectAgentWorkspaces(opts: { home?: string } = {}): Check[] {
     const np = normPath(e.path);
     const key = `${e.agent}\0${toPosix(e.path)}`;
     const count = seenPerAgent.get(key) ?? 1;
-    const probed = probePath(np);
+    const dirState = probeWorkspaceDir(np);
     const broad = isBroadOrConfigDir(np, home);
     const sessNote = e.sessions !== undefined ? ` · 会话 ${e.sessions}` : "";
     const archNote = e.archived ? " · 已归档" : "";
 
-    if (probed.state === "missing") {
+    if (dirState === "missing") {
       missingCount++;
       checks.push({
         name: `${e.agent}:missing`,
         status: "WARN",
         detail: `${np}（本地目录已不存在${archNote}${sessNote}）`,
       });
-    } else if (probed.state === "unreadable") {
+    } else if (dirState === "dangling_symlink") {
+      missingCount++;
+      checks.push({
+        name: `${e.agent}:missing`,
+        status: "WARN",
+        detail: `${np}（失效软链接，目标目录已不存在${archNote}${sessNote}）`,
+      });
+    } else if (dirState === "not_dir") {
+      missingCount++;
+      checks.push({
+        name: `${e.agent}:invalid`,
+        status: "WARN",
+        detail: `${np}（指向普通文件而非有效项目目录${archNote}${sessNote}）`,
+      });
+    } else if (dirState === "symlink_loop") {
+      unreadableCount++;
+      checks.push({
+        name: `${e.agent}:unreadable`,
+        status: "WARN",
+        detail: `${np}（软链接循环，无法解析项目目录${archNote}${sessNote}）`,
+      });
+    } else if (dirState === "unreadable") {
       unreadableCount++;
       checks.push({
         name: `${e.agent}:unreadable`,

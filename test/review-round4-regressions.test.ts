@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectAgentAuth } from "../src/modules/agent/auth.ts";
@@ -44,7 +44,48 @@ describe("Round-4 regression guards (P1-02, P2-01, P2-02)", () => {
     expect(checks.some((c) => c.name === "Claude Code" && c.status === "WARN")).toBe(true);
     expect(checks.some((c) => c.name === "Codex" && c.status === "WARN")).toBe(true);
     expect(serialized).not.toContain(marker);
+    // R5-04: never emit JS stack line numbers from workspaces.ts as fake config line numbers.
+    expect(serialized).not.toMatch(/行 \d+/);
   });
+
+  test.skipIf(IS_WIN)(
+    "R5-03: dangling symlinks, regular files, and symlink loops are flagged as WARN (never active)",
+    () => {
+      const home = makeTempDir("devkit-r5-ws-");
+      const regularFile = join(home, "not-a-dir.txt");
+      const danglingLink = join(home, "dangling-project");
+      const loopA = join(home, "loop-a");
+      const loopB = join(home, "loop-b");
+      writeFileSync(regularFile, "hello\n");
+      symlinkSync(join(home, "does-not-exist"), danglingLink);
+      symlinkSync(loopB, loopA);
+      symlinkSync(loopA, loopB);
+
+      writeFileSync(
+        join(home, ".claude.json"),
+        JSON.stringify({
+          projects: {
+            [regularFile]: {},
+            [danglingLink]: {},
+            [loopA]: {},
+          },
+        }),
+      );
+
+      const checks = inspectAgentWorkspaces({ home });
+      expect(checks[0]?.status).toBe("WARN");
+      expect(checks[0]?.detail).toContain("活跃 0");
+      expect(checks.some((c) => c.name === "Claude Code:invalid" && c.status === "WARN")).toBe(
+        true,
+      );
+      expect(checks.some((c) => c.name === "Claude Code:missing" && c.status === "WARN")).toBe(
+        true,
+      );
+      expect(checks.some((c) => c.name === "Claude Code:unreadable" && c.status === "WARN")).toBe(
+        true,
+      );
+    },
+  );
 
   test.skipIf(IS_WIN || IS_ROOT)(
     "P2-01: unreadable skill subdirectory produces WARN instead of silent OK",

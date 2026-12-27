@@ -113,17 +113,17 @@ function Invoke-TsPurgeCheck([string]$DataDirPath) {
   if (-not (Test-Path -LiteralPath $DataDirPath)) { return $true }
   if (Test-ReparsePoint $DataDirPath) { return $true }
   if ((-not $Preserved) -and ($ToRemove.Count -gt 0) -and (Test-Path -LiteralPath $Target)) {
-    & $Target storage purge-check --data-dir $DataDirPath
+    & $Target storage purge-check --data-dir $DataDirPath | Out-Host
     return ($LASTEXITCODE -eq 0)
   }
   $RepoRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { "" }
   $MainTs = if ($RepoRoot) { Join-Path $RepoRoot "src\main.ts" } else { "" }
   if ($MainTs -and (Test-Path -LiteralPath $MainTs) -and (Get-Command bun -ErrorAction SilentlyContinue)) {
-    & bun run $MainTs storage purge-check --data-dir $DataDirPath
+    & bun run $MainTs storage purge-check --data-dir $DataDirPath | Out-Host
     return ($LASTEXITCODE -eq 0)
   }
   if (Get-Command devctl -ErrorAction SilentlyContinue) {
-    & devctl storage purge-check --data-dir $DataDirPath
+    & devctl storage purge-check --data-dir $DataDirPath | Out-Host
     return ($LASTEXITCODE -eq 0)
   }
   Write-Host "拒绝清理用户数据：未找到可信的 devctl 核验入口，无法确认 ${DataDirPath} 是否存在未恢复的隔离资产（已保留全部文件）。" -ForegroundColor Red

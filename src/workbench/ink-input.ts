@@ -3,6 +3,7 @@
  * Extracted from `ink-workbench.tsx` so key routing can be reviewed on its own.
  */
 import { useInput } from "ink";
+import { useRef } from "react";
 import { parse } from "../cli/parse.ts";
 import type { Registry } from "../cli/registry.ts";
 import type { PendingConfirmation } from "./confirm-card.tsx";
@@ -59,6 +60,9 @@ export interface WorkbenchInputContext {
 }
 
 export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
+  const cursorRef = useRef(ctx.cursor);
+  cursorRef.current = ctx.cursor;
+
   useInput((input, key) => {
     const {
       registry,
@@ -105,6 +109,15 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
       suspendTerminal,
       exit,
     } = ctx;
+
+    // Keep bufRef and cursorRef synchronously up-to-date across rapid key bursts
+    // (e.g. Ctrl-U + "/exit" + Enter arriving before React commits intermediate renders).
+    const setLine = (nextBuf: string, nextCursor: number) => {
+      bufRef.current = nextBuf;
+      cursorRef.current = nextCursor;
+      setBuf(nextBuf);
+      setCursor(nextCursor);
+    };
 
     mascot.markActivity();
 
@@ -186,9 +199,8 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
     }
 
     if (key.ctrl && input === "c") {
-      if (buf.length > 0 || histPos >= 0) {
-        setBuf("");
-        setCursor(0);
+      if (bufRef.current.length > 0 || histPos >= 0) {
+        setLine("", 0);
         setSelected(0);
         setHistPos(-1);
         setQuickIdx(-1);
@@ -202,7 +214,7 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
     }
 
     if (key.ctrl && input === "d") {
-      if (buf.length === 0) {
+      if (bufRef.current.length === 0) {
         tm.cancelAll();
         exit();
       }
@@ -391,8 +403,9 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
     }
 
     if (key.ctrl && input === "u") {
-      setBuf((b) => b.slice(cursor));
-      setCursor(0);
+      const liveBuf = bufRef.current;
+      const liveCursor = cursorRef.current;
+      setLine(liveBuf.slice(liveCursor), 0);
       setHistPos(-1);
       setDismissed(false);
       setNavigated(false);
@@ -400,12 +413,13 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
     }
 
     if (key.backspace || key.delete) {
-      if (cursor > 0) {
-        const before = [...buf.slice(0, cursor)];
+      const liveBuf = bufRef.current;
+      const liveCursor = cursorRef.current;
+      if (liveCursor > 0) {
+        const before = [...liveBuf.slice(0, liveCursor)];
         before.pop();
         const nb = before.join("");
-        setBuf(nb + buf.slice(cursor));
-        setCursor(nb.length);
+        setLine(nb + liveBuf.slice(liveCursor), nb.length);
         setHistPos(-1);
         setDismissed(false);
         setNavigated(false);
@@ -417,8 +431,12 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
       mascot.clearTransient();
       setHistPos(-1);
       setQuickIdx(-1);
-      setBuf((b) => b.slice(0, cursor) + input + b.slice(cursor));
-      setCursor((c) => c + input.length);
+      const liveBuf = bufRef.current;
+      const liveCursor = cursorRef.current;
+      setLine(
+        liveBuf.slice(0, liveCursor) + input + liveBuf.slice(liveCursor),
+        liveCursor + input.length,
+      );
       setDismissed(false);
       setNavigated(false);
     }

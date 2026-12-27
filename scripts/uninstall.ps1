@@ -134,6 +134,103 @@ if ($Restore) {
   }
 }
 
+function Get-AppliedIsolationCount([string]$DbPath) {
+  if (Get-Command sqlite3 -ErrorAction SilentlyContinue) {
+    $out = & sqlite3 -readonly $DbPath "SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='isolation_records') THEN (SELECT count(*) FROM isolation_records WHERE status='APPLIED') ELSE 0 END;" 2>$null
+    if ($LASTEXITCODE -eq 0 -and ($out -match '^\d+$')) { return [int]$out }
+    return -1
+  }
+  if (Get-Command bun -ErrorAction SilentlyContinue) {
+    $script = @'
+import { Database } from "bun:sqlite";
+const db = new Database(process.argv[1], { readonly: true });
+try {
+  const has = db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='isolation_records'").get();
+  if (!has) { console.log(0); }
+  else {
+    const row = db.query("SELECT count(*) AS c FROM isolation_records WHERE status='APPLIED'").get();
+    console.log(row ? row.c : 0);
+  }
+} finally { db.close(); }
+'@
+    $out = & bun -e $script $DbPath 2>$null
+    if ($LASTEXITCODE -eq 0 -and ($out -match '^\d+$')) { return [int]$out }
+    return -1
+  }
+  $pyCmd = if (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } elseif (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { $null }
+  if ($pyCmd) {
+    $pyCode = 'import sqlite3, sys; con = sqlite3.connect(sys.argv[1]); cur = con.execute("SELECT 1 FROM sqlite_master WHERE type=''table'' AND name=''isolation_records''"); print(0 if not cur.fetchone() else con.execute("SELECT count(*) FROM isolation_records WHERE status=''APPLIED''").fetchone()[0]); con.close()'
+    $out = & $pyCmd -c $pyCode $DbPath 2>$null
+    if ($LASTEXITCODE -eq 0 -and ($out -match '^\d+$')) { return [int]$out }
+    return -1
+  }
+  return -1
+}
+
+function Test-PurgeIsolationSafe([string]$DataDirPath) {
+  if (-not (Test-Path -LiteralPath $DataDirPath)) { return $true }
+  if (Test-ReparsePoint $DataDirPath) { return $true }
+  try {
+    $null = Get-ChildItem -LiteralPath $DataDirPath -Force -ErrorAction Stop
+  } catch {
+    Write-Host "拒绝清理用户数据：无法读取数据目录（${DataDirPath}），无法确认是否存在已隔离资产。" -ForegroundColor Red
+    return $false
+  }
+
+  $QuarantineDir = Join-Path $DataDirPath "quarantine"
+  if (Test-Path -LiteralPath $QuarantineDir) {
+    try {
+      $qItems = @(Get-ChildItem -LiteralPath $QuarantineDir -Force -ErrorAction Stop)
+    } catch {
+      Write-Host "拒绝清理用户数据：无法读取隔离目录（${QuarantineDir}），请修复权限或先恢复后再清理。" -ForegroundColor Red
+      return $false
+    }
+    if ($qItems.Count -gt 0) {
+      Write-Host "拒绝清理用户数据：检测到非空隔离区（${QuarantineDir}），为保证可恢复性已保留数据目录与 devkit.db；请先执行 devctl skills isolate restore。" -ForegroundColor Red
+      return $false
+    }
+  }
+
+  $DbPath = Join-Path $DataDirPath "devkit.db"
+  $DbVerified = $false
+  if (Test-Path -LiteralPath $DbPath) {
+    $appliedCount = Get-AppliedIsolationCount $DbPath
+    if ($appliedCount -lt 0) {
+      Write-Host "拒绝清理用户数据：无法校验隔离数据库（${DbPath}），无法确认是否存在已隔离资产（已保留数据目录与数据库）。" -ForegroundColor Red
+      return $false
+    }
+    if ($appliedCount -gt 0) {
+      Write-Host "拒绝清理用户数据：数据库存在 ${appliedCount} 条 APPLIED 隔离记录（可能位于默认或自定义隔离目录），已保留数据目录与 devkit.db；请先执行 devctl skills isolate restore。" -ForegroundColor Red
+      return $false
+    }
+    $DbVerified = $true
+  }
+
+  $PlansDir = Join-Path $DataDirPath "isolation-plans"
+  if ((-not $DbVerified) -and (Test-Path -LiteralPath $PlansDir)) {
+    try {
+      $planFiles = @(Get-ChildItem -LiteralPath $PlansDir -Filter "*.json" -Force -ErrorAction Stop)
+    } catch {
+      Write-Host "拒绝清理用户数据：无法读取隔离计划目录（${PlansDir}），无法确认是否存在已隔离资产。" -ForegroundColor Red
+      return $false
+    }
+    foreach ($pf in $planFiles) {
+      try {
+        $raw = Get-Content -LiteralPath $pf.FullName -Raw -ErrorAction Stop
+      } catch {
+        Write-Host "拒绝清理用户数据：无法读取隔离计划（$($pf.FullName)），无法确认隔离状态。" -ForegroundColor Red
+        return $false
+      }
+      if ($raw -match '"status"\s*:\s*"APPLIED"') {
+        Write-Host "拒绝清理用户数据：检测到 APPLIED 状态的隔离计划（$($pf.FullName)，可能含自定义隔离目录），已保留数据目录；请先恢复或手动确认。" -ForegroundColor Red
+        return $false
+      }
+    }
+  }
+
+  return $true
+}
+
 if ($Purge) {
   $UserHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
   if (-not $UserHome -or $UserHome.Length -le 3) {
@@ -144,35 +241,13 @@ if ($Purge) {
   $CacheDir = Join-Path $UserHome ".cache\devkit"
   $DataDir = Join-Path $UserHome ".local\share\devkit"
 
+  if (-not (Test-PurgeIsolationSafe $DataDir)) {
+    exit 3
+  }
+
   Remove-SafeDir $CfgDir
   Remove-SafeDir $CacheDir
-
-  if (Test-Path -LiteralPath $DataDir) {
-    if (Test-ReparsePoint $DataDir) {
-      Write-Host "跳过（符号链接，不自动清理）: $DataDir" -ForegroundColor Yellow
-    } else {
-      $QuarantineDir = Join-Path $DataDir "quarantine"
-      $HasQuarantine = (Test-Path -LiteralPath $QuarantineDir) -and (@(Get-ChildItem -LiteralPath $QuarantineDir -Force -ErrorAction SilentlyContinue).Count -gt 0)
-      if ($HasQuarantine) {
-        Write-Host "保留隔离区与计划（含已隔离资产，请先 restore 或确认后再手动删除）: $QuarantineDir" -ForegroundColor Yellow
-        foreach ($Child in (Get-ChildItem -LiteralPath $DataDir -Force -ErrorAction SilentlyContinue)) {
-          if ($Child.Name -eq "quarantine" -or $Child.Name -eq "isolation-plans") { continue }
-          if (Test-ReparsePoint $Child.FullName) {
-            Write-Host "跳过（符号链接）: $($Child.FullName)" -ForegroundColor Yellow
-            continue
-          }
-          if ($DryRun) {
-            Write-Host "将清理: $($Child.FullName)"
-          } else {
-            Remove-Item -LiteralPath $Child.FullName -Recurse -Force
-            Write-Host "已清理: $($Child.FullName)"
-          }
-        }
-      } else {
-        Remove-SafeDir $DataDir
-      }
-    }
-  }
+  Remove-SafeDir $DataDir
 } elseif ($Removed -and (-not $Restore) -and (-not $DryRun)) {
   $UserHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
   $AnyData = (Test-Path (Join-Path $UserHome ".config\devkit")) -or

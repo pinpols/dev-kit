@@ -8,7 +8,7 @@
  *   - duplicate: same directory recorded multiple times in one Agent
  *   - broad: $HOME, filesystem root, or an Agent config directory opened as a project
  */
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, normalize, resolve } from "node:path";
 import { openRawReadonly } from "../../core/db.ts";
@@ -31,43 +31,97 @@ function normPath(p: string): string {
   return out.length > 1 && (out.endsWith("/") || out.endsWith("\\")) ? out.slice(0, -1) : out;
 }
 
+const AGENT_CONFIG_DIRS = [
+  ".config",
+  ".local",
+  ".paseo",
+  ".claude",
+  ".codex",
+  ".gemini",
+  ".cursor",
+  ".pi",
+  ".omp",
+  ".kimi",
+  ".qwen",
+  ".dsh",
+  ".agents",
+  ".cc-switch",
+] as const;
+
 export function isBroadOrConfigDir(path: string, home: string): boolean {
   const p = toPosix(path);
+  if (p === "/" || /^[A-Za-z]:$/.test(p)) return true;
   const homes = new Set<string>([toPosix(home)]);
   try {
     homes.add(toPosix(realpathSync(home)));
   } catch {}
   for (const h of homes) {
     if (p === h) return true;
-    for (const sub of [".config", ".paseo", ".local"]) {
+    for (const sub of AGENT_CONFIG_DIRS) {
       if (p === `${h}/${sub}` || p.startsWith(`${h}/${sub}/`)) return true;
     }
   }
   return false;
 }
 
-function probePath(path: string): "exists" | "missing" | "unreadable" {
+type FileProbeState = "present" | "missing" | "unreadable";
+
+function probeFilePath(path: string): { state: FileProbeState; code?: string } {
   try {
     lstatSync(path);
-    return "exists";
+    return { state: "present" };
   } catch (exc) {
     const code = (exc as NodeJS.ErrnoException)?.code;
-    return code === "ENOENT" || code === "ENOTDIR" ? "missing" : "unreadable";
+    return code === "ENOENT" || code === "ENOTDIR"
+      ? { state: "missing", code }
+      : { state: "unreadable", code: code ?? "STAT_ERROR" };
   }
+}
+
+type WorkspaceDirState =
+  "present" | "missing" | "dangling_symlink" | "not_dir" | "symlink_loop" | "unreadable";
+
+/** Validate that a recorded workspace path resolves to an actual accessible directory. */
+function probeWorkspaceDir(path: string): WorkspaceDirState {
+  try {
+    const st = statSync(path);
+    return st.isDirectory() ? "present" : "not_dir";
+  } catch (exc) {
+    const code = (exc as NodeJS.ErrnoException)?.code;
+    if (code === "ELOOP") return "symlink_loop";
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      try {
+        if (lstatSync(path).isSymbolicLink()) return "dangling_symlink";
+      } catch {}
+      return "missing";
+    }
+    return "unreadable";
+  }
+}
+
+/** Never echo raw parser messages or JS stack line/column (which point to TS source, not config). */
+function safeParseError(kind: "JSON" | "TOML", label: string, exc: unknown): string {
+  const err = exc as { code?: unknown } | null;
+  if (typeof err?.code === "string" && /^[A-Z0-9_]+$/.test(err.code)) {
+    return `无法读取 ${label}（${err.code}，已跳过）`;
+  }
+  return `无法解析 ${label}（${kind} 格式错误，原始内容已省略）`;
 }
 
 function readOpenCodeWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; error?: string } {
   const dbPath = join(home, ".local", "share", "opencode", "opencode.db");
-  if (!existsSync(dbPath)) return { entries: [] };
+  const probed = probeFilePath(dbPath);
+  if (probed.state === "missing") return { entries: [] };
+  if (probed.state === "unreadable") {
+    return { entries: [], error: `无法访问 OpenCode 数据库（${probed.code}，已跳过）` };
+  }
   try {
     if (lstatSync(dbPath).isSymbolicLink()) {
       return { entries: [], error: "OpenCode 数据库路径为符号链接，已跳过只读打开" };
     }
   } catch (exc) {
-    return {
-      entries: [],
-      error: `无法检查 OpenCode 数据库: ${(exc as Error)?.message ?? exc}`,
-    };
+    const code = (exc as NodeJS.ErrnoException)?.code ?? "STAT_ERROR";
+    return { entries: [], error: `无法检查 OpenCode 数据库（${code}）` };
   }
   let db: ReturnType<typeof openRawReadonly> | null = null;
   try {
@@ -86,7 +140,7 @@ function readOpenCodeWorkspaces(home: string): { entries: AgentWorkspaceEntry[];
     }>;
     const entries: AgentWorkspaceEntry[] = [];
     for (const r of rows) {
-      if (!r.worktree || r.id === "global" || r.worktree === "/") continue;
+      if (!r.worktree || r.id === "global") continue;
       entries.push({
         agent: "OpenCode",
         path: r.worktree,
@@ -96,9 +150,10 @@ function readOpenCodeWorkspaces(home: string): { entries: AgentWorkspaceEntry[];
     }
     return { entries };
   } catch (exc) {
+    const code = (exc as NodeJS.ErrnoException)?.code ?? "SQLITE_ERROR";
     return {
       entries: [],
-      error: `无法只读打开 OpenCode 数据库（可能被运行中进程锁定）: ${(exc as Error)?.message ?? exc}`,
+      error: `无法只读打开 OpenCode 数据库（${code}，可能被运行中进程锁定）`,
     };
   } finally {
     try {
@@ -109,7 +164,11 @@ function readOpenCodeWorkspaces(home: string): { entries: AgentWorkspaceEntry[];
 
 function readClaudeWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; error?: string } {
   const path = join(home, ".claude.json");
-  if (!existsSync(path)) return { entries: [] };
+  const probed = probeFilePath(path);
+  if (probed.state === "missing") return { entries: [] };
+  if (probed.state === "unreadable") {
+    return { entries: [], error: `无法访问 ~/.claude.json（${probed.code}，已跳过）` };
+  }
   try {
     const data = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
     const projects = data?.projects;
@@ -117,20 +176,24 @@ function readClaudeWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; e
       return { entries: [] };
     return {
       entries: Object.keys(projects as Record<string, unknown>)
-        .filter((k) => k && k !== "/")
+        .filter((k) => Boolean(k))
         .map((k) => ({ agent: "Claude Code", path: k })),
     };
   } catch (exc) {
     return {
       entries: [],
-      error: `无法读取或解析 ~/.claude.json: ${(exc as Error)?.message ?? exc}`,
+      error: safeParseError("JSON", "~/.claude.json", exc),
     };
   }
 }
 
 function readCodexWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; error?: string } {
   const path = join(home, ".codex", "config.toml");
-  if (!existsSync(path)) return { entries: [] };
+  const probed = probeFilePath(path);
+  if (probed.state === "missing") return { entries: [] };
+  if (probed.state === "unreadable") {
+    return { entries: [], error: `无法访问 ~/.codex/config.toml（${probed.code}，已跳过）` };
+  }
   try {
     const data = Bun.TOML.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
     const projects = data?.projects;
@@ -138,13 +201,13 @@ function readCodexWorkspaces(home: string): { entries: AgentWorkspaceEntry[]; er
       return { entries: [] };
     return {
       entries: Object.keys(projects as Record<string, unknown>)
-        .filter((k) => k && k !== "/")
+        .filter((k) => Boolean(k))
         .map((k) => ({ agent: "Codex", path: k })),
     };
   } catch (exc) {
     return {
       entries: [],
-      error: `无法读取或解析 ~/.codex/config.toml: ${(exc as Error)?.message ?? exc}`,
+      error: safeParseError("TOML", "~/.codex/config.toml", exc),
     };
   }
 }
@@ -189,19 +252,40 @@ export function inspectAgentWorkspaces(opts: { home?: string } = {}): Check[] {
     const np = normPath(e.path);
     const key = `${e.agent}\0${toPosix(e.path)}`;
     const count = seenPerAgent.get(key) ?? 1;
-    const state = probePath(np);
+    const dirState = probeWorkspaceDir(np);
     const broad = isBroadOrConfigDir(np, home);
     const sessNote = e.sessions !== undefined ? ` · 会话 ${e.sessions}` : "";
     const archNote = e.archived ? " · 已归档" : "";
 
-    if (state === "missing") {
+    if (dirState === "missing") {
       missingCount++;
       checks.push({
         name: `${e.agent}:missing`,
         status: "WARN",
         detail: `${np}（本地目录已不存在${archNote}${sessNote}）`,
       });
-    } else if (state === "unreadable") {
+    } else if (dirState === "dangling_symlink") {
+      missingCount++;
+      checks.push({
+        name: `${e.agent}:missing`,
+        status: "WARN",
+        detail: `${np}（失效软链接，目标目录已不存在${archNote}${sessNote}）`,
+      });
+    } else if (dirState === "not_dir") {
+      missingCount++;
+      checks.push({
+        name: `${e.agent}:invalid`,
+        status: "WARN",
+        detail: `${np}（指向普通文件而非有效项目目录${archNote}${sessNote}）`,
+      });
+    } else if (dirState === "symlink_loop") {
+      unreadableCount++;
+      checks.push({
+        name: `${e.agent}:unreadable`,
+        status: "WARN",
+        detail: `${np}（软链接循环，无法解析项目目录${archNote}${sessNote}）`,
+      });
+    } else if (dirState === "unreadable") {
       unreadableCount++;
       checks.push({
         name: `${e.agent}:unreadable`,

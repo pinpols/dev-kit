@@ -1,4 +1,5 @@
 import { readdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Registry } from "../cli/registry.ts";
 import { type CommandSpec, flag, modeOptions, reportOptions, str } from "../cli/spec.ts";
@@ -15,6 +16,7 @@ import { describe, latest } from "../core/summary.ts";
 import { inspectAgentDoctor, inspectMcp, inspectRules } from "../modules/agent/inspect.ts";
 import { permissions as securityPermissions } from "../modules/security/inspect.ts";
 import { evaluatePolicy, parsePolicyFile } from "../modules/security/policy-eval.ts";
+import { inspectPurgeSafety } from "../modules/uninstall/inspect.ts";
 import { showChecks } from "../ui/console.ts";
 
 export function present(args: Args, rows: Check[], doctor = false): Result {
@@ -217,6 +219,31 @@ export function registerSystem(reg: Registry, modules: () => string[]): void {
       handler: store,
     });
   }
+  add({
+    path: ["storage", "purge-check"],
+    summary: "只读核验卸载清理前是否存在未恢复隔离资产",
+    options: [
+      str(["--data-dir"], "dataDir", "待检查的数据目录（默认 ~/.local/share/devkit）"),
+      flag(["--json"], "json"),
+    ],
+    handler: (a) => {
+      const home = process.env.HOME || homedir();
+      const targetDir = a.dataDir ? String(a.dataDir) : join(home, ".local", "share", "devkit");
+      const report = inspectPurgeSafety(targetDir);
+      if (!report.safe) {
+        return result(
+          report,
+          [
+            `拒绝清理用户数据：检测到未恢复或无法确认的隔离状态（${report.data_dir}）`,
+            ...report.reasons.map((r) => `  - ${r}`),
+            "请先执行 devctl skills isolate restore 恢复资产，或手动核对后再清理。",
+          ].join("\n"),
+          3,
+        );
+      }
+      return result(report, `清理安全核验通过（无未恢复隔离资产）: ${report.data_dir}`, 0);
+    },
+  });
   add({
     path: ["modules"],
     summary: "显示模块及实施状态",

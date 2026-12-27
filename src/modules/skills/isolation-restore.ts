@@ -1,5 +1,5 @@
 /** Recoverable isolation restore workflow with manifest & SHA-256 verification. */
-import { readFileSync, renameSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Database } from "../../core/db.ts";
 import { throwIfAborted } from "../../core/interrupt.ts";
@@ -99,6 +99,16 @@ export function restore(
     }
     renameSync(original, payload);
     throw new IsolationError("restore failed; moved back to quarantine");
+  }
+  // Best-effort sync of manifest.json in quarantine so purge-check can verify RESTORED even across custom --db-path.
+  try {
+    manifest.status = "RESTORED";
+    manifest.restored_at = isoUtc();
+    const tmpManifest = `${manifestPath}.tmp.${process.pid}`;
+    writeFileSync(tmpManifest, `${pyDumps(manifest)}\n`, "utf8");
+    renameSync(tmpManifest, manifestPath);
+  } catch {
+    // Non-fatal: DB is already RESTORED and payload has been moved back.
   }
   return {
     isolation_id: isolationId,

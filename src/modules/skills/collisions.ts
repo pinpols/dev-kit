@@ -14,7 +14,7 @@ import { basename, join } from "node:path";
 import type { Check } from "../../core/status.ts";
 import { fingerprintTree } from "./inventory-fingerprint.ts";
 import { type AgentRoot, loadRoots } from "./inventory-roots.ts";
-import { exists, isDir, isFile, isSymlink } from "./pyutil.ts";
+import { exists, isDir, isFile } from "./pyutil.ts";
 
 export interface CollisionOccurrence {
   agent: string;
@@ -95,16 +95,36 @@ export function scanSkillCollisions(
       if (seenEntries.has(entryKey)) continue;
       seenEntries.add(entryKey);
 
-      const link = isSymlink(entryPath);
-      if (link && !exists(entryPath)) continue;
+      let entryStat: ReturnType<typeof lstatSync>;
+      try {
+        entryStat = lstatSync(entryPath);
+      } catch (exc) {
+        const code = (exc as NodeJS.ErrnoException)?.code;
+        if (code === "ENOENT" || code === "ENOTDIR") continue;
+        unreadable.push({ agent: root.agent, path: entryPath, error: code ?? "STAT_ERROR" });
+        continue;
+      }
+      const link = entryStat.isSymbolicLink();
       let realPath: string;
       try {
         realPath = realpathSync(entryPath);
         if (!lstatSync(realPath).isDirectory()) continue;
-      } catch {
+      } catch (exc) {
+        const code = (exc as NodeJS.ErrnoException)?.code;
+        if (code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP") continue;
+        unreadable.push({ agent: root.agent, path: entryPath, error: code ?? "REALPATH_ERROR" });
         continue;
       }
-      if (!isFile(join(realPath, "SKILL.md"))) continue;
+      let skillMdStat: ReturnType<typeof statSync>;
+      try {
+        skillMdStat = statSync(join(realPath, "SKILL.md"));
+      } catch (exc) {
+        const code = (exc as NodeJS.ErrnoException)?.code;
+        if (code === "ENOENT" || code === "ENOTDIR") continue;
+        unreadable.push({ agent: root.agent, path: entryPath, error: code ?? "READ_ERROR" });
+        continue;
+      }
+      if (!skillMdStat.isFile()) continue;
 
       const list = byName.get(name) ?? [];
       list.push({
@@ -175,7 +195,7 @@ export function inspectSkillCollisions(
       status: hasWarn ? "WARN" : "OK",
       detail: !hasWarn
         ? `无同名冲突（${aligned.length} 个跨端共享 Skill 已通过软链对齐同一真实路径）`
-        : `发现 ${drifted.length} 个内容漂移 · ${duplicates.length} 个重复物理副本 · ${unreadable.length} 个不可读根目录（另有 ${aligned.length} 个已软链对齐）；重复副本可用 devctl skills unify check 预演收敛`,
+        : `发现 ${drifted.length} 个内容漂移 · ${duplicates.length} 个重复物理副本 · ${unreadable.length} 个不可读路径（另有 ${aligned.length} 个已软链对齐）；重复副本可用 devctl skills unify check 预演收敛`,
     },
   ];
 
@@ -183,7 +203,7 @@ export function inspectSkillCollisions(
     checks.push({
       name: `unreadable:${u.agent}`,
       status: "WARN",
-      detail: `Skill 根目录无权读取（${u.error}），碰撞检测不完整: ${u.path}`,
+      detail: `Skill 路径无权读取（${u.error}），碰撞检测不完整: ${u.path}`,
     });
   }
 

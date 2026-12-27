@@ -107,6 +107,44 @@ if ($Restore -and (Test-Path $Target) -and (-not $TargetOwned)) {
   exit 3
 }
 
+# Thin wrapper: delegate all isolation safety verification to TypeScript (`devctl storage purge-check`)
+# BEFORE any binary/manifest/data deletion happens (zero side effects on refusal).
+function Invoke-TsPurgeCheck([string]$DataDirPath) {
+  if (-not (Test-Path -LiteralPath $DataDirPath)) { return $true }
+  if (Test-ReparsePoint $DataDirPath) { return $true }
+  if ((-not $Preserved) -and ($ToRemove.Count -gt 0) -and (Test-Path -LiteralPath $Target)) {
+    & $Target storage purge-check --data-dir $DataDirPath | Out-Host
+    return ($LASTEXITCODE -eq 0)
+  }
+  $RepoRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { "" }
+  $MainTs = if ($RepoRoot) { Join-Path $RepoRoot "src\main.ts" } else { "" }
+  if ($MainTs -and (Test-Path -LiteralPath $MainTs) -and (Get-Command bun -ErrorAction SilentlyContinue)) {
+    & bun run $MainTs storage purge-check --data-dir $DataDirPath | Out-Host
+    return ($LASTEXITCODE -eq 0)
+  }
+  if (Get-Command devctl -ErrorAction SilentlyContinue) {
+    & devctl storage purge-check --data-dir $DataDirPath | Out-Host
+    return ($LASTEXITCODE -eq 0)
+  }
+  Write-Host "拒绝清理用户数据：未找到可信的 devctl 核验入口，无法确认 ${DataDirPath} 是否存在未恢复的隔离资产（已保留全部文件）。" -ForegroundColor Red
+  return $false
+}
+
+# Pre-flight -Purge validation BEFORE deleting devctl.exe or .devkit-manifest (R5-02: zero side effects).
+if ($Purge) {
+  $UserHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
+  if (-not $UserHome -or $UserHome.Length -le 3) {
+    Write-Host "拒绝清理：HOME 无效（${UserHome}）。" -ForegroundColor Red
+    exit 3
+  }
+  $CfgDir = Join-Path $UserHome ".config\devkit"
+  $CacheDir = Join-Path $UserHome ".cache\devkit"
+  $DataDir = Join-Path $UserHome ".local\share\devkit"
+  if (-not (Invoke-TsPurgeCheck $DataDir)) {
+    exit 3
+  }
+}
+
 foreach ($EntryPath in $ToRemove) {
   if ($DryRun) {
     Write-Host "将删除: $EntryPath"
@@ -135,44 +173,9 @@ if ($Restore) {
 }
 
 if ($Purge) {
-  $UserHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
-  if (-not $UserHome -or $UserHome.Length -le 3) {
-    Write-Host "拒绝清理：HOME 无效（$UserHome）。" -ForegroundColor Red
-    exit 3
-  }
-  $CfgDir = Join-Path $UserHome ".config\devkit"
-  $CacheDir = Join-Path $UserHome ".cache\devkit"
-  $DataDir = Join-Path $UserHome ".local\share\devkit"
-
   Remove-SafeDir $CfgDir
   Remove-SafeDir $CacheDir
-
-  if (Test-Path -LiteralPath $DataDir) {
-    if (Test-ReparsePoint $DataDir) {
-      Write-Host "跳过（符号链接，不自动清理）: $DataDir" -ForegroundColor Yellow
-    } else {
-      $QuarantineDir = Join-Path $DataDir "quarantine"
-      $HasQuarantine = (Test-Path -LiteralPath $QuarantineDir) -and (@(Get-ChildItem -LiteralPath $QuarantineDir -Force -ErrorAction SilentlyContinue).Count -gt 0)
-      if ($HasQuarantine) {
-        Write-Host "保留隔离区与计划（含已隔离资产，请先 restore 或确认后再手动删除）: $QuarantineDir" -ForegroundColor Yellow
-        foreach ($Child in (Get-ChildItem -LiteralPath $DataDir -Force -ErrorAction SilentlyContinue)) {
-          if ($Child.Name -eq "quarantine" -or $Child.Name -eq "isolation-plans") { continue }
-          if (Test-ReparsePoint $Child.FullName) {
-            Write-Host "跳过（符号链接）: $($Child.FullName)" -ForegroundColor Yellow
-            continue
-          }
-          if ($DryRun) {
-            Write-Host "将清理: $($Child.FullName)"
-          } else {
-            Remove-Item -LiteralPath $Child.FullName -Recurse -Force
-            Write-Host "已清理: $($Child.FullName)"
-          }
-        }
-      } else {
-        Remove-SafeDir $DataDir
-      }
-    }
-  }
+  Remove-SafeDir $DataDir
 } elseif ($Removed -and (-not $Restore) -and (-not $DryRun)) {
   $UserHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
   $AnyData = (Test-Path (Join-Path $UserHome ".config\devkit")) -or

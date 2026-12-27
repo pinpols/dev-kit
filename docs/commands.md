@@ -82,6 +82,7 @@ sleep_seconds = 8     # 无操作入睡秒数（1..600）
 | `storage backup --db-path PATH` | 一致性快照写到库旁的 backups 目录，返回新文件路径 |
 | `backup verify PATH` | 检查 DevKit 快照完整性、迁移校验和和权限 |
 | `storage restore --from SNAPSHOT --db-path NEW --yes` | 校验后仅恢复到新文件，不替换当前数据库 |
+| `storage purge-check [--data-dir PATH] [--json]` | 只读核验卸载清理前是否存在未恢复或无法确认的隔离资产（含默认库、隔离计划与自定义隔离目录），不安全时退出码 3 |
 
 扫描支持 `--jobs 1` 到 `--jobs 32`。默认增量，`--incremental` 显式启用，`--refresh` 忽略已有缓存并更新，`--no-cache` 不读写扫描缓存，`--no-db` 不使用 SQLite。默认不打开报告，`--open` 仅限交互终端的文本输出。扫描返回 0 表示策略未触发或盘点完成，1 表示风险，2 表示参数或配置错误，3 表示不完整或运行失败，130 表示中断。盘点不产生安全结论。
 

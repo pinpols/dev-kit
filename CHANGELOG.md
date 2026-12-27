@@ -16,6 +16,7 @@
 - `main` 分支 Ruleset 升级为强制 PR + Squash + 状态检查保护（禁止强推、禁止删除、禁止直推）。
 
 ### Fixed
+- 修复 CodeQL 安全告警 #1–#4：`src/adapters/secrets.ts` 改为通过 `URL` 主机名精确判定占位域名（替代子串匹配），并重构 `test/core-hardening.test.ts` 的 ReDoS 测试向量构造。
 - 修复第五轮审查 R5-01～R5-05：将卸载清理前隔离核验收敛为统一 TypeScript 模块 `src/modules/uninstall/inspect.ts` 与只读命令 `devctl storage purge-check`（彻底移除 `uninstall.sh` / `uninstall.ps1` 中的 SQLite/Python/Bun 内联业务逻辑），无条件核验默认 `devkit.db`、`isolation-plans/*.json`、默认 `quarantine/` 及递归扫描任意自定义隔离目录（含多数据库 `--db-path` 场景），`restore` 成功后同步更新隔离区 `manifest.json` 状态，并将前置核验移至删除 `devctl` 与 `.devkit-manifest` 之前（拒绝清理时零副作用）；同步修复 `workspaces.ts` 对失效软链、普通文件、软链循环的活跃误判，移除指向 TS 源码行号的误导性解析错误定位。
 - 修复第四轮审查 P0-01 / P1-01：`scripts/uninstall.sh` 与 `scripts/uninstall.ps1` 的 `--purge` 在存在任何 `APPLIED` 隔离记录（含自定义 `--quarantine-dir`）、非空隔离区或隔离数据库/目录不可读时一律 fail-closed 拒绝清理（退出码 3），完整保留 `devkit.db`、隔离计划与隔离资产以确保完整恢复闭环；同步更新 Linux / Windows CI 契约测试并新增 `test/uninstall-purge.test.ts`。
 - 修复第四轮审查 P1-02：`src/modules/agent/workspaces.ts` 对 JSON/TOML 配置解析异常改为固定脱敏提示（仅保留经校验的错误类别与行/列号），杜绝原始配置内容泄露。

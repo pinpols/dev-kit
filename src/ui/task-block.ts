@@ -7,6 +7,7 @@
 import { extname } from "node:path";
 import type { ReportArtifact } from "../core/result.ts";
 import type { ScanStageState } from "./scan-stage.ts";
+import { stripAnsi } from "./theme.ts";
 
 export type TaskState = "running" | "done" | "failed" | "cancelled";
 
@@ -54,11 +55,14 @@ export function formatFromPath(path: string): string {
 }
 
 function riskSeverityRank(line: string): number {
-  if (/\bCRITICAL\b/.test(line)) return 0;
-  if (/\bHIGH\b/.test(line)) return 1;
-  if (/\bERROR\b|✕/.test(line)) return 2;
-  if (/\bFAIL\b/.test(line)) return 3;
-  if (/\bWARN\b|▲/.test(line)) return 4;
+  // Strip ANSI color codes before matching word boundaries so colored CRITICAL/HIGH
+  // labels are never missed, while callers still render the original colored line.
+  const plain = stripAnsi(line);
+  if (/\bCRITICAL\b/.test(plain)) return 0;
+  if (/\bHIGH\b/.test(plain)) return 1;
+  if (/\bERROR\b|✕/.test(plain)) return 2;
+  if (/\bFAIL\b/.test(plain)) return 3;
+  if (/\bWARN\b|▲/.test(plain)) return 4;
   return -1;
 }
 

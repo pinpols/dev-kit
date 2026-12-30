@@ -106,6 +106,30 @@ export function parse(registry: Registry, argv: string[]): Parsed {
           });
         }
         const n = Number.parseInt(value, 10);
+        if (opt.min !== undefined && opt.max !== undefined && (n < opt.min || n > opt.max)) {
+          fail(node, {
+            kind: "invalid_value",
+            option: name,
+            expected: `必须介于 ${opt.min} 和 ${opt.max} 之间`,
+            suggestion: name === "--jobs" ? "--jobs 4" : `${name} ${opt.min}`,
+          });
+        }
+        if (opt.min !== undefined && n < opt.min) {
+          fail(node, {
+            kind: "invalid_value",
+            option: name,
+            expected: `不能小于 ${opt.min}`,
+            suggestion: `${name} ${opt.min}`,
+          });
+        }
+        if (opt.max !== undefined && n > opt.max) {
+          fail(node, {
+            kind: "invalid_value",
+            option: name,
+            expected: `不能大于 ${opt.max}`,
+            suggestion: `${name} ${opt.max}`,
+          });
+        }
         if (opt.positive && n < 1) {
           fail(node, {
             kind: "invalid_value",

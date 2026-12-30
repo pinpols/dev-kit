@@ -23,6 +23,7 @@ import type { PendingConfirmation } from "./confirm-card.tsx";
 import { findHistoryMatches } from "./history-search.ts";
 import { buildSuggestions, handleTasksBuiltin, submitWorkbenchCommand } from "./ink-commands.ts";
 import { useWorkbenchInput } from "./ink-input.ts";
+import { deriveLayoutTier } from "./layout-tier.ts";
 import type { Session } from "./session.ts";
 import { TaskManager } from "./tasks.ts";
 import { SPINNER } from "./ui-constants.ts";
@@ -54,6 +55,7 @@ function WorkbenchApp({
   const { columns } = useWindowSize();
   // Keep a 4-column safety margin so CJK/box width differences never wrap in Terminal.app.
   const cols = Math.max(40, (columns || 80) - 4);
+  const showQuickBar = deriveLayoutTier(cols).showQuickBar;
 
   const taskManagerRef = useRef<TaskManager>(new TaskManager());
   const [usageScores, setUsageScores] = useState<Map<string, number>>(() => new Map(initialUsage));
@@ -78,6 +80,9 @@ function WorkbenchApp({
   const [cwdSwitched, setCwdSwitched] = useState(false);
   const prevCwdRef = useRef(cwd);
   const [quickIdx, setQuickIdx] = useState(-1);
+  useEffect(() => {
+    if (!showQuickBar && quickIdx >= 0) setQuickIdx(-1);
+  }, [showQuickBar, quickIdx]);
   const lastEscAtRef = useRef(0);
   const lastFinishedTaskIdRef = useRef<string | null>(null);
   const mascotRef = useRef<MascotApi | null>(null);
@@ -252,6 +257,7 @@ function WorkbenchApp({
     savedBufRef,
     prevSelectedKeyRef,
     quickIdx,
+    showQuickBar,
     lastEscAtRef,
     pendingConfirm,
     confirmBuf,

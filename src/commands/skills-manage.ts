@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { append, type Ctx, flag, int, str } from "../cli/spec.ts";
 import { expandUser } from "../core/config.ts";
-import { openDatabase } from "../core/db.ts";
+import { Database, DatabaseError } from "../core/db.ts";
 import { throwIfAborted } from "../core/interrupt.ts";
 import type { Args } from "../core/policy.ts";
 import { type Result, result, UsageError } from "../core/result.ts";
@@ -208,19 +208,21 @@ export function registerSkillsReviewIsolate(add: AddSkillsCommand): void {
         throw new UsageError(`隔离计划不存在，拒绝进入确认: ${rawPlan}`);
       }
       const dbPath = a.dbPath ? expandUser(String(a.dbPath)) : "";
-      if (!dbPath) {
-        throw new UsageError("隔离校验缺少数据库路径，拒绝进入确认");
+      if (!dbPath || !isFile(dbPath)) {
+        throw new UsageError("隔离数据库不存在，拒绝进入确认");
       }
-      const db = openDatabase(dbPath, { busyTimeoutMs: a.busyTimeoutMs ?? 5000 });
+      let db: Database | null = null;
       try {
-        const { plan, real, quarantine } = validatePlanForApply(db, candidate);
+        // Strictly read-only preflight: never creates dirs, DB files, WAL, or migrations.
+        db = Database.openReadonly(dbPath, { busyTimeoutMs: a.busyTimeoutMs ?? 5000 });
+        const { plan, real, quarantine, agents, aliases } = validatePlanForApply(db, candidate);
         const assetName = basename(real) || plan.asset_id;
-        const aliases = plan.aliases.filter((p) => p !== real);
-        const agents = plan.agents.join(" · ");
+        const linkedAliases = aliases.filter((p) => p !== real);
+        const agentScope = agents.join(" · ");
         const details = [
           `真实目录  ${real}`,
-          ...(aliases.length > 0 ? [`关联入口  ${aliases.join(" · ")}`] : []),
-          ...(agents ? [`影响范围  ${agents}`] : []),
+          ...(linkedAliases.length > 0 ? [`关联入口  ${linkedAliases.join(" · ")}`] : []),
+          ...(agentScope ? [`影响范围  ${agentScope}`] : []),
           `隔离位置  ${quarantine}`,
           "内容校验  ✓ 一致",
         ];
@@ -232,7 +234,7 @@ export function registerSkillsReviewIsolate(add: AddSkillsCommand): void {
           rollback: `devctl skills isolate restore --id ${plan.isolation_id} --yes`,
         };
       } catch (exc) {
-        if (exc instanceof IsolationError) {
+        if (exc instanceof IsolationError || exc instanceof DatabaseError) {
           throw new UsageError("隔离或恢复校验失败，请检查计划、内容哈希、目标路径和记录状态");
         }
         throw exc;

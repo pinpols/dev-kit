@@ -1,6 +1,6 @@
 # DevKit 工具链维护与升级方案
 
-2026-12-30 · 基线 `236c897`（fix/skills-review-round8）。D0 环境隔离验证与 D1 候选评估已完成，按评估结论保留 Bun 1.4.5、TypeScript 7.0.2 与 Biome 2.6.11，不新增 Node 版本文件或 Node 运行时依赖。遵循 [ADR-002](adr-002-typescript-bun.md) 与[设计第 17 章](design.md)。
+2026-12-30 · 基线 `b33c31e`（PR #13 合并后的 main）。D0 环境隔离验证与 D1 候选评估已完成，按评估结论保留 Bun 1.4.5、TypeScript 7.0.2 与 Biome 2.6.11，不新增 Node 版本文件或 Node 运行时依赖。遵循 [ADR-002](adr-002-typescript-bun.md) 与[设计第 17 章](design.md)。
 
 **结论**：保留 Bun 1.4.5。其他三个项目切换 Node 26 时，本仓无需新增 npm 构建、Node 版本文件或 Node 运行时依赖。Node 兼容模块由 Bun 执行。其他仓库的 typescript-eslint 版本限制也不适用于本仓的 Biome 检查。
 

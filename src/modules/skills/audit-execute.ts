@@ -141,7 +141,14 @@ export async function executeAuditBody(
       rulesFingerprints,
       probes,
     });
-    if (emitReports) writeReports(run, runDir, formats);
+    progress?.("stage", { stage: "summarize", status: "done" });
+    if (emitReports) {
+      progress?.("stage", { stage: "report", status: "active", detail: formats.join("/") });
+      writeReports(run, runDir, formats);
+      progress?.("stage", { stage: "report", status: "done", detail: formats.join("/") });
+    } else {
+      progress?.("stage", { stage: "report", status: "done", detail: "跳过" });
+    }
     if (db !== null) {
       recordRunEnd(
         db,
@@ -156,6 +163,17 @@ export async function executeAuditBody(
     return run;
   }
 
+  const totalCopies = assets.reduce((sum, a) => sum + Math.max(1, a.copies.length), 0);
+  progress?.("stage", {
+    stage: "discover",
+    status: "done",
+    detail: `${totalCopies} 个目录`,
+  });
+  progress?.("stage", {
+    stage: "dedup",
+    status: "done",
+    detail: `${assets.length} 个独立资产`,
+  });
   const totalTasks = assets.length * Object.keys(adapterMap).length;
   progress?.("start", {
     total_tasks: totalTasks,
@@ -225,6 +243,7 @@ export async function executeAuditBody(
     }
   }
 
+  progress?.("stage", { stage: "summarize", status: "active" });
   const reviewStore = new ReviewStore(db);
   const reviews = reviewStore.load();
   const skills: SkillAuditT[] = [];
@@ -293,7 +312,14 @@ export async function executeAuditBody(
       devkit_version: DEVKIT_VERSION,
     },
   });
-  if (emitReports) writeReports(run, runDir, formats);
+  progress?.("stage", { stage: "summarize", status: "done" });
+  if (emitReports) {
+    progress?.("stage", { stage: "report", status: "active", detail: formats.join("/") });
+    writeReports(run, runDir, formats);
+    progress?.("stage", { stage: "report", status: "done", detail: formats.join("/") });
+  } else {
+    progress?.("stage", { stage: "report", status: "done", detail: "跳过" });
+  }
   if (db !== null) {
     const status = interrupted ? "interrupted" : run.exitCode === 3 ? "incomplete" : "ok";
     recordRunEnd(

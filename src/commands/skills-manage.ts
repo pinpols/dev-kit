@@ -1,10 +1,10 @@
 /** Skills governance commands: review, isolate, unify. */
 
-import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { append, type Ctx, flag, int, str } from "../cli/spec.ts";
 import { expandUser } from "../core/config.ts";
+import { openDatabase } from "../core/db.ts";
 import { throwIfAborted } from "../core/interrupt.ts";
 import type { Args } from "../core/policy.ts";
 import { type Result, result, UsageError } from "../core/result.ts";
@@ -17,6 +17,7 @@ import {
   IsolationError,
   listRecords,
   restore,
+  validatePlanForApply,
 } from "../modules/skills/isolation.ts";
 import { pyStr, type ReviewStatus } from "../modules/skills/models.ts";
 import { isFile } from "../modules/skills/pyutil.ts";
@@ -203,34 +204,41 @@ export function registerSkillsReviewIsolate(add: AddSkillsCommand): void {
           `${rawPlan.endsWith(".json") ? rawPlan.slice(0, -5) : rawPlan}.json`,
         );
       }
-      if (isFile(candidate)) {
-        try {
-          const parsed = JSON.parse(readFileSync(candidate, "utf8")) as Record<string, unknown>;
-          const orig = typeof parsed.original_path === "string" ? parsed.original_path : "";
-          const qRoot = typeof parsed.quarantine_root === "string" ? parsed.quarantine_root : "";
-          const isoId = typeof parsed.isolation_id === "string" ? parsed.isolation_id : "";
-          const agents = Array.isArray(parsed.agents)
-            ? parsed.agents.filter((x): x is string => typeof x === "string").join(" · ")
-            : "";
-          const qTarget = qRoot && isoId ? join(qRoot, isoId) : qRoot;
-          const targets = [orig, qTarget].filter(Boolean);
-          const scopeNote = agents ? `（影响: ${agents}）` : "";
-          return {
-            summary: `隔离 Skill ${orig || rawPlan}${scopeNote}`,
-            risk: "high",
-            targets: targets.length > 0 ? targets : [candidate],
-            rollback: `可通过 devctl skills isolate restore --id ${isoId || "<id>"} --yes 恢复原路径`,
-          };
-        } catch {
-          throw new UsageError(`隔离计划无法解析，请检查文件: ${candidate}`);
-        }
+      if (!isFile(candidate)) {
+        throw new UsageError(`隔离计划不存在，拒绝进入确认: ${rawPlan}`);
       }
-      return {
-        summary: `执行隔离计划 ${rawPlan}`,
-        risk: "high",
-        targets: typeof a.plan === "string" && a.plan.includes("/") ? [a.plan] : [],
-        rollback: "可通过 skills isolate restore 恢复原路径",
-      };
+      const dbPath = a.dbPath ? expandUser(String(a.dbPath)) : "";
+      if (!dbPath) {
+        throw new UsageError("隔离校验缺少数据库路径，拒绝进入确认");
+      }
+      const db = openDatabase(dbPath, { busyTimeoutMs: a.busyTimeoutMs ?? 5000 });
+      try {
+        const { plan, real, quarantine } = validatePlanForApply(db, candidate);
+        const assetName = basename(real) || plan.asset_id;
+        const aliases = plan.aliases.filter((p) => p !== real);
+        const agents = plan.agents.join(" · ");
+        const details = [
+          `真实目录  ${real}`,
+          ...(aliases.length > 0 ? [`关联入口  ${aliases.join(" · ")}`] : []),
+          ...(agents ? [`影响范围  ${agents}`] : []),
+          `隔离位置  ${quarantine}`,
+          "内容校验  ✓ 一致",
+        ];
+        return {
+          summary: `隔离 Skill ${assetName}`,
+          risk: "high",
+          targets: [real, quarantine],
+          details,
+          rollback: `devctl skills isolate restore --id ${plan.isolation_id} --yes`,
+        };
+      } catch (exc) {
+        if (exc instanceof IsolationError) {
+          throw new UsageError("隔离或恢复校验失败，请检查计划、内容哈希、目标路径和记录状态");
+        }
+        throw exc;
+      } finally {
+        db?.close();
+      }
     },
     options: [
       str(["--plan"], "plan", "计划 ID 或 plan JSON 路径", { required: true }),

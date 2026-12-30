@@ -38,14 +38,25 @@ export {
 } from "./isolation-plan.ts";
 export { restore } from "./isolation-restore.ts";
 
-export function applyPlan(
+export interface ValidatedIsolationPlan {
+  plan: ReturnType<typeof readPlan>;
+  record: Row;
+  real: string;
+  root: string;
+  quarantine: string;
+}
+
+/**
+ * Shared read-only preflight validation used by both `skills isolate apply`'s
+ * confirmation preview (`describeMutation`) and actual `applyPlan()` execution
+ * so invalid/stale/missing plans are rejected before confirmation and the
+ * displayed physical target always matches the real moved directory.
+ */
+export function validatePlanForApply(
   db: Database | null,
   planPath: string,
-  options: { signal?: AbortSignal } = {},
-): Row {
+): ValidatedIsolationPlan {
   if (db === null) throw new IsolationError("database is required to apply an isolation plan");
-  // Refuse before any filesystem change when the caller already asked to stop.
-  throwIfAborted(options.signal);
   const plan = readPlan(planPath);
   if (plan.status !== "PLANNED") {
     throw new IsolationError(`plan status is ${plan.status}, expected PLANNED`);
@@ -80,7 +91,23 @@ export function applyPlan(
   const root = pyPath(plan.quarantine_root);
   if (resolved(root) !== root) throw new IsolationError("quarantine path changed after planning");
   assertSafeWritePath(root);
-  assertSafeWritePath(join(root, plan.isolation_id));
+  const quarantine = join(root, plan.isolation_id);
+  assertSafeWritePath(quarantine);
+  if (exists(quarantine) || isSymlink(quarantine)) {
+    throw new IsolationError("quarantine destination already exists");
+  }
+  return { plan, record, real, root, quarantine };
+}
+
+export function applyPlan(
+  db: Database | null,
+  planPath: string,
+  options: { signal?: AbortSignal } = {},
+): Row {
+  if (db === null) throw new IsolationError("database is required to apply an isolation plan");
+  // Refuse before any filesystem change when the caller already asked to stop.
+  throwIfAborted(options.signal);
+  const { plan, real, root, quarantine } = validatePlanForApply(db, planPath);
   const rootCreated = !exists(root);
   mkdirSync(root, { recursive: true });
   if (rootCreated) {
@@ -90,10 +117,6 @@ export function applyPlan(
   }
   if (statSync(real).dev !== statSync(root).dev) {
     throw new IsolationError("quarantine is on a different filesystem; refusing non-atomic move");
-  }
-  const quarantine = join(root, plan.isolation_id);
-  if (exists(quarantine) || isSymlink(quarantine)) {
-    throw new IsolationError("quarantine destination already exists");
   }
   throwIfAborted(options.signal);
   const originalPlanRaw = readFileSync(planPath, "utf8");

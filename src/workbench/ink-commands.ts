@@ -17,7 +17,7 @@ import { formatTaskBlock, formatTaskList, type SessionReport } from "../ui/task-
 import { tildePath } from "../ui/theme.ts";
 import { workbenchSuggestions } from "./candidates.ts";
 import type { PendingConfirmation } from "./confirm-card.tsx";
-import type { Session } from "./session.ts";
+import { isAllowedHistoryCommand, type Session } from "./session.ts";
 import { ShlexError, shlexSplit } from "./shlex.ts";
 import type { TaskManager, TaskRecord } from "./tasks.ts";
 import type { MascotApi } from "./use-mascot.ts";
@@ -157,6 +157,13 @@ export function diagnoseParseFailure(
     }
   }
   if (matchedLeaf && err instanceof UsageError) {
+    const diag = err.diagnostic;
+    if (diag) {
+      const target = diag.option ? `${diag.option} ` : "";
+      const detail = diag.expected ?? err.message;
+      const hint = diag.suggestion ? `（示例: ${diag.suggestion}）` : "";
+      return `${target}${detail}${hint} · 按 Tab 查看可用参数`;
+    }
     return `${err.message} · 按 Tab 查看可用参数`;
   }
   const [, near] = workbenchSuggestions(registry, modulePath, trimmed, usageScores);
@@ -335,12 +342,10 @@ export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext
 
   let isMutating = false;
   let normalizedCmdId: string | null = null;
-  let hasNoArgs = false;
   try {
     const parsed = parse(registry, argv);
     if (parsed.kind === "args") {
       normalizedCmdId = `/${parsed.spec.path.join(" ")}`;
-      hasNoArgs = argv.length === parsed.spec.path.length;
       if (parsed.spec.requiresYes) isMutating = true;
     }
   } catch (err) {
@@ -397,10 +402,11 @@ export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext
     return;
   }
 
-  tm.start(trimmed, argv, async ({ signal, progress }) => {
-    const res = await executeCaptured(registry, argv, { signal, progress });
-    if (normalizedCmdId && hasNoArgs && (res.code === 0 || res.code === 1 || res.code === 3)) {
-      remember(normalizedCmdId.slice(1));
+  tm.start(trimmed, argv, async ({ signal, progress, updateStages }) => {
+    const res = await executeCaptured(registry, argv, { signal, progress, onStages: updateStages });
+    const allowedHistory = isAllowedHistoryCommand(argv, res.code);
+    if (allowedHistory) {
+      remember(allowedHistory.slice(1));
     }
     if (normalizedCmdId && (res.code === 0 || res.code === 1 || res.code === 3)) {
       recordCommandUsage(dbPath, normalizedCmdId, { bypassDebounce: true });

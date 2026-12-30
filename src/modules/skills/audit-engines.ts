@@ -144,6 +144,13 @@ export async function collectEngineResults(
       pending.push([asset, engine, key, artifact, metaPath]);
     }
   }
+  progress?.("stage", {
+    stage: "cache",
+    status: "done",
+    detail: cache.enabled ? `${cache.hits} 个命中` : "已关闭",
+    hits: cache.hits,
+    pending: pending.length,
+  });
 
   let interrupted = false;
   let snapRoot: string | null = null;

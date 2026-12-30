@@ -7,6 +7,7 @@
  * computed by `deriveCatStage` in mascot-view.ts.
  */
 import { Box, Text } from "ink";
+import { formatScanStages } from "../ui/scan-stage.ts";
 import type { SessionReport } from "../ui/task-block.ts";
 import { fitVisible, tildePath } from "../ui/theme.ts";
 import { VERSION } from "../version.ts";
@@ -20,6 +21,7 @@ import {
   parseCatStyle,
 } from "./cat-mascot.tsx";
 import { ConfirmCard, type PendingConfirmation } from "./confirm-card.tsx";
+import { deriveLayoutTier } from "./layout-tier.ts";
 import { deriveCatStage } from "./mascot-view.ts";
 import { formatElapsed, type TaskRecord } from "./tasks.ts";
 import { PAGE_SIZE, QUICK_BAR_CMDS } from "./ui-constants.ts";
@@ -28,7 +30,15 @@ import { PAGE_SIZE, QUICK_BAR_CMDS } from "./ui-constants.ts";
  * Prints the one-off welcome banner above the interactive workbench. This is
  * plain stdout output (not Ink) so it scrolls away with the terminal history.
  */
-export function printWelcomeHeader(statusText: string | null, cwd: string): void {
+/**
+ * Formats the one-off welcome banner lines constrained to `termCols` using
+ * `deriveLayoutTier()` so narrow terminals never wrap or overflow.
+ */
+export function formatWelcomeHeader(
+  statusText: string | null,
+  cwd: string,
+  termCols = process.stdout.columns || 80,
+): string {
   const white = (s: string) => `\x1b[1;38;2;248;250;252m${s}\x1b[0m`;
   const slate = (s: string) => `\x1b[38;2;148;163;184m${s}\x1b[0m`;
   const muted = (s: string) => `\x1b[38;2;100;116;139m${s}\x1b[0m`;
@@ -36,19 +46,41 @@ export function printWelcomeHeader(statusText: string | null, cwd: string): void
   const sky = (s: string) => `\x1b[1;38;2;56;189;248m${s}\x1b[0m`;
   const indigo = (s: string) => `\x1b[1;38;2;129;140;248m${s}\x1b[0m`;
 
-  const barW = Math.min(68, Math.max(36, (process.stdout.columns || 80) - 6));
+  const layout = deriveLayoutTier(termCols);
+  const maxW = Math.max(30, termCols - 2);
+  const barW = Math.min(68, Math.max(24, termCols - 6));
+  const titleLine = layout.showDescriptions
+    ? `  ${sky("╭──╮")}  ${white("DevKit")} ${slate(`v${VERSION}`)}  ${muted("·")}  ${slate("多 Agent 安全与开发工作站中控台")}`
+    : `  ${sky("╭──╮")}  ${white("DevKit")} ${slate(`v${VERSION}`)}`;
   const lines = [
     "",
-    `  ${sky("╭──╮")}  ${white("DevKit")} ${slate(`v${VERSION}`)}  ${muted("·")}  ${slate("多 Agent 安全与开发工作站中控台")}`,
-    `  ${indigo("╰")}${sky("❯")}${white("_")}${indigo("╯")}  ${muted(tildePath(cwd))}`,
+    fitVisible(titleLine, maxW).trimEnd(),
+    fitVisible(
+      `  ${indigo("╰")}${sky("❯")}${white("_")}${indigo("╯")}  ${muted(tildePath(cwd))}`,
+      maxW,
+    ).trimEnd(),
     `  ${border("─".repeat(barW))}`,
-    `  ${muted("常用:")} ${slate("/doctor")} ${muted("环境诊断 ·")} ${slate("/skills scan")} ${muted("Skills审计 ·")} ${slate("/agent auth")} ${muted("认证盘点 ·")} ${slate("/git overview")} ${muted("Git概览")}`,
   ];
+  if (layout.showQuickBar) {
+    const quickLine =
+      layout.tier === "wide" || layout.tier === "standard"
+        ? `  ${muted("常用:")} ${slate("/doctor")} ${muted("环境诊断 ·")} ${slate("/skills scan")} ${muted("Skills审计 ·")} ${slate("/agent auth")} ${muted("认证盘点 ·")} ${slate("/git overview")} ${muted("Git概览")}`
+        : `  ${muted("常用:")} ${slate("/doctor")} · ${slate("/skills scan")} · ${slate("/agent auth")} · ${slate("/git overview")}`;
+    lines.push(fitVisible(quickLine, maxW).trimEnd());
+  }
   if (statusText) {
-    lines.push(`  ${muted("历史结果 ·")} ${muted(statusText)}`);
+    lines.push(fitVisible(`  ${muted("历史结果 ·")} ${muted(statusText)}`, maxW).trimEnd());
   }
   lines.push("");
-  process.stdout.write(`${lines.join("\n")}\n`);
+  return `${lines.join("\n")}\n`;
+}
+
+export function printWelcomeHeader(
+  statusText: string | null,
+  cwd: string,
+  termCols?: number,
+): void {
+  process.stdout.write(formatWelcomeHeader(statusText, cwd, termCols));
 }
 
 export interface WorkbenchNotice {
@@ -148,6 +180,7 @@ export function WorkbenchView({
     (isCatSkinPicker ? parseCatStyle(highlightedCatParts[1]) : null) ?? mascot.style;
   const displayCatHat = (isCatHatPicker ? parseCatHat(highlightedCatParts[2]) : null) ?? mascot.hat;
 
+  const layout = deriveLayoutTier(cols);
   const {
     mood: catMood,
     showCat,
@@ -180,16 +213,29 @@ export function WorkbenchView({
                 : fitVisible(cleanProg, Math.max(12, Math.min(30, mainWidth - 30))).trimEnd();
               const idPrefix = runningTasks.length > 1 ? `[${t.id}] ` : "";
               return (
-                <Text key={t.id} wrap="truncate-end">
-                  <Text color="#38BDF8">{spin} </Text>
-                  <Text color="#F8FAFC" bold>
-                    {idPrefix}
-                    {t.command}
-                  </Text>{" "}
-                  <Text color="#38BDF8">进行中</Text>
-                  {compact ? <Text color="#94A3B8"> · {compact}</Text> : null}{" "}
-                  <Text color="#64748B">({formatElapsed(t.startedAt)})</Text>
-                </Text>
+                <Box key={t.id} flexDirection="column">
+                  <Text wrap="truncate-end">
+                    <Text color="#38BDF8">{spin} </Text>
+                    <Text color="#F8FAFC" bold>
+                      {idPrefix}
+                      {t.command}
+                    </Text>{" "}
+                    <Text color="#38BDF8">进行中</Text>
+                    {compact ? <Text color="#94A3B8"> · {compact}</Text> : null}{" "}
+                    <Text color="#64748B">({formatElapsed(t.startedAt)})</Text>
+                  </Text>
+                  {t.scanStages && t.scanStages.length > 0 && cols >= 60 && (
+                    <Box flexDirection="column" paddingLeft={2}>
+                      {formatScanStages(t.scanStages)
+                        .split("\n")
+                        .map((stageLine) => (
+                          <Text key={stageLine} color="#94A3B8" wrap="truncate-end">
+                            {stageLine.trimStart()}
+                          </Text>
+                        ))}
+                    </Box>
+                  )}
+                </Box>
               );
             })}
           </Box>
@@ -289,9 +335,9 @@ export function WorkbenchView({
                       <Text wrap="truncate-end">
                         <Text color={isSel ? "#38BDF8" : "#64748B"}>{isSel ? "❯ " : "  "}</Text>
                         <Text color={isSel ? "#F8FAFC" : "#38BDF8"} bold={isSel}>
-                          {paddedName}
+                          {layout.showDescriptions ? paddedName : name}
                         </Text>
-                        <Text color="#94A3B8">{mainDesc}</Text>
+                        {layout.showDescriptions && <Text color="#94A3B8">{mainDesc}</Text>}
                         {needsYes && (
                           <Text color="#FBBF24" bold>
                             {" "}
@@ -328,7 +374,7 @@ export function WorkbenchView({
                       {notice.text}
                     </Text>
                   </Text>
-                ) : buf.length === 0 && quickIdx >= 0 ? (
+                ) : layout.showQuickBar && buf.length === 0 && quickIdx >= 0 ? (
                   (() => {
                     const n = QUICK_BAR_CMDS.length;
                     const prev = QUICK_BAR_CMDS[(quickIdx - 1 + n) % n]!;
@@ -387,6 +433,13 @@ export function WorkbenchView({
                         <Text color="#64748B"> 参数 · </Text>
                         <Text color="#94A3B8">Esc</Text>
                         <Text color="#64748B"> 清空</Text>
+                      </>
+                    ) : !layout.showQuickBar ? (
+                      <>
+                        <Text color="#94A3B8">/</Text>
+                        <Text color="#64748B"> 命令 · </Text>
+                        <Text color="#94A3B8">Esc×2</Text>
+                        <Text color="#64748B"> 退出</Text>
                       </>
                     ) : (
                       <>

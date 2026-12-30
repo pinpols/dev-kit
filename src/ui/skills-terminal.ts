@@ -13,6 +13,7 @@ import {
   type SkillAudit,
 } from "../modules/skills/models.ts";
 import { type PipelineStep, renderPipeline } from "./layout.ts";
+import type { ScanStageId, ScanStageState } from "./scan-stage.ts";
 import {
   divider,
   fileLink,
@@ -293,6 +294,15 @@ export class TerminalProgress {
   plain: boolean;
   quiet: boolean;
   private sink: Sink;
+  private onStages?: (stages: ScanStageState[]) => void;
+  private stages: ScanStageState[] = [
+    { id: "discover", label: "资产发现", status: "pending" },
+    { id: "dedup", label: "内容去重", status: "pending" },
+    { id: "cache", label: "缓存检查", status: "pending" },
+    { id: "scan", label: "双引擎扫描", status: "pending" },
+    { id: "summarize", label: "风险汇总", status: "pending" },
+    { id: "report", label: "报告生成", status: "pending" },
+  ];
   private skills = 0;
   private total: number | null = null;
   private completed = 0;
@@ -301,10 +311,26 @@ export class TerminalProgress {
   private startedAt = 0;
   private active = false;
 
-  constructor(sink: Sink, opts: { plain?: boolean; quiet?: boolean } = {}) {
+  constructor(
+    sink: Sink,
+    opts: { plain?: boolean; quiet?: boolean; onStages?: (stages: ScanStageState[]) => void } = {},
+  ) {
     this.sink = sink;
     this.plain = opts.plain ?? false;
     this.quiet = opts.quiet ?? false;
+    this.onStages = opts.onStages;
+  }
+
+  private emitStages(): void {
+    if (!this.onStages) return;
+    this.onStages(this.stages.map((s) => ({ ...s })));
+  }
+
+  private updateStage(id: ScanStageId, patch: Partial<ScanStageState>): void {
+    const idx = this.stages.findIndex((s) => s.id === id);
+    if (idx < 0) return;
+    this.stages[idx] = { ...this.stages[idx]!, ...patch };
+    this.emitStages();
   }
 
   private render(): void {
@@ -326,7 +352,25 @@ export class TerminalProgress {
   }
 
   readonly call = (event: string, data: Record<string, unknown> = {}): void => {
+    if (event === "stage") {
+      const stageId = data.stage as ScanStageId | undefined;
+      const status = data.status as ScanStageState["status"] | undefined;
+      if (stageId && status) {
+        this.updateStage(stageId, {
+          status,
+          detail: typeof data.detail === "string" ? data.detail : undefined,
+        });
+      }
+      return;
+    }
     if (event === "start") {
+      this.skills = asInt(data.skills);
+      this.total = asInt(data.total_tasks) || 1;
+      this.completed = 0;
+      this.cached = 0;
+      this.latest = "";
+      this.startedAt = Date.now();
+      this.updateStage("scan", { status: "active", completed: 0, total: this.total });
       if (this.plain) {
         if (!this.quiet) {
           this.sink(`开始扫描 ${data.skills ?? 0} 个 Skill / ${data.total_tasks ?? 0} 个任务\n`);
@@ -334,18 +378,12 @@ export class TerminalProgress {
         return;
       }
       if (this.quiet) return;
-      this.skills = asInt(data.skills);
-      this.total = asInt(data.total_tasks) || 1;
-      this.completed = 0;
-      this.cached = 0;
-      this.latest = "";
-      this.startedAt = Date.now();
       this.active = true;
       this.render();
       return;
     }
     if (event === "engine_done") {
-      if (this.active && this.total !== null) {
+      if (this.total !== null) {
         this.completed += 1;
         const res = data.result as EngineResult | undefined;
         if (res?.cache_hit) this.cached += 1;
@@ -357,7 +395,12 @@ export class TerminalProgress {
             : engineName;
           this.latest = tag ? `${skillName} [${tag}]` : skillName;
         }
-        this.render();
+        this.updateStage("scan", {
+          status: this.completed >= this.total ? "done" : "active",
+          completed: this.completed,
+          total: this.total,
+        });
+        if (this.active) this.render();
       }
       return;
     }

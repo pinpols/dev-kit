@@ -15,7 +15,13 @@
  *     re-render thrashing during fast scans.
  */
 import type { ReportArtifact } from "../core/result.ts";
-import { formatElapsed, type TaskRecord, type TaskState } from "../ui/task-block.ts";
+import type { ScanStageState } from "../ui/scan-stage.ts";
+import {
+  extractPriorityRiskLines,
+  formatElapsed,
+  type TaskRecord,
+  type TaskState,
+} from "../ui/task-block.ts";
 import { stripAnsi } from "../ui/theme.ts";
 
 export { formatElapsed, type TaskRecord, type TaskState };
@@ -43,6 +49,23 @@ function cleanProgressLine(raw: string): string {
   const plain = stripAnsi(raw).replace(/\r/g, "").trim();
   const last = plain.split("\n").filter(Boolean).pop() ?? "";
   return last.trim();
+}
+
+function utf8Bytes(text: string): number {
+  return Buffer.byteLength(text, "utf8");
+}
+
+function summarizeEvictedOutput(stdout: string): string {
+  const lines = stdout.split(/\r?\n/);
+  const firstLine = lines.find((l) => l.trim().length > 0) ?? "";
+  const priorityRisks = extractPriorityRiskLines(lines, 4);
+  const kept: string[] = [];
+  if (firstLine) kept.push(firstLine.slice(0, 160));
+  for (const risk of priorityRisks) {
+    if (risk !== firstLine) kept.push(risk.slice(0, 160));
+  }
+  kept.push("[历史输出已按内存预算折叠；高风险摘要、报告与状态已保留]");
+  return kept.join("\n");
 }
 
 export class TaskManager {
@@ -82,34 +105,34 @@ export class TaskManager {
       }
     }
 
-    // 2. Cap total retained stdout+stderr bytes across completed tasks, preserving
-    //    task metadata & structured `reports` while trimming oldest outputs first.
+    // 2. Cap total retained stdout+stderr UTF-8 bytes across completed tasks, preserving
+    //    task metadata, top risk lines, and structured `reports` while trimming oldest outputs first.
     let totalBytes = 0;
     for (const r of this.records) {
-      if (r.state !== "running") totalBytes += r.stdout.length + r.stderr.length;
+      if (r.state !== "running") totalBytes += utf8Bytes(r.stdout) + utf8Bytes(r.stderr);
     }
     if (totalBytes <= this.maxTotalBytes) return;
 
     for (const r of this.records) {
       if (totalBytes <= this.maxTotalBytes) break;
       if (r.state === "running" || r.outputEvicted) continue;
-      const before = r.stdout.length + r.stderr.length;
+      const before = utf8Bytes(r.stdout) + utf8Bytes(r.stderr);
       if (before === 0) continue;
-      const firstLine = r.stdout.split(/\r?\n/).find((l) => l.trim().length > 0) ?? "";
-      const summary = firstLine
-        ? `${firstLine.slice(0, 160)}\n[历史输出已按内存预算折叠；报告与状态已保留]`
-        : "[历史输出已按内存预算折叠；报告与状态已保留]";
-      r.stdout = summary;
+      r.stdout = summarizeEvictedOutput(r.stdout);
       r.stderr = r.stderr ? `${r.stderr.slice(0, 160)}…` : "";
       r.outputEvicted = true;
-      totalBytes -= before - (r.stdout.length + r.stderr.length);
+      totalBytes -= before - (utf8Bytes(r.stdout) + utf8Bytes(r.stderr));
     }
   }
 
   start(
     command: string,
     argv: string[],
-    runner: (ctx: { signal: AbortSignal; progress: (t: string) => void }) => Promise<TaskRunResult>,
+    runner: (ctx: {
+      signal: AbortSignal;
+      progress: (t: string) => void;
+      updateStages: (stages: ScanStageState[]) => void;
+    }) => Promise<TaskRunResult>,
   ): TaskRecord {
     const id = `t${++this.seq}`;
     const controller = new AbortController();
@@ -140,29 +163,42 @@ export class TaskManager {
         this.emit(record, "progress");
       }
     };
+    const updateStages = (stages: ScanStageState[]) => {
+      if (record.state !== "running") return;
+      record.scanStages = stages;
+      const now = Date.now();
+      if (this.progressThrottleMs === 0 || now - lastProgressAt >= this.progressThrottleMs) {
+        lastProgressAt = now;
+        this.emit(record, "progress");
+      }
+    };
 
-    void runner({ signal: controller.signal, progress })
+    void runner({ signal: controller.signal, progress, updateStages })
       .then((res) => {
         record.finishedAt = Date.now();
         record.exitCode = res.code;
         record.stdout = res.stdout;
         record.stderr = res.stderr;
         record.reports = res.reports ?? [];
+        record.scanStages = undefined;
         if (controller.signal.aborted || res.code === 130) {
           record.state = "cancelled";
         } else {
           record.state = res.code === 0 ? "done" : "failed";
         }
-        this.enforceMemoryBudget();
+        // Emit finish BEFORE enforcing memory budget so the user's first display
+        // always receives the complete un-evicted output and risk lines.
         this.emit(record, "finish");
+        this.enforceMemoryBudget();
       })
       .catch((err) => {
         record.finishedAt = Date.now();
         record.exitCode = controller.signal.aborted ? 130 : 3;
         record.stderr = String((err as Error)?.message ?? err);
+        record.scanStages = undefined;
         record.state = controller.signal.aborted ? "cancelled" : "failed";
-        this.enforceMemoryBudget();
         this.emit(record, "finish");
+        this.enforceMemoryBudget();
       });
 
     return record;

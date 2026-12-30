@@ -1,0 +1,4 @@
+  ❯ /sk
+    /skills
+  ❯ /skills scan
+    ↑↓ 选择 · Tab/Enter 选中 · Esc 收起

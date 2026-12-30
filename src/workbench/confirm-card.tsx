@@ -33,8 +33,9 @@ export function ConfirmCard({
 }) {
   const risk = pending.descriptor?.risk ?? "high";
   const meta = RISK_META[risk];
-  const cardWidth = Math.max(44, Math.min(76, width - 3));
+  const cardWidth = Math.max(30, Math.min(76, width - 3));
   const targets = pending.descriptor?.targets ?? [];
+  const details = pending.descriptor?.details ?? [];
   const backup = pending.descriptor?.backup;
   const rollback = pending.descriptor?.rollback;
   const matchedYes = input.trim() === "yes";
@@ -57,12 +58,18 @@ export function ConfirmCard({
             {pending.operation}
           </Text>
         </Text>
-        {targets.length > 0 && (
-          <Text wrap="truncate-end">
-            <Text color="#64748B">目标 </Text>
-            <Text color="#CBD5E1">{targets.map((t) => tildePath(t)).join(" · ")}</Text>
-          </Text>
-        )}
+        {details.length > 0
+          ? details.map((line) => (
+              <Text key={line} wrap="truncate-end">
+                <Text color="#CBD5E1">{tildePath(line)}</Text>
+              </Text>
+            ))
+          : targets.length > 0 && (
+              <Text wrap="truncate-end">
+                <Text color="#64748B">目标 </Text>
+                <Text color="#CBD5E1">{targets.map((t) => tildePath(t)).join(" · ")}</Text>
+              </Text>
+            )}
         {backup && (
           <Text wrap="truncate-end">
             <Text color="#64748B">备份 </Text>

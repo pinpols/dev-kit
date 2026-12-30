@@ -8,6 +8,7 @@
  */
 import type { Args, Confirm, MutationDescriptor } from "../core/policy.ts";
 import type { Result } from "../core/result.ts";
+import type { ScanStageState } from "../ui/scan-stage.ts";
 
 export type OptionKind = "flag" | "string" | "int" | "append";
 
@@ -37,6 +38,8 @@ export interface Ctx {
   signal: AbortSignal;
   /** progress/diagnostics channel; always stderr, never stdout (CLI-07) */
   progress: (text: string) => void;
+  /** Optional structured scan-stage listener for the interactive workbench. */
+  onStages?: (stages: ScanStageState[]) => void;
   registry: import("./registry.ts").Registry;
 }
 

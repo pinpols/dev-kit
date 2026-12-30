@@ -11,6 +11,7 @@ import {
   toJson,
   UsageError,
 } from "../core/result.ts";
+import type { ScanStageState } from "../ui/scan-stage.ts";
 import { VERSION } from "../version.ts";
 import { writeErr, writeOut } from "./output.ts";
 import { parse } from "./parse.ts";
@@ -132,6 +133,7 @@ export async function executeCommand(
     signal: AbortSignal;
     confirm?: Confirm;
     progress?: (t: string) => void;
+    onStages?: (stages: ScanStageState[]) => void;
     captureRequiresYes?: boolean;
   },
 ): Promise<RuntimeOutcome> {
@@ -169,6 +171,7 @@ export async function executeCommand(
     confirm: opts.confirm,
     signal: opts.signal,
     progress: opts.progress ?? (() => {}),
+    onStages: opts.onStages,
     registry,
   };
   let outResult: Result;
@@ -193,7 +196,12 @@ export async function executeCommand(
 export async function executeCaptured(
   registry: Registry,
   argv: string[],
-  opts: { signal: AbortSignal; progress?: (t: string) => void; confirm?: Confirm } = {
+  opts: {
+    signal: AbortSignal;
+    progress?: (t: string) => void;
+    onStages?: (stages: ScanStageState[]) => void;
+    confirm?: Confirm;
+  } = {
     signal: new AbortController().signal,
   },
 ): Promise<CapturedExecution> {
@@ -201,6 +209,7 @@ export async function executeCaptured(
     signal: opts.signal,
     confirm: opts.confirm,
     progress: opts.progress,
+    onStages: opts.onStages,
     captureRequiresYes: true,
   });
   if (outcome.kind === "help") {

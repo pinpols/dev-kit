@@ -33,6 +33,8 @@ export interface MutationDescriptor {
   backup?: string;
   /** Optional rollback guidance shown alongside the preview. */
   rollback?: string;
+  /** Optional structured detail lines (e.g. real path, aliases, scope, hash verification). */
+  details?: readonly string[];
 }
 
 export interface PolicySpec {
@@ -231,6 +233,7 @@ export async function authorize(
       targets: descriptor.targets?.map(sanitizeDisplay),
       backup: descriptor.backup ? sanitizeDisplay(descriptor.backup) : undefined,
       rollback: descriptor.rollback ? sanitizeDisplay(descriptor.rollback) : undefined,
+      details: descriptor.details?.map(sanitizeDisplay),
     };
 
     if (confirm) {

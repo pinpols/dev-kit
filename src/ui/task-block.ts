@@ -6,6 +6,7 @@
  */
 import { extname } from "node:path";
 import type { ReportArtifact } from "../core/result.ts";
+import type { ScanStageState } from "./scan-stage.ts";
 
 export type TaskState = "running" | "done" | "failed" | "cancelled";
 
@@ -18,6 +19,7 @@ export interface TaskRecord {
   finishedAt?: number;
   exitCode?: number;
   progress: string;
+  scanStages?: ScanStageState[];
   stdout: string;
   stderr: string;
   reports?: ReportArtifact[];
@@ -49,6 +51,30 @@ export function formatFromPath(path: string): string {
   if (ext === ".md") return "MD";
   if (ext === ".csv") return "CSV";
   return "FILE";
+}
+
+function riskSeverityRank(line: string): number {
+  if (/\bCRITICAL\b/.test(line)) return 0;
+  if (/\bHIGH\b/.test(line)) return 1;
+  if (/\bERROR\b|✕/.test(line)) return 2;
+  if (/\bFAIL\b/.test(line)) return 3;
+  if (/\bWARN\b|▲/.test(line)) return 4;
+  return -1;
+}
+
+/**
+ * Extract up to `limit` highest-severity risk/warning lines ordered strictly by
+ * severity (`CRITICAL > HIGH > ERROR > FAIL > WARN`), stable within the same tier.
+ */
+export function extractPriorityRiskLines(lines: readonly string[], limit = 4): string[] {
+  const ranked: Array<{ line: string; rank: number; idx: number }> = [];
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx]!;
+    const rank = riskSeverityRank(line);
+    if (rank >= 0) ranked.push({ line, rank, idx });
+  }
+  ranked.sort((a, b) => a.rank - b.rank || a.idx - b.idx);
+  return ranked.slice(0, limit).map((r) => r.line);
 }
 
 /** Format a completed task block with status badge, `⎿` tree connector, and optional smart collapse. */
@@ -93,8 +119,7 @@ export function formatTaskBlock(task: TaskRecord, opts: { collapse?: boolean } =
       const headLines = bodyLines.slice(0, COLLAPSE_HEAD);
       const middleLines = bodyLines.slice(COLLAPSE_HEAD, -COLLAPSE_TAIL);
       const tailLines = bodyLines.slice(-COLLAPSE_TAIL);
-      const priorityRe = /\b(CRITICAL|HIGH|ERROR|FAIL|WARN)\b|[▲✕]/;
-      const priorityMiddle = middleLines.filter((l) => priorityRe.test(l)).slice(0, 4);
+      const priorityMiddle = extractPriorityRiskLines(middleLines, 4);
       const hidden = Math.max(0, middleLines.length - priorityMiddle.length);
 
       headLines.forEach((l, idx) => {

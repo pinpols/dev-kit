@@ -186,12 +186,32 @@ const CHECKS: Record<string, [string, Record<string, Op>]> = {
 /** Python CHECKS dict order. */
 export const CHECK_NAMES: string[] = Object.keys(CHECKS);
 
+const CHECK_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
+  "security ports": ["端口", "监听", "暴露", "port", "tcp"],
+  "security secrets": ["密钥", "凭据", "泄露", "secret", "token"],
+  "security staged": ["密钥", "暂存区", "提交", "staged", "pre-commit"],
+  "security dotfiles": ["权限", "ssh", "npmrc", "netrc", "配置"],
+  "network proxy": ["代理", "网络", "端口", "proxy", "http"],
+  "network dns": ["网络", "dns", "域名"],
+  "agent auth": ["认证", "密钥", "凭据", "oauth", "api", "key"],
+  "agent workspaces": ["工作区", "项目", "残留", "失效", "opencode", "claude", "codex"],
+  "agent mcp": ["mcp", "密钥", "凭据", "服务"],
+  "agent context": ["上下文", "token", "膨胀", "体积"],
+  "package duplicates": ["重复", "包", "冲突", "阴影"],
+  "git overview": ["仓库", "改动", "分支", "git"],
+  "git conflicts": ["冲突", "合并", "git"],
+  "mac disk": ["磁盘", "缓存", "空间", "清理"],
+  "mac containers": ["容器", "docker", "postgres", "kafka"],
+};
+
 export function registerChecks(reg: Registry): void {
   for (const [name, [helpText, operations]] of Object.entries(CHECKS)) {
     for (const [operation, { fn, doc }] of Object.entries(operations)) {
+      const kw = CHECK_KEYWORDS[`${name} ${operation}`];
       const spec: CommandSpec = {
         path: [name, operation],
         summary: doc ?? helpText,
+        ...(kw ? { keywords: kw } : {}),
         options: [
           ...(name === "git" ||
           name === "project" ||
@@ -240,6 +260,7 @@ export function registerChecks(reg: Registry): void {
     {
       path: ["mac", "clean-preview"],
       summary: "只读预演白名单可再生缓存的可释放体积（不删除任何文件）",
+      keywords: ["清理", "缓存", "磁盘", "空间", "预演", "clean"],
       options: [
         str(["--target"], "target", "预演目标：bun · npm · pip · uv · homebrew · all", {
           default: "all",
@@ -260,6 +281,7 @@ export function registerChecks(reg: Registry): void {
       path: ["mac", "clean"],
       summary:
         "保守清理白名单内的可再生开发缓存（bun/npm/pip/uv/homebrew，先用 clean-preview 预演，需 --yes）",
+      keywords: ["清理", "缓存", "磁盘", "空间", "clean"],
       mutates: true,
       requiresYes: true,
       describeMutation: (a) => {

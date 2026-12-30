@@ -1,4 +1,6 @@
 /** Skills governance commands: review, isolate, unify. */
+
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { append, type Ctx, flag, int, str } from "../cli/spec.ts";
@@ -189,14 +191,47 @@ export function registerSkillsReviewIsolate(add: AddSkillsCommand): void {
   add({
     path: ["skills", "isolate", "apply"],
     summary: "执行隔离计划",
+    keywords: ["隔离", "高风险", "移动", "quarantine"],
     mutates: true,
     requiresYes: true,
-    describeMutation: (a) => ({
-      summary: `执行隔离计划 ${a.plan}`,
-      risk: "high",
-      targets: typeof a.plan === "string" && a.plan.includes("/") ? [a.plan] : [],
-      rollback: "可通过 skills isolate restore 恢复原路径",
-    }),
+    describeMutation: (a) => {
+      const rawPlan = String(a.plan ?? "");
+      let candidate = expandUser(rawPlan);
+      if (!isFile(candidate)) {
+        candidate = join(
+          defaultPlansDir(),
+          `${rawPlan.endsWith(".json") ? rawPlan.slice(0, -5) : rawPlan}.json`,
+        );
+      }
+      if (isFile(candidate)) {
+        try {
+          const parsed = JSON.parse(readFileSync(candidate, "utf8")) as Record<string, unknown>;
+          const orig = typeof parsed.original_path === "string" ? parsed.original_path : "";
+          const qRoot = typeof parsed.quarantine_root === "string" ? parsed.quarantine_root : "";
+          const isoId = typeof parsed.isolation_id === "string" ? parsed.isolation_id : "";
+          const agents = Array.isArray(parsed.agents)
+            ? parsed.agents.filter((x): x is string => typeof x === "string").join(" · ")
+            : "";
+          const qTarget = qRoot && isoId ? join(qRoot, isoId) : qRoot;
+          const targets = [orig, qTarget].filter(Boolean);
+          const scopeNote = agents ? `（影响: ${agents}）` : "";
+          return {
+            summary: `隔离 Skill ${orig || rawPlan}${scopeNote}`,
+            risk: "high",
+            targets: targets.length > 0 ? targets : [candidate],
+            rollback: `可通过 devctl skills isolate restore --id ${isoId || "<id>"} --yes 恢复原路径`,
+          };
+        } catch {
+          throw new UsageError(`隔离计划无法解析，请检查文件: ${candidate}`);
+        }
+      }
+      return {
+        summary: `执行隔离计划 ${rawPlan}`,
+        risk: "high",
+        targets: typeof a.plan === "string" && a.plan.includes("/") ? [a.plan] : [],
+        rollback: "可通过 skills isolate restore 恢复原路径",
+      };
+    },
     options: [
       str(["--plan"], "plan", "计划 ID 或 plan JSON 路径", { required: true }),
       flag(["--yes"], "yes", "确认移动；缺省拒绝执行"),
@@ -236,6 +271,7 @@ export function registerSkillsUnify(add: AddSkillsCommand): void {
   add({
     path: ["skills", "unify", "check"],
     summary: "预演重复 Skill 合并为软链（只读不写入）",
+    keywords: ["重复", "收敛", "软链", "合并", "整理", "unify"],
     options: [
       str(["--master"], "master", "主仓库目录（默认 ~/.cc-switch/skills）"),
       append(["--extra"], "extra", "额外 Skill 根目录", { default: [] }),

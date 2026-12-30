@@ -43,6 +43,8 @@ export interface Ctx {
 export interface CommandSpec {
   path: string[];
   summary: string;
+  /** Optional static scenario keywords (CN/EN) used for display-only semantic search. */
+  keywords?: readonly string[];
   options?: OptionSpec[];
   positionals?: PositionalSpec[];
   /** True when the command mutates user assets; fail-closed gate enforces requiresYes + --yes. */

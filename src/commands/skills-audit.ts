@@ -163,6 +163,7 @@ export function registerSkillsScan(add: AddSkillsCommand): void {
   add({
     path: ["skills", "scan"],
     summary: "发现并扫描 Skills，生成 MD/HTML/CSV 报告",
+    keywords: ["审计", "扫描", "安全", "skill", "scan"],
     options: [
       flag(["--plain"], "plain", "纯文本终端输出", { exclusive: "mode" }),
       flag(["--json"], "json", "输出运行 JSON", { exclusive: "mode" }),
@@ -235,6 +236,7 @@ export function registerSkillsDiffVerify(add: AddSkillsCommand): void {
   add({
     path: ["skills", "collisions"],
     summary: "按 Skill 名直查跨 Agent 同名冲突、重复物理副本与内容漂移（只读）",
+    keywords: ["重复", "冲突", "同名", "漂移", "collision"],
     options: [
       append(["--extra"], "extra", "额外 Skill 根目录", { default: [] }),
       flag(["--full"], "full", "额外纳入配置的插件目录"),

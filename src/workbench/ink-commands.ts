@@ -11,6 +11,7 @@ import { parse } from "../cli/parse.ts";
 import type { Registry } from "../cli/registry.ts";
 import { expandUser } from "../core/config.ts";
 import { isDir } from "../core/fs.ts";
+import { UsageError } from "../core/result.ts";
 import { recordCommandUsage } from "../core/usage.ts";
 import { formatTaskBlock, formatTaskList, type SessionReport } from "../ui/task-block.ts";
 import { tildePath } from "../ui/theme.ts";
@@ -130,6 +131,41 @@ export interface SubmitContext {
   writeScrollback: (text: string) => void;
 }
 
+/**
+ * Distinguish a parameter error on a known command (e.g. `/skills scan --jobs abc`)
+ * from an unknown command so the workbench shows an actionable correction notice
+ * instead of falsely saying "未识别命令".
+ */
+export function diagnoseParseFailure(
+  registry: Registry,
+  modulePath: string[],
+  trimmed: string,
+  argv: string[],
+  err: unknown,
+  usageScores: Map<string, number>,
+): string {
+  let node = registry.root;
+  let matchedLeaf = false;
+  for (const tok of argv) {
+    if (tok.startsWith("-")) break;
+    const child = node.children.get(tok);
+    if (!child) break;
+    node = child;
+    if (node.spec) {
+      matchedLeaf = true;
+      break;
+    }
+  }
+  if (matchedLeaf && err instanceof UsageError) {
+    return `${err.message} · 按 Tab 查看可用参数`;
+  }
+  const [, near] = workbenchSuggestions(registry, modulePath, trimmed, usageScores);
+  const best = [...near.keys()][0];
+  return best
+    ? `未识别 "${trimmed}"，试试 ${best}（或输入 / 浏览）`
+    : `未识别命令 "${trimmed}" · 按 ←→ 选快捷命令或输入 / 浏览`;
+}
+
 export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext): Promise<void> {
   const {
     registry,
@@ -157,10 +193,13 @@ export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext
   } = ctx;
 
   const trimmed = rawLine.trim();
-  resetInput();
-  if (!trimmed) return;
+  if (!trimmed) {
+    resetInput();
+    return;
+  }
 
   if (trimmed === "/exit" || trimmed === "exit") {
+    resetInput();
     tm.cancelAll();
     exit();
     return;
@@ -178,13 +217,15 @@ export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext
     words = shlexSplit(commandBody);
   } catch (e) {
     if (e instanceof ShlexError) {
-      mascot.showNotice("err", "引号或转义未完成");
+      // Preserve input so the user can close the quote in place.
+      mascot.showNotice("err", "引号或转义未完成，请补全后重试");
       return;
     }
     throw e;
   }
 
   if (words[0] === "tasks") {
+    resetInput();
     handleTasksBuiltin({
       tm,
       words,
@@ -195,14 +236,19 @@ export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext
     return;
   }
 
-  if (mascot.handleCommand(words)) return;
+  if (mascot.handleCommand(words)) {
+    resetInput();
+    return;
+  }
 
   if (words[0] === "pwd") {
+    resetInput();
     mascot.showNotice("ok", `当前工作目录: ${tildePath(currentCwd)}`);
     return;
   }
 
   if (words[0] === "cd") {
+    resetInput();
     const rawTarget = words[1] ?? homedir();
     const targetPath =
       rawTarget === "-" ? prevCwdRef.current : resolve(currentCwd, expandUser(rawTarget));
@@ -224,6 +270,7 @@ export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext
   }
 
   if (words[0] === "open") {
+    resetInput();
     const arg = words[1];
     const openArgv = ["skills", "reports", "--open"];
     if (!arg && recentReports.length > 0) {
@@ -249,6 +296,7 @@ export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext
   }
 
   if (commandBody === "back") {
+    resetInput();
     session.module = [];
     setModulePath([]);
     mascot.showNotice("ok", "已返回根层");
@@ -256,6 +304,7 @@ export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext
   }
 
   if (commandBody === "" || commandBody === "help") {
+    resetInput();
     const res = await executeCaptured(registry, [...session.module, "--help"]);
     writeScrollback(`${res.stdout}\n`);
     return;
@@ -269,6 +318,7 @@ export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext
   if (!session.module.length && words.length === 1) {
     const child = registry.root.children.get(words[0]!);
     if (child?.children.size) {
+      resetInput();
       session.module = words;
       setModulePath([...words]);
       mascot.showNotice("ok", `已进入 /${words[0]}（输入 / 查看子命令，/back 返回）`);
@@ -293,17 +343,15 @@ export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext
       hasNoArgs = argv.length === parsed.spec.path.length;
       if (parsed.spec.requiresYes) isMutating = true;
     }
-  } catch {
-    const [, near] = workbenchSuggestions(registry, session.module, trimmed, usageScores);
-    const best = [...near.keys()][0];
+  } catch (err) {
+    // Keep input & cursor intact so the user can correct the parameter in place.
     mascot.showNotice(
       "err",
-      best
-        ? `未识别 "${trimmed}"，试试 ${best}（或输入 / 浏览）`
-        : `未识别命令 "${trimmed}" · 按 ←→ 选快捷命令或输入 / 浏览`,
+      diagnoseParseFailure(registry, session.module, trimmed, argv, err, usageScores),
     );
     return;
   }
+  resetInput();
 
   if (isMutating) {
     const startedAt = Date.now();

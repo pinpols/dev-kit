@@ -26,7 +26,10 @@ import { defaultCandidateRoots, runUnify } from "../modules/skills/unify.ts";
 import { formatUnifyTerminal } from "../ui/unify-terminal.ts";
 import {
   type AddSkillsCommand,
+  absoluteDbPath,
   dbOpt,
+  isolateApplyCommand,
+  isolateRestoreCommand,
   jsonFlag,
   operatorName,
   positive,
@@ -75,6 +78,12 @@ function reviewSkills(args: Args, ctx: Ctx): Promise<Result> {
 
 async function isolateSkills(args: Args, ctx: Ctx): Promise<Result> {
   throwIfAborted(ctx.signal);
+  if (args.isolateCommand === "restore") {
+    const dbPath = args.dbPath ? absoluteDbPath(String(args.dbPath)) : "";
+    if (!dbPath || !isFile(dbPath)) {
+      throw new UsageError("隔离数据库不存在，拒绝恢复");
+    }
+  }
   try {
     return await withDatabase(args, (db): Result => {
       if (args.isolateCommand === "list") {
@@ -99,9 +108,10 @@ async function isolateSkills(args: Args, ctx: Ctx): Promise<Result> {
             : defaultQuarantineDir(),
         });
         const { reason: _reason, ...data } = plan.toDict();
+        const dbPath = args.dbPath ? absoluteDbPath(String(args.dbPath)) : "";
         return result(
           data,
-          `隔离计划 ${plan.plan_id} · 尚未移动\n目标 ${plan.real_path} · ${plan.expected_hash}\n影响 ${plan.agents.join(", ")} · 别名 ${plan.aliases.length}\n隔离到 ${plan.quarantine_root}/${plan.isolation_id}\n执行 devctl skills isolate apply --plan ${plan.plan_id} --yes\n回滚 devctl skills isolate restore --id ${plan.isolation_id} --yes`,
+          `隔离计划 ${plan.plan_id} · 尚未移动\n目标 ${plan.real_path} · ${plan.expected_hash}\n影响 ${plan.agents.join(", ")} · 别名 ${plan.aliases.length}\n隔离到 ${plan.quarantine_root}/${plan.isolation_id}\n执行 ${isolateApplyCommand({ plan: plan.plan_id, dbPath, yes: true })}\n回滚 ${isolateRestoreCommand({ id: plan.isolation_id, dbPath, yes: true })}`,
         );
       }
       let outcome: unknown;
@@ -207,7 +217,7 @@ export function registerSkillsReviewIsolate(add: AddSkillsCommand): void {
       if (!isFile(candidate)) {
         throw new UsageError(`隔离计划不存在，拒绝进入确认: ${rawPlan}`);
       }
-      const dbPath = a.dbPath ? expandUser(String(a.dbPath)) : "";
+      const dbPath = a.dbPath ? absoluteDbPath(String(a.dbPath)) : "";
       if (!dbPath || !isFile(dbPath)) {
         throw new UsageError("隔离数据库不存在，拒绝进入确认");
       }
@@ -231,11 +241,20 @@ export function registerSkillsReviewIsolate(add: AddSkillsCommand): void {
           risk: "high",
           targets: [real, quarantine],
           details,
-          rollback: `devctl skills isolate restore --id ${plan.isolation_id} --yes`,
+          rollback: isolateRestoreCommand({
+            id: plan.isolation_id,
+            dbPath,
+            yes: true,
+          }),
         };
       } catch (exc) {
-        if (exc instanceof IsolationError || exc instanceof DatabaseError) {
-          throw new UsageError("隔离或恢复校验失败，请检查计划、内容哈希、目标路径和记录状态");
+        if (exc instanceof IsolationError) {
+          throw new UsageError(
+            `隔离或恢复校验失败：${exc.message}（请检查计划、内容哈希、目标路径和记录状态）`,
+          );
+        }
+        if (exc instanceof DatabaseError) {
+          throw new UsageError(`隔离数据库预检失败：${exc.message}`);
         }
         throw exc;
       } finally {
@@ -255,11 +274,17 @@ export function registerSkillsReviewIsolate(add: AddSkillsCommand): void {
     summary: "从隔离区恢复",
     mutates: true,
     requiresYes: true,
-    describeMutation: (a) => ({
-      summary: `恢复隔离记录 ${a.isolationId}`,
-      risk: "medium",
-      rollback: "恢复前强制校验清单 SHA-256，目标已存在时拒绝覆盖",
-    }),
+    describeMutation: (a) => {
+      const dbPath = a.dbPath ? absoluteDbPath(String(a.dbPath)) : "";
+      if (!dbPath || !isFile(dbPath)) {
+        throw new UsageError("隔离数据库不存在，拒绝进入确认");
+      }
+      return {
+        summary: `恢复隔离记录 ${a.isolationId}`,
+        risk: "medium",
+        rollback: "恢复前强制校验清单 SHA-256，目标已存在时拒绝覆盖",
+      };
+    },
     options: [
       str(["--id"], "isolationId", undefined, { required: true }),
       str(["--operator"], "operator"),

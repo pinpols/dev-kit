@@ -1,5 +1,6 @@
 /** Shared helpers and option factories for `devctl skills` command families. */
 import { userInfo } from "node:os";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type CommandSpec, flag, type OptionSpec, str } from "../cli/spec.ts";
 import { expandUser } from "../core/config.ts";
@@ -13,6 +14,46 @@ export const positive = { positive: true };
 
 export const dbOpt = (): OptionSpec => str(["--db-path"], "dbPath");
 export const jsonFlag = (help?: string): OptionSpec => flag(["--json"], "json", help);
+
+/** Quote one shell argument so copied commands stay copy-paste safe. */
+export function quoteShellArg(value: string): string {
+  if (value === "") return "''";
+  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(value)) return value;
+  if (process.platform === "win32") return `"${value.replace(/"/g, '""')}"`;
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
+export function formatDevctlCommand(args: readonly string[]): string {
+  return ["devctl", ...args].map(quoteShellArg).join(" ");
+}
+
+/** Canonical absolute path for generated copy-paste commands and restore checks. */
+export function absoluteDbPath(value: string): string {
+  return resolve(expandUser(value));
+}
+
+/** Shared command serializer for isolate execution hints and rollback previews. */
+export function isolateApplyCommand(opts: {
+  plan: string;
+  dbPath?: string;
+  yes?: boolean;
+}): string {
+  const args = ["skills", "isolate", "apply", "--plan", opts.plan];
+  if (opts.dbPath) args.push("--db-path", opts.dbPath);
+  if (opts.yes) args.push("--yes");
+  return formatDevctlCommand(args);
+}
+
+export function isolateRestoreCommand(opts: {
+  id: string;
+  dbPath?: string;
+  yes?: boolean;
+}): string {
+  const args = ["skills", "isolate", "restore", "--id", opts.id];
+  if (opts.dbPath) args.push("--db-path", opts.dbPath);
+  if (opts.yes) args.push("--yes");
+  return formatDevctlCommand(args);
+}
 
 export type AddSkillsCommand = (spec: CommandSpec) => void;
 

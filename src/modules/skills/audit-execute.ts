@@ -140,7 +140,12 @@ export async function executeAuditBody(
 
   if (options.inventory_only) {
     progress?.("stage", { stage: "cache", status: "skipped", detail: "仅盘点跳过" });
-    progress?.("stage", { stage: "scan", status: "skipped", detail: "仅盘点跳过" });
+    progress?.("stage", {
+      stage: "scan",
+      status: "skipped",
+      detail: "仅盘点跳过",
+      engines: selected,
+    });
     const run = buildInventoryRun({
       options,
       id,

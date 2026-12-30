@@ -8,7 +8,7 @@ export type ScanStageId = "discover" | "dedup" | "cache" | "scan" | "summarize" 
 export interface ScanStageState {
   id: ScanStageId;
   label: string;
-  status: "pending" | "active" | "done" | "warn";
+  status: "pending" | "active" | "done" | "warn" | "skipped";
   detail?: string;
   completed?: number;
   total?: number;
@@ -25,7 +25,15 @@ export function formatScanStages(stages: readonly ScanStageState[]): string {
   const lines: string[] = [];
   for (const s of stages) {
     const icon =
-      s.status === "done" ? "✓" : s.status === "warn" ? "▲" : s.status === "active" ? "⠹" : "○";
+      s.status === "done"
+        ? "✓"
+        : s.status === "warn"
+          ? "▲"
+          : s.status === "active"
+            ? "⠹"
+            : s.status === "skipped"
+              ? "–"
+              : "○";
     const bar =
       typeof s.completed === "number" && typeof s.total === "number" && s.total > 0
         ? `  ${renderProgressBar(s.completed, s.total)}  ${s.completed}/${s.total}`

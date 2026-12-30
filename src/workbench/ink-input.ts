@@ -34,6 +34,7 @@ export interface WorkbenchInputContext {
   savedBufRef: { current: string };
   prevSelectedKeyRef: { current: string | null };
   quickIdx: number;
+  showQuickBar: boolean;
   lastEscAtRef: { current: number };
   pendingConfirm: PendingConfirmation | null;
   confirmBuf: string;
@@ -85,6 +86,7 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
       savedBufRef,
       prevSelectedKeyRef,
       quickIdx,
+      showQuickBar,
       lastEscAtRef,
       pendingConfirm,
       confirmBuf,
@@ -286,7 +288,7 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
     if (key.tab) {
       if (items.length > 0) {
         applyCandidate(selected);
-      } else if (buf.length === 0 && quickIdx >= 0) {
+      } else if (showQuickBar && buf.length === 0 && quickIdx >= 0) {
         const picked = QUICK_BAR_CMDS[quickIdx];
         if (picked) {
           const next = `${picked.cmd} `;
@@ -300,7 +302,7 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
 
     if (key.return) {
       const liveBuf = bufRef.current;
-      if (liveBuf.length === 0 && quickIdx >= 0) {
+      if (showQuickBar && liveBuf.length === 0 && quickIdx >= 0) {
         const picked = QUICK_BAR_CMDS[quickIdx];
         if (picked) {
           const next = `${picked.cmd} `;
@@ -388,7 +390,9 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
 
     if (key.leftArrow) {
       if (buf.length === 0) {
-        setQuickIdx((i) => (i <= 0 ? QUICK_BAR_CMDS.length - 1 : i - 1));
+        if (showQuickBar) {
+          setQuickIdx((i) => (i <= 0 ? QUICK_BAR_CMDS.length - 1 : i - 1));
+        }
         return;
       }
       if (cursor > 0) {
@@ -401,7 +405,9 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
 
     if (key.rightArrow) {
       if (buf.length === 0) {
-        setQuickIdx((i) => (i + 1) % QUICK_BAR_CMDS.length);
+        if (showQuickBar) {
+          setQuickIdx((i) => (i + 1) % QUICK_BAR_CMDS.length);
+        }
         return;
       }
       if (cursor < buf.length) {

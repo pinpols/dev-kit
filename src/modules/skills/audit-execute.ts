@@ -126,8 +126,21 @@ export async function executeAuditBody(
     Object.entries(probes).map(([n, p]) => [n, p.rules_fingerprint]),
   );
   const coverageDicts = coverage.map((entry) => ({ ...entry }));
+  const totalCopies = assets.reduce((sum, a) => sum + Math.max(1, a.copies.length), 0);
+  progress?.("stage", {
+    stage: "discover",
+    status: "done",
+    detail: `${totalCopies} 个目录`,
+  });
+  progress?.("stage", {
+    stage: "dedup",
+    status: "done",
+    detail: `${assets.length} 个独立资产`,
+  });
 
   if (options.inventory_only) {
+    progress?.("stage", { stage: "cache", status: "skipped", detail: "仅盘点跳过" });
+    progress?.("stage", { stage: "scan", status: "skipped", detail: "仅盘点跳过" });
     const run = buildInventoryRun({
       options,
       id,
@@ -163,17 +176,6 @@ export async function executeAuditBody(
     return run;
   }
 
-  const totalCopies = assets.reduce((sum, a) => sum + Math.max(1, a.copies.length), 0);
-  progress?.("stage", {
-    stage: "discover",
-    status: "done",
-    detail: `${totalCopies} 个目录`,
-  });
-  progress?.("stage", {
-    stage: "dedup",
-    status: "done",
-    detail: `${assets.length} 个独立资产`,
-  });
   const totalTasks = assets.length * Object.keys(adapterMap).length;
   progress?.("start", {
     total_tasks: totalTasks,

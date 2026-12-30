@@ -158,7 +158,7 @@ describe("Round-6 review fixes (R6-01 through R6-07)", () => {
     const reg = buildRegistry();
     const cases: Array<[string[], string]> = [
       [["skills", "scan", "--jobs", "abc"], "--jobs 必须是正整数"],
-      [["skills", "scan", "--jobs", "0"], "--jobs 必须是大于 0 的整数"],
+      [["skills", "scan", "--jobs", "0"], "--jobs 必须介于 1 和 32 之间"],
       [["skills", "reports", "--format", "xml"], "--format 仅支持: html / md / csv / dir"],
       [["skills", "scan", "--plain", "--json"], "--json 与 --plain 互斥"],
       [["skills", "isolate", "apply"], "--plan 缺少必填参数"],

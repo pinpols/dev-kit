@@ -176,9 +176,13 @@ export function registerSkillsScan(add: AddSkillsCommand): void {
       append(["--engine"], "engines", "cisco 行为分析 · nvidia 静态规则（可重复）", {
         choices: ["cisco", "nvidia"],
       }),
-      int(["--jobs"], "jobs", "并发任务数 1–32", positive),
-      int(["--timeout"], "timeout", "单个引擎超时秒数", positive),
-      int(["--cache-ttl-days"], "cacheTtlDays", "缓存有效天数", positive),
+      int(["--jobs"], "jobs", "并发任务数 1–32", { ...positive, min: 1, max: 32 }),
+      int(["--timeout"], "timeout", "单个引擎超时秒数", { ...positive, min: 1, max: 2147483 }),
+      int(["--cache-ttl-days"], "cacheTtlDays", "缓存有效天数", {
+        ...positive,
+        min: 1,
+        max: 365000,
+      }),
       flag(["--no-cache"], "noCache", "不读也不写扫描缓存"),
       flag(["--refresh"], "refresh", "忽略已有缓存并重扫"),
       flag(["--no-db"], "noDb", "不使用 SQLite（无缓存/复核）"),

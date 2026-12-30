@@ -21,6 +21,10 @@ export interface OptionSpec {
   required?: boolean;
   /** int options only: reject values < 1 */
   positive?: boolean;
+  /** int options only: inclusive lower bound */
+  min?: number;
+  /** int options only: inclusive upper bound */
+  max?: number;
   /** options sharing a group id are mutually exclusive */
   exclusive?: string;
   default?: unknown;

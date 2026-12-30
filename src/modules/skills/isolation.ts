@@ -24,6 +24,7 @@ import {
   writeFileAtomic,
 } from "./isolation-plan.ts";
 import { pyStr } from "./models.ts";
+import { sortedUnique } from "./pyutil.ts";
 
 export {
   type CreatePlanOptions,
@@ -44,6 +45,14 @@ export interface ValidatedIsolationPlan {
   real: string;
   root: string;
   quarantine: string;
+  agents: string[];
+  aliases: string[];
+}
+
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 /**
@@ -82,6 +91,23 @@ export function validatePlanForApply(
   ) {
     throw new IsolationError("plan contents do not match the recorded plan; refusing to apply");
   }
+  const dbAgents = sortedUnique(
+    db
+      .all("SELECT DISTINCT agent FROM skill_sources WHERE asset_id = ?", [plan.asset_id])
+      .map((item) => String(item.agent)),
+  );
+  const dbAliases = sortedUnique(
+    db
+      .all("SELECT alias_path FROM skill_sources WHERE asset_id = ?", [plan.asset_id])
+      .map((item) => String(item.alias_path)),
+  );
+  const planAgents = sortedUnique(plan.agents);
+  const planAliases = sortedUnique(plan.aliases);
+  if (!sameStringList(planAgents, dbAgents) || !sameStringList(planAliases, dbAliases)) {
+    throw new IsolationError(
+      "plan impact scope (agents/aliases) does not match database records; regenerate the plan",
+    );
+  }
   const real = pyPath(plan.real_path);
   if (resolved(real) !== real || !exists(real)) throw new IsolationError("target no longer exists");
   assertSafeWritePath(real);
@@ -96,7 +122,7 @@ export function validatePlanForApply(
   if (exists(quarantine) || isSymlink(quarantine)) {
     throw new IsolationError("quarantine destination already exists");
   }
-  return { plan, record, real, root, quarantine };
+  return { plan, record, real, root, quarantine, agents: dbAgents, aliases: dbAliases };
 }
 
 export function applyPlan(

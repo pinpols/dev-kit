@@ -7,6 +7,7 @@ import { useRef } from "react";
 import { parse } from "../cli/parse.ts";
 import type { Registry } from "../cli/registry.ts";
 import type { PendingConfirmation } from "./confirm-card.tsx";
+import { deriveInputMode, planEscapeAction } from "./input-mode.ts";
 import { shlexSplit } from "./shlex.ts";
 import type { TaskManager, TaskRecord } from "./tasks.ts";
 import { QUICK_BAR_CMDS } from "./ui-constants.ts";
@@ -235,30 +236,48 @@ export function useWorkbenchInput(ctx: WorkbenchInputContext): void {
     }
 
     if (key.escape) {
-      if (items.length > 0 && !dismissed) {
+      const mode = deriveInputMode({
+        pendingConfirmSummary: null,
+        searchMode,
+        searchQuery: "",
+        searchIdx,
+        suggestionCount: items.length,
+        selectedSuggestion: selected,
+        dismissed,
+        quickIdx,
+        bufLen: bufRef.current.length,
+      });
+      const action = planEscapeAction({
+        mode,
+        bufLen: bufRef.current.length,
+        histPos,
+        quickIdx,
+        runningTaskCount: runningTasks.length,
+        lastEscAt: lastEscAtRef.current,
+        now: Date.now(),
+      });
+      if (action === "dismiss_suggestions") {
         setDismissed(true);
         setNavigated(false);
         return;
       }
-      if (buf.length > 0 || histPos >= 0 || quickIdx >= 0) {
-        setBuf("");
-        setCursor(0);
+      if (action === "clear_input") {
+        setLine("", 0);
         setHistPos(-1);
         setQuickIdx(-1);
         setDismissed(false);
         setNavigated(false);
         return;
       }
-      if (runningTasks.length > 0) {
+      if (action === "cancel_task") {
         tm.cancel();
         return;
       }
-      const now = Date.now();
-      if (now - lastEscAtRef.current < 1500) {
+      if (action === "exit") {
         tm.cancelAll();
         exit();
-      } else {
-        lastEscAtRef.current = now;
+      } else if (action === "arm_exit") {
+        lastEscAtRef.current = Date.now();
         mascot.showNotice("warn", "再按一次 Esc 退出工作台");
       }
       return;

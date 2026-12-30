@@ -65,10 +65,25 @@ async function scanSkills(args: Args, ctx: { signal: AbortSignal; progress: (t: 
     progress.call("finish", {});
   }
   if (args.open && run.report_path) await openReport(run.report_path);
+  const reports = run.report_path
+    ? [
+        {
+          path: run.report_path,
+          format: run.report_path.endsWith(".html")
+            ? "HTML"
+            : run.report_path.endsWith(".csv")
+              ? "CSV"
+              : run.report_path.endsWith(".md")
+                ? "MD"
+                : "FILE",
+        },
+      ]
+    : undefined;
   return result(
     run.toDict(),
     () => showSummary(run, { plain: args.plain, verbose: args.verbose }),
     run.exitCode,
+    reports,
   );
 }
 

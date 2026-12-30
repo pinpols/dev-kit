@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import {
   COLLAPSE_THRESHOLD,
-  extractReportPaths,
   formatFromPath,
   formatTaskBlock,
   formatTaskList,
@@ -46,7 +45,7 @@ test("formatTaskBlock prints short outputs in full and collapses long outputs cl
   expect(expanded).toContain("row-15");
 });
 
-test("formatTaskList maps exit codes to semantic badges and extractReportPaths finds reports", () => {
+test("formatTaskList maps exit codes to semantic badges and formatFromPath handles spaced paths", () => {
   const list = formatTaskList([
     makeTask("", { id: "t1", state: "failed", exitCode: 3, command: "skills scan" }),
     makeTask("", { id: "t2", state: "done", exitCode: 0, command: "doctor" }),
@@ -54,9 +53,7 @@ test("formatTaskList maps exit codes to semantic badges and extractReportPaths f
   expect(list).toContain("▲ PARTIAL");
   expect(list).toContain("✓ DONE");
 
-  const paths = extractReportPaths("  📄 /tmp/devkit-mac/summary.md\n  📄 /tmp/r/index.html\n");
-  expect(paths).toEqual(["/tmp/devkit-mac/summary.md", "/tmp/r/index.html"]);
-  expect(formatFromPath("/tmp/a.md")).toBe("MD");
-  expect(formatFromPath("/tmp/a.html")).toBe("HTML");
-  expect(formatFromPath("/tmp/a.csv")).toBe("CSV");
+  expect(formatFromPath("/tmp/Team Reports/summary.md")).toBe("MD");
+  expect(formatFromPath("/tmp/Team Reports/index.html")).toBe("HTML");
+  expect(formatFromPath("/tmp/Team Reports/findings.csv")).toBe("CSV");
 });

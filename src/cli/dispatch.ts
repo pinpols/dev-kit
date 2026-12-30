@@ -3,7 +3,14 @@ import { DatabaseError } from "../core/db.ts";
 import { InterruptedError, throwIfAborted } from "../core/interrupt.ts";
 import { type Args, authorize, type Confirm } from "../core/policy.ts";
 import { redactSecrets } from "../core/redact.ts";
-import { failure, printable, type Result, toJson, UsageError } from "../core/result.ts";
+import {
+  failure,
+  printable,
+  type ReportArtifact,
+  type Result,
+  toJson,
+  UsageError,
+} from "../core/result.ts";
 import { VERSION } from "../version.ts";
 import { writeErr, writeOut } from "./output.ts";
 import { parse } from "./parse.ts";
@@ -103,21 +110,31 @@ export interface CapturedExecution {
   code: number;
   stdout: string;
   stderr: string;
+  reports: ReportArtifact[];
   requiresYes?: boolean;
 }
 
+export type RuntimeOutcome =
+  | { kind: "help"; text: string }
+  | { kind: "version" }
+  | { kind: "requiresYes"; machine: boolean }
+  | { kind: "result"; result: Result; machine: boolean };
+
 /**
- * Execute a parsed command and capture its rendered output without touching
- * process stdout/stderr directly. Used by the non-blocking Ink workbench so
- * background tasks never race with terminal rendering.
+ * Unified command execution runtime shared by direct CLI (`dispatch`),
+ * basic workbench (`Session.execute`), and Ink workbench (`executeCaptured`).
+ * Owns parse -> configure -> authorize -> handler execution -> error mapping once.
  */
-export async function executeCaptured(
+export async function executeCommand(
   registry: Registry,
   argv: string[],
-  opts: { signal: AbortSignal; progress?: (t: string) => void; confirm?: Confirm } = {
-    signal: new AbortController().signal,
+  opts: {
+    signal: AbortSignal;
+    confirm?: Confirm;
+    progress?: (t: string) => void;
+    captureRequiresYes?: boolean;
   },
-): Promise<CapturedExecution> {
+): Promise<RuntimeOutcome> {
   const aborted = new Promise<never>((_, reject) => {
     if (opts.signal.aborted) {
       reject(new InterruptedError());
@@ -130,39 +147,73 @@ export async function executeCaptured(
   const prepared = await prepare(registry, argv, {
     confirm: opts.confirm,
     signal: opts.signal,
+    captureRequiresYes: opts.captureRequiresYes,
+  });
+  if (prepared.kind === "help") return { kind: "help", text: prepared.text };
+  if (prepared.kind === "version") return { kind: "version" };
+  if (prepared.kind === "requiresYes") {
+    return opts.captureRequiresYes
+      ? { kind: "requiresYes", machine: prepared.machine }
+      : {
+          kind: "result",
+          result: toFailure(new UsageError("需要本次显式 --yes，操作已取消")),
+          machine: prepared.machine,
+        };
+  }
+  if (prepared.kind === "failure") {
+    return { kind: "result", result: prepared.result, machine: prepared.machine };
+  }
+
+  const { spec, args, machine } = prepared;
+  const ctx: Ctx = {
+    confirm: opts.confirm,
+    signal: opts.signal,
+    progress: opts.progress ?? (() => {}),
+    registry,
+  };
+  let outResult: Result;
+  try {
+    // Close the gap between `prepare()` and the handler: an interrupt that
+    // landed while the front half was finishing must not start any write.
+    throwIfAborted(ctx.signal);
+    outResult = spec.mutates
+      ? await Promise.resolve(spec.handler(args, ctx))
+      : await Promise.race([Promise.resolve(spec.handler(args, ctx)), aborted]);
+  } catch (e) {
+    outResult = toFailure(e);
+  }
+  return { kind: "result", result: outResult, machine };
+}
+
+/**
+ * Execute a parsed command and capture its rendered output and structured reports
+ * without touching process stdout/stderr directly. Used by the non-blocking Ink
+ * workbench so background tasks never race with terminal rendering.
+ */
+export async function executeCaptured(
+  registry: Registry,
+  argv: string[],
+  opts: { signal: AbortSignal; progress?: (t: string) => void; confirm?: Confirm } = {
+    signal: new AbortController().signal,
+  },
+): Promise<CapturedExecution> {
+  const outcome = await executeCommand(registry, argv, {
+    signal: opts.signal,
+    confirm: opts.confirm,
+    progress: opts.progress,
     captureRequiresYes: true,
   });
-  if (prepared.kind === "help") return { code: 0, stdout: `${prepared.text}\n`, stderr: "" };
-  if (prepared.kind === "version") return { code: 0, stdout: `${VERSION}\n`, stderr: "" };
-  if (prepared.kind === "requiresYes") {
-    return { code: 2, stdout: "", stderr: "", requiresYes: true };
+  if (outcome.kind === "help") {
+    return { code: 0, stdout: `${outcome.text}\n`, stderr: "", reports: [] };
+  }
+  if (outcome.kind === "version") {
+    return { code: 0, stdout: `${VERSION}\n`, stderr: "", reports: [] };
+  }
+  if (outcome.kind === "requiresYes") {
+    return { code: 2, stdout: "", stderr: "", reports: [], requiresYes: true };
   }
 
-  let result: Result;
-  if (prepared.kind === "failure") {
-    result = prepared.result;
-  } else {
-    const { spec, args } = prepared;
-    const ctx: Ctx = {
-      confirm: opts.confirm,
-      signal: opts.signal,
-      progress: opts.progress ?? (() => {}),
-      registry,
-    };
-    try {
-      // Close the gap between `prepare()` and the handler: an interrupt that
-      // landed while the front half was finishing must not start any write.
-      throwIfAborted(ctx.signal);
-      result = spec.mutates
-        ? await Promise.resolve(spec.handler(args, ctx))
-        : await Promise.race([Promise.resolve(spec.handler(args, ctx)), aborted]);
-    } catch (e) {
-      result = toFailure(e);
-    }
-  }
-
-  const machine =
-    prepared.kind === "ready" || prepared.kind === "failure" ? prepared.machine : false;
+  const { result, machine } = outcome;
   let out = "";
   if (machine) {
     out = `${toJson(result.data)}\n`;
@@ -171,7 +222,12 @@ export async function executeCaptured(
     if (text) out = `${printable(text)}\n`;
   }
   const err = result.error ? `ERROR: ${result.error}\n` : "";
-  return { code: result.code, stdout: redactSecrets(out), stderr: redactSecrets(err) };
+  return {
+    code: result.code,
+    stdout: redactSecrets(out),
+    stderr: redactSecrets(err),
+    reports: result.reports ?? [],
+  };
 }
 
 export async function dispatch(
@@ -180,61 +236,29 @@ export async function dispatch(
   opts: { confirm?: Confirm; progress?: (t: string) => void } = {},
 ): Promise<number> {
   const controller = new AbortController();
-  let onSigint: (() => void) | undefined;
-  const interrupted = new Promise<never>((_, reject) => {
-    onSigint = () => {
-      controller.abort();
-      reject(new InterruptedError());
-    };
-    process.on("SIGINT", onSigint);
-  });
-  interrupted.catch(() => {});
-  let result: Result;
-  let machine = argv.includes("--json");
+  const onSigint = () => controller.abort();
+  process.on("SIGINT", onSigint);
   try {
-    const prepared = await prepare(registry, argv, {
-      confirm: opts.confirm,
+    const outcome = await executeCommand(registry, argv, {
       signal: controller.signal,
+      confirm: opts.confirm,
+      progress: opts.progress ?? ((t) => void writeErr(t)),
     });
-    if (prepared.kind === "help") {
-      await writeOut(`${prepared.text}\n`);
+    if (outcome.kind === "help") {
+      await writeOut(`${outcome.text}\n`);
       return 0;
     }
-    if (prepared.kind === "version") {
+    if (outcome.kind === "version") {
       await writeOut(`${VERSION}\n`);
       return 0;
     }
-    if (prepared.kind === "failure") {
-      result = prepared.result;
-      machine = prepared.machine;
-    } else if (prepared.kind === "requiresYes") {
-      result = toFailure(new UsageError("需要本次显式 --yes，操作已取消"));
-      machine = prepared.machine;
-    } else {
-      const { spec, args } = prepared;
-      machine = prepared.machine;
-      const ctx: Ctx = {
-        confirm: opts.confirm,
-        signal: controller.signal,
-        progress: opts.progress ?? ((t) => void writeErr(t)),
-        registry,
-      };
-      try {
-        // Mutating handlers check `ctx.signal` themselves, so an interrupt that
-        // lands after this point lets the in-flight step finish instead of
-        // reporting 130 while a write is still queued.
-        throwIfAborted(ctx.signal);
-        result = spec.mutates
-          ? await Promise.resolve(spec.handler(args, ctx))
-          : await Promise.race([Promise.resolve(spec.handler(args, ctx)), interrupted]);
-      } catch (e) {
-        result = toFailure(e);
-      }
+    if (outcome.kind === "requiresYes") {
+      return render(toFailure(new UsageError("需要本次显式 --yes，操作已取消")), outcome.machine);
     }
+    return render(outcome.result, outcome.machine);
   } finally {
-    if (onSigint) process.off("SIGINT", onSigint);
+    process.off("SIGINT", onSigint);
   }
-  return render(result, machine);
 }
 
 function toFailure(e: unknown): Result {

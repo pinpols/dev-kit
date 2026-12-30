@@ -5,8 +5,7 @@
  * Shared across workbench UI and tests; zero stdout/stderr I/O.
  */
 import { extname } from "node:path";
-import { expandUser } from "../core/config.ts";
-import { stripAnsi } from "./theme.ts";
+import type { ReportArtifact } from "../core/result.ts";
 
 export type TaskState = "running" | "done" | "failed" | "cancelled";
 
@@ -21,6 +20,8 @@ export interface TaskRecord {
   progress: string;
   stdout: string;
   stderr: string;
+  reports?: ReportArtifact[];
+  outputEvicted?: boolean;
   controller: AbortController;
 }
 
@@ -48,16 +49,6 @@ export function formatFromPath(path: string): string {
   if (ext === ".md") return "MD";
   if (ext === ".csv") return "CSV";
   return "FILE";
-}
-
-/** Extract report paths emitted via `📄 <path>` in any command's output. */
-export function extractReportPaths(stdout: string): string[] {
-  const found: string[] = [];
-  for (const rawLine of stripAnsi(stdout).split(/\r?\n/)) {
-    const m = rawLine.match(/📄\s+(\S+)/);
-    if (m?.[1]) found.push(expandUser(m[1]));
-  }
-  return found;
 }
 
 /** Format a completed task block with status badge, `⎿` tree connector, and optional smart collapse. */

@@ -5,15 +5,28 @@ export class UsageError extends Error {}
 
 export type Display = string | (() => string);
 
+export interface ReportArtifact {
+  path: string;
+  format: string;
+}
+
 export interface Result {
   data: unknown;
   display: Display;
   code: number;
   error: string;
+  reports?: ReportArtifact[];
 }
 
-export function result(data: unknown, display: Display = "", code = 0): Result {
-  return { data, display, code, error: "" };
+export function result(
+  data: unknown,
+  display: Display = "",
+  code = 0,
+  reports?: ReportArtifact[],
+): Result {
+  return reports && reports.length > 0
+    ? { data, display, code, error: "", reports }
+    : { data, display, code, error: "" };
 }
 
 export function failure(code: number, message: string): Result {

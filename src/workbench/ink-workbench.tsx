@@ -16,13 +16,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Registry } from "../cli/registry.ts";
 import { expandUser, loadConfig } from "../core/config.ts";
 import { describe, latest } from "../core/summary.ts";
-import { loadRecentCommands, loadUsageScores } from "../core/usage.ts";
-import {
-  extractReportPaths,
-  formatFromPath,
-  formatTaskBlock,
-  type SessionReport,
-} from "../ui/task-block.ts";
+import { loadUsageScores } from "../core/usage.ts";
+import { formatFromPath, formatTaskBlock, type SessionReport } from "../ui/task-block.ts";
 import { type MascotSettings, resolveMascotSettings } from "./cat-mascot.tsx";
 import type { PendingConfirmation } from "./confirm-card.tsx";
 import { findHistoryMatches } from "./history-search.ts";
@@ -112,16 +107,17 @@ function WorkbenchApp({
             ? "warn"
             : "error",
       );
-      const paths = extractReportPaths(task.stdout);
-      if (paths.length > 0) {
+      const artifacts = task.reports ?? [];
+      if (artifacts.length > 0) {
         setRecentReports((prev) => {
-          const added: SessionReport[] = paths.map((p) => ({
+          const added: SessionReport[] = artifacts.map((a) => ({
             taskId: task.id,
             command: task.command,
-            path: p,
-            format: formatFromPath(p),
+            path: a.path,
+            format: a.format || formatFromPath(a.path),
           }));
-          const dedup = [...added, ...prev.filter((r) => !paths.includes(r.path))];
+          const addedPaths = new Set(added.map((a) => a.path));
+          const dedup = [...added, ...prev.filter((r) => !addedPaths.has(r.path))];
           return dedup.slice(0, 20);
         });
       }
@@ -360,7 +356,9 @@ export async function runInkWorkbench(registry: Registry, session: Session): Pro
     initialMascot = resolveMascotSettings();
   }
   const initialUsage = loadUsageScores(dbPath);
-  const initialHistory = loadRecentCommands(dbPath);
+  // Session history is strictly in-memory whitelisted command names (AGENTS.md);
+  // never seed `↑`/`↓` recall from cross-session SQLite records.
+  const initialHistory: string[] = [];
   const statusText = data.state === "ok" ? describe(data) : null;
   const cwd = process.cwd();
   printWelcomeHeader(statusText, cwd);

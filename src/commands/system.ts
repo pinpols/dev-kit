@@ -34,10 +34,25 @@ export function present(args: Args, rows: Check[], doctor = false): Result {
   const path = formats.length
     ? writeReport(rows, expandUser(args.outputDir), { module: args.command, formats })
     : null;
+  const primary = path ? primaryReportFile(path, formats) : null;
   const display = () => {
     const text = showChecks(rows, args.plain);
-    return path ? `${text}\n  📄 ${primaryReportFile(path, formats)}` : text;
+    return primary ? `${text}\n  📄 ${primary}` : text;
   };
+  const reports = primary
+    ? [
+        {
+          path: primary,
+          format: primary.endsWith(".html")
+            ? "HTML"
+            : primary.endsWith(".csv")
+              ? "CSV"
+              : primary.endsWith(".md")
+                ? "MD"
+                : "FILE",
+        },
+      ]
+    : undefined;
   return result(
     {
       schema_version: "1.0",
@@ -46,6 +61,7 @@ export function present(args: Args, rows: Check[], doctor = false): Result {
     },
     display,
     code,
+    reports,
   );
 }
 

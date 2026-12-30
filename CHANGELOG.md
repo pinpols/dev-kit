@@ -12,6 +12,7 @@
 - 新增 `.github/workflows/auto-merge.yml`（仅限仓库所有者同仓非草稿 PR 自动登记 Squash Auto-Merge 并删分支）、`CONTRIBUTING.md` 与 `CHANGELOG.md`。
 
 ### Changed
+- **PR-A 架构地基升级**：扩展结构化 `Result.reports`（`ReportArtifact[]`）并彻底移除 `task-block.ts` 的 `📄` 终端文本正则反解析（修复含空格报告路径截断）；收敛 `executeCommand()` 统一命令执行运行时；抽离显式 `InputMode` 联合类型状态机（`src/workbench/input-mode.ts`）；为 `TaskManager` 增加已完成任务数量/总字节内存预算与进度节流（运行中任务不淘汰且保留结构化报告引用）；停止从 SQLite 跨会话预填 `↑`/`↓` 历史回忆以严格对齐 `AGENTS.md` 内存历史边界。
 - 统一 `README.md` 主页徽标与门禁标识为 `flat-square` 风格（覆盖三平台 CI、CodeQL、Release 与 Apache-2.0 声明），并恢复标准 Apache-2.0 `LICENSE` 原文以供 GitHub 自动识别。
 - `main` 分支 Ruleset 升级为强制 PR + Squash + 状态检查保护（禁止强推、禁止删除、禁止直推）。
 

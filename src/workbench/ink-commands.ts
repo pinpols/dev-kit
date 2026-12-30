@@ -358,7 +358,7 @@ export async function submitWorkbenchCommand(rawLine: string, ctx: SubmitContext
       recordCommandUsage(dbPath, normalizedCmdId, { bypassDebounce: true });
       incrementUsage(normalizedCmdId);
     }
-    return { code: res.code, stdout: res.stdout, stderr: res.stderr };
+    return { code: res.code, stdout: res.stdout, stderr: res.stderr, reports: res.reports };
   });
   refreshRunningTasks();
 }

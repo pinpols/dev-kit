@@ -90,14 +90,25 @@ export function formatTaskBlock(task: TaskRecord, opts: { collapse?: boolean } =
         : `    ${line.startsWith("  ") ? line.slice(2) : line}`;
 
     if (collapse && bodyLines.length > COLLAPSE_THRESHOLD) {
-      const hidden = bodyLines.length - COLLAPSE_HEAD - COLLAPSE_TAIL;
-      bodyLines.slice(0, COLLAPSE_HEAD).forEach((l, idx) => {
+      const headLines = bodyLines.slice(0, COLLAPSE_HEAD);
+      const middleLines = bodyLines.slice(COLLAPSE_HEAD, -COLLAPSE_TAIL);
+      const tailLines = bodyLines.slice(-COLLAPSE_TAIL);
+      const priorityRe = /\b(CRITICAL|HIGH|ERROR|FAIL|WARN)\b|[▲✕]/;
+      const priorityMiddle = middleLines.filter((l) => priorityRe.test(l)).slice(0, 4);
+      const hidden = Math.max(0, middleLines.length - priorityMiddle.length);
+
+      headLines.forEach((l, idx) => {
         parts.push(renderBodyLine(l, idx === 0));
       });
-      parts.push(
-        `    \x1b[38;2;100;116;139m… 已折叠 ${hidden} 行 · 按 Ctrl+O 展开全部（或 tasks show ${task.id}）\x1b[0m`,
-      );
-      for (const l of bodyLines.slice(-COLLAPSE_TAIL)) {
+      for (const l of priorityMiddle) {
+        parts.push(renderBodyLine(l, false));
+      }
+      if (hidden > 0) {
+        parts.push(
+          `    \x1b[38;2;100;116;139m… 已折叠 ${hidden} 行 · 按 Ctrl+O 展开全部（或 tasks show ${task.id}）\x1b[0m`,
+        );
+      }
+      for (const l of tailLines) {
         parts.push(renderBodyLine(l, false));
       }
     } else {

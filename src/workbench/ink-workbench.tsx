@@ -331,18 +331,6 @@ function WorkbenchApp({
 }
 
 export async function runInkWorkbench(registry: Registry, session: Session): Promise<number> {
-  // Gently widen narrow macOS Terminal.app windows on launch (opt-out via DEVKIT_NO_RESIZE=1)
-  if (
-    process.platform === "darwin" &&
-    process.stdout.isTTY &&
-    !process.env.CI &&
-    process.env.DEVKIT_NO_RESIZE !== "1" &&
-    (process.stdout.columns ?? 80) < 100
-  ) {
-    const targetCols = Math.max(100, Number(process.env.DEVKIT_COLS) || 112);
-    const rows = Math.max(24, process.stdout.rows || 32);
-    process.stdout.write(`\x1b[8;${rows};${targetCols}t`);
-  }
   let dbPath = expandUser("~/.local/share/devkit/devkit.db");
   let data: Record<string, unknown>;
   let initialMascot: MascotSettings;

@@ -7,6 +7,7 @@
 ## [Unreleased]
 
 ### Added
+- **pstack 验证方法试点与工作台回归（`DK-01`~`DK-03`）**：新增 `docs/pstack-pilot.md` 并在 `README.md` 登记，记录多轮冷暖性能分布及维持 0 项目技能的试点结论；在 `test/workbench.test.ts` 补齐 4 项跨平台隔离回归测试（`DEVKIT_BASIC=1` 降级与恢复/历史隔离、TTY 直接写命令非交互拒绝、执行中 `Ctrl-C` 子进程中止与终端恢复、>100 KiB JSON 重定向与提前 `EPIPE` 处理）。
 - 新增三类高价值日常治理命令：`devctl agent auth`（离线脱敏凭据盘点）、`devctl skills collisions`（跨 Agent 同名 Skills 冲突与内容漂移核查）、`devctl agent workspaces`（OpenCode / Claude / Codex 失效与越界工作区巡检）。
 - 新增自卸载与可选数据清理能力：`scripts/uninstall.sh --purge --yes` / `scripts/uninstall.ps1 -Purge -Yes`（保留非空 `quarantine/` 防误删）及免源码远程一键卸载指引。
 - 新增 `.github/workflows/auto-merge.yml`（仅限仓库所有者同仓非草稿 PR 自动登记 Squash Auto-Merge 并删分支）、`CONTRIBUTING.md` 与 `CHANGELOG.md`。

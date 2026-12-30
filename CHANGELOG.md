@@ -12,6 +12,7 @@
 - 新增 `.github/workflows/auto-merge.yml`（仅限仓库所有者同仓非草稿 PR 自动登记 Squash Auto-Merge 并删分支）、`CONTRIBUTING.md` 与 `CHANGELOG.md`。
 
 ### Changed
+- **工具链环境隔离与 D1 评估记录**：在外部 Node 24.21.0 与 Node 26.15.1 环境分别执行同一套 Bun 1.4.5 门禁、黄金语料和单文件构建，两环境产物大小与 SHA-256 一致；在无 Node 的干净环境验证 `dist/devctl` 的 `--help`、`doctor --json`、`status --json` 与 `.sha256` 校验通过。独立评估 TypeScript 7.1.2 与 Biome 2.6.12 无立即切换收益，继续固定 Bun 1.4.5、TypeScript 7.0.2、Biome 2.6.11，不新增 Node 版本文件或运行时依赖。
 - **PR-C 展示与响应式布局升级**：移除启动时自动调整 macOS 终端窗口尺寸的 ESC 序列，新增 5 档终端宽度自适应布局策略（`src/workbench/layout-tier.ts`）；首页欢迎头新增 4 项常用场景入口并显式标注「历史结果」；`formatTaskBlock()` 折叠长输出时优先透出中间段的 `CRITICAL`/`HIGH`/`ERROR`/`WARN` 行防止高风险发现被折叠埋没；新增业务阶段进度渲染器（`src/ui/scan-stage.ts`）。
 - **PR-B 交互痛点升级**：为 `CommandSpec` 新增静态场景关键词（`keywords`），工作台支持 `/端口`、`/清理`、`/重复`、`/密钥` 等中文场景语义检索；工作台参数解析报错改为输出精准纠错提示（不再误报“未识别命令”）并保留用户输入原地修改；`skills isolate apply` 确认卡在确认前只读加载并展示真实资产路径、隔离目标、影响 Agent 与恢复命令。
 - **PR-A 架构地基升级**：扩展结构化 `Result.reports`（`ReportArtifact[]`）并彻底移除 `task-block.ts` 的 `📄` 终端文本正则反解析（修复含空格报告路径截断）；收敛 `executeCommand()` 统一命令执行运行时；抽离显式 `InputMode` 联合类型状态机（`src/workbench/input-mode.ts`）；为 `TaskManager` 增加已完成任务数量/总字节内存预算与进度节流（运行中任务不淘汰且保留结构化报告引用）；停止从 SQLite 跨会话预填 `↑`/`↓` 历史回忆以严格对齐 `AGENTS.md` 内存历史边界。

@@ -13,7 +13,7 @@ import {
   type SkillAudit,
 } from "../modules/skills/models.ts";
 import { type PipelineStep, renderPipeline } from "./layout.ts";
-import type { ScanStageId, ScanStageState } from "./scan-stage.ts";
+import { type ScanStageId, type ScanStageState, scanStageLabel } from "./scan-stage.ts";
 import {
   divider,
   fileLink,
@@ -359,18 +359,43 @@ export class TerminalProgress {
         this.updateStage(stageId, {
           status,
           detail: typeof data.detail === "string" ? data.detail : undefined,
+          ...(stageId === "scan" && data.engines !== undefined
+            ? { label: scanStageLabel(data.engines as readonly string[] | Record<string, unknown>) }
+            : {}),
         });
       }
       return;
     }
     if (event === "start") {
+      const totalTasks = asInt(data.total_tasks);
       this.skills = asInt(data.skills);
-      this.total = asInt(data.total_tasks) || 1;
+      this.total = totalTasks;
       this.completed = 0;
       this.cached = 0;
       this.latest = "";
       this.startedAt = Date.now();
-      this.updateStage("scan", { status: "active", completed: 0, total: this.total });
+      const label = scanStageLabel(
+        data.engines as readonly string[] | Record<string, unknown> | undefined,
+      );
+      if (totalTasks <= 0) {
+        this.updateStage("scan", {
+          label,
+          status: "skipped",
+          detail: "无扫描任务",
+          completed: 0,
+          total: 0,
+        });
+        if (this.plain && !this.quiet) {
+          this.sink(`开始扫描 ${data.skills ?? 0} 个 Skill / ${data.total_tasks ?? 0} 个任务\n`);
+        }
+        return;
+      }
+      this.updateStage("scan", {
+        label,
+        status: "active",
+        completed: 0,
+        total: totalTasks,
+      });
       if (this.plain) {
         if (!this.quiet) {
           this.sink(`开始扫描 ${data.skills ?? 0} 个 Skill / ${data.total_tasks ?? 0} 个任务\n`);
@@ -383,7 +408,7 @@ export class TerminalProgress {
       return;
     }
     if (event === "engine_done") {
-      if (this.total !== null) {
+      if (this.total !== null && this.total > 0) {
         this.completed += 1;
         const res = data.result as EngineResult | undefined;
         if (res?.cache_hit) this.cached += 1;

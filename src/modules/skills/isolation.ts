@@ -3,7 +3,7 @@
  * Port of devkit/modules/skills/isolation.py. The plan JSON, manifest and the
  * isolation_records rows are wire-compatible with the Python implementation.
  */
-import { chmodSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Database } from "../../core/db.ts";
 import { throwIfAborted } from "../../core/interrupt.ts";
@@ -110,6 +110,24 @@ export function validatePlanForApply(
   }
   const real = pyPath(plan.real_path);
   if (resolved(real) !== real || !exists(real)) throw new IsolationError("target no longer exists");
+  // Re-resolve every recorded alias against the live filesystem immediately before
+  // confirmation/execution: DB scope alone cannot catch a symlink retargeted after
+  // the plan was generated.
+  for (const alias of dbAliases) {
+    let target: string;
+    try {
+      target = realpathSync(alias);
+    } catch {
+      throw new IsolationError(
+        `alias entry ${alias} is missing or unresolvable; re-scan and regenerate the plan`,
+      );
+    }
+    if (pyPath(target) !== real) {
+      throw new IsolationError(
+        `alias entry ${alias} now points to ${pyPath(target)} instead of ${real}; re-scan and regenerate the plan`,
+      );
+    }
+  }
   assertSafeWritePath(real);
   if (currentHash(real) !== plan.expected_hash) {
     throw new IsolationError("target content changed after planning; refusing to move");

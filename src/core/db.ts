@@ -5,7 +5,7 @@
  * bun:sqlite autocommits each statement. Code that relied on Python's implicit
  * transactions must use `transaction()` explicitly.
  */
-import { Database as BunDatabase } from "bun:sqlite";
+import { Database as BunDatabase, constants as sqliteConstants } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import {
   accessSync,
@@ -141,8 +141,16 @@ function assertReadableDatabaseFile(abs: string): void {
   }
 }
 
-function openVerifiedReadonly(target: string, timeout: string): BunDatabase {
-  const conn = new BunDatabase(target, { readonly: true, strict: true });
+function openVerifiedReadonly(target: string, timeout: string, uri = false): BunDatabase {
+  // Bun's bundled SQLite on Linux/Windows does not enable URI filenames by
+  // default; immutable=1 only works when SQLITE_OPEN_URI is passed explicitly
+  // (macOS system SQLite happens to enable it at compile time).
+  const conn = uri
+    ? new BunDatabase(
+        target,
+        sqliteConstants.SQLITE_OPEN_READONLY | sqliteConstants.SQLITE_OPEN_URI,
+      )
+    : new BunDatabase(target, { readonly: true, strict: true });
   try {
     conn.run(timeout);
     verifySchema(conn);
@@ -261,7 +269,11 @@ export class Database {
       // during preflight, even when the target directory is writable.
       if (walSidecarSize(abs) === 0) {
         try {
-          database.db = openVerifiedReadonly(`${pathToFileURL(abs).href}?immutable=1`, timeout);
+          database.db = openVerifiedReadonly(
+            `${pathToFileURL(abs).href}?immutable=1`,
+            timeout,
+            true,
+          );
           return database;
         } catch (fallbackError) {
           throw classifyImmutableFailure(fallbackError);

@@ -16,6 +16,17 @@ import { ShlexError, shlexSplit } from "./shlex.ts";
 
 const REMEMBERED = new Set(["doctor", "modules", "status"]);
 
+/**
+ * Single source of truth for session history allowlist (AGENTS.md):
+ * only successful, zero-argument `/doctor`, `/modules`, `/status` may enter
+ * in-memory session recall across both basic and Ink workbenches.
+ */
+export function isAllowedHistoryCommand(argv: readonly string[], exitCode: number): string | null {
+  if (exitCode !== 0 || argv.length !== 1) return null;
+  const cmd = argv[0]!;
+  return REMEMBERED.has(cmd) ? `/${cmd}` : null;
+}
+
 export class Session {
   module: string[] = [];
   constructor(readonly registry: Registry) {}
@@ -149,8 +160,9 @@ export class Session {
     }
     const argv = [...this.module, ...words];
     const code = await dispatch(this.registry, argv, { confirm: opts.confirm });
-    if (code === 0 && remember && words.length === 1 && REMEMBERED.has(argv[0]!)) {
-      remember(`/${words[0]}`);
+    const allowed = isAllowedHistoryCommand(argv, code);
+    if (allowed && remember) {
+      remember(allowed);
     }
     if (!opts.quietExitCode) {
       await writeErr(`[退出码 ${code}]\n`);

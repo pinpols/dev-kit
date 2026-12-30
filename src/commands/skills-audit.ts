@@ -31,7 +31,7 @@ const FORMAT_FILE: Readonly<Record<string, string>> = {
   csv: "results.csv",
 };
 
-async function scanSkills(args: Args, ctx: { signal: AbortSignal; progress: (t: string) => void }) {
+async function scanSkills(args: Args, ctx: import("../cli/spec.ts").Ctx) {
   const roots = args.full ? loadRoots({ extra: args.extra, full: true }) : null;
   const options = scanOptions({
     roots,
@@ -57,7 +57,11 @@ async function scanSkills(args: Args, ctx: { signal: AbortSignal; progress: (t: 
     open_report: Boolean(args.open),
     no_open: !args.open,
   });
-  const progress = new TerminalProgress(ctx.progress, { plain: args.plain, quiet: args.json });
+  const progress = new TerminalProgress(ctx.progress, {
+    plain: args.plain,
+    quiet: args.json,
+    onStages: ctx.onStages,
+  });
   let run: Awaited<ReturnType<typeof runAudit>>;
   try {
     run = await runAudit(options, { progress: progress.call, signal: ctx.signal });

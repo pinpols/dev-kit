@@ -154,7 +154,7 @@ const scenarios: Scenario[] = [
   },
   {
     name: "narrow-mini-cat",
-    cols: 72,
+    cols: 84,
     node: (
       <WorkbenchView
         {...baseProps({
@@ -163,6 +163,60 @@ const scenarios: Scenario[] = [
       />
     ),
     expect: ["◕"],
+  },
+  {
+    name: "narrow-70-candidates",
+    cols: 70,
+    node: (
+      <WorkbenchView
+        {...baseProps({
+          buf: "/sk",
+          cursor: 3,
+          items: [
+            ["/skills", "Skills 安全审计"],
+            ["/skills scan", "盘点并扫描"],
+          ],
+          selected: 1,
+        })}
+      />
+    ),
+    expect: ["/skills scan", "↑↓ 选择"],
+  },
+  {
+    name: "minimal-48",
+    cols: 48,
+    node: (
+      <WorkbenchView
+        {...baseProps({
+          mascot: { ...mascot, enabled: true },
+        })}
+      />
+    ),
+    expect: ["❯", "Esc×2"],
+  },
+  {
+    name: "scan-stages",
+    cols: 100,
+    node: (
+      <WorkbenchView
+        {...baseProps({
+          runningTasks: [
+            task({
+              command: "/skills scan",
+              scanStages: [
+                { id: "discover", label: "资产发现", status: "done", detail: "12 个目录" },
+                { id: "dedup", label: "内容去重", status: "done", detail: "10 个独立资产" },
+                { id: "cache", label: "缓存检查", status: "done", detail: "4 个命中" },
+                { id: "scan", label: "双引擎扫描", status: "active", completed: 6, total: 12 },
+                { id: "summarize", label: "风险汇总", status: "pending" },
+                { id: "report", label: "报告生成", status: "pending" },
+              ],
+            }),
+          ],
+        })}
+      />
+    ),
+    expect: ["资产发现", "内容去重", "缓存检查", "双引擎扫描", "6/12", "风险汇总", "报告生成"],
   },
 ];
 

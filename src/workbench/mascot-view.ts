@@ -4,6 +4,7 @@
  * tree and the layout rules stay independently testable.
  */
 import { CAT_STAGE_WIDTH, type CatMood } from "./cat-frames.ts";
+import { deriveLayoutTier } from "./layout-tier.ts";
 
 export interface CatStage {
   mood: CatMood;
@@ -34,12 +35,13 @@ export function deriveCatStage(opts: {
         ? "idle"
         : (opts.moodOverride ??
           (opts.bufEmpty ? (opts.isSleeping ? "resting" : "idle") : "typing"));
+  const layout = deriveLayoutTier(opts.cols);
   const showCat =
     (opts.mascotEnabled || opts.isCatPicker) &&
-    opts.cols >= 78 &&
+    (layout.showFullMascot || (opts.isCatPicker && opts.cols >= 78)) &&
     (opts.visibleCount === 0 || opts.isCatPicker || opts.pendingConfirm);
   const showMiniCat =
-    opts.mascotEnabled && opts.cols < 78 && opts.visibleCount === 0 && !opts.pendingConfirm;
+    opts.mascotEnabled && layout.showMiniMascot && opts.visibleCount === 0 && !opts.pendingConfirm;
   const boxWidth = CAT_STAGE_WIDTH + 2;
   return {
     mood,

@@ -1,7 +1,20 @@
 /** A command owns its result; the outer dispatcher owns output and exit. */
 
+export interface ParseDiagnostic {
+  kind: "invalid_value" | "missing" | "conflict" | "unknown";
+  option?: string;
+  expected?: string;
+  suggestion?: string;
+}
+
 /** Only throw with fixed, safe-to-display messages. */
-export class UsageError extends Error {}
+export class UsageError extends Error {
+  readonly diagnostic?: ParseDiagnostic;
+  constructor(message: string, diagnostic?: ParseDiagnostic) {
+    super(message);
+    this.diagnostic = diagnostic;
+  }
+}
 
 export type Display = string | (() => string);
 

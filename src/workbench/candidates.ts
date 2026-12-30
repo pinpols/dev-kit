@@ -269,12 +269,13 @@ export function workbenchSuggestions(
   if (!startNode) return [0, new Map()];
 
   const prefixChar = hasSlash ? "/" : "";
-  const flat: Array<[string, string]> = [];
+  const flat: Array<{ entry: [string, string]; keywords: string }> = [];
   const collect = (node: Node, prefixParts: string[]) => {
     if (node.spec) {
       const cmd = `${prefixChar}${prefixParts.join(" ")}`;
       const badge = node.spec.mutates ? " [需 --yes]" : "";
-      flat.push([cmd, `${node.spec.summary}${badge}`]);
+      const kw = (node.spec.keywords ?? []).join(" ").toLowerCase();
+      flat.push({ entry: [cmd, `${node.spec.summary}${badge}`], keywords: kw });
       return;
     }
     for (const [name, child] of node.children) {
@@ -283,15 +284,24 @@ export function workbenchSuggestions(
   };
   collect(startNode, []);
   for (const [nav, desc] of Object.entries(NAV_HELP)) {
-    flat.push([`${prefixChar}${nav}`, desc]);
+    flat.push({ entry: [`${prefixChar}${nav}`, desc], keywords: "" });
   }
-  flat.push([`${prefixChar}tasks`, "查看/取消后台运行中的任务"]);
-  flat.push([
-    `${prefixChar}open`,
-    "用系统默认应用打开最新或指定编号报告（open [编号|html|md|csv|dir]）",
-  ]);
-  flat.push([`${prefixChar}cd`, "切换工作目录（报告默认保存到新目录）"]);
-  flat.push([`${prefixChar}pwd`, "显示当前工作目录"]);
+  flat.push({
+    entry: [`${prefixChar}tasks`, "查看/取消后台运行中的任务"],
+    keywords: "任务 后台 取消",
+  });
+  flat.push({
+    entry: [
+      `${prefixChar}open`,
+      "用系统默认应用打开最新或指定编号报告（open [编号|html|md|csv|dir]）",
+    ],
+    keywords: "打开 报告 预览 html md csv",
+  });
+  flat.push({
+    entry: [`${prefixChar}cd`, "切换工作目录（报告默认保存到新目录）"],
+    keywords: "目录 切换",
+  });
+  flat.push({ entry: [`${prefixChar}pwd`, "显示当前工作目录"], keywords: "目录 路径" });
 
   const canonical = (cmd: string) => (cmd.startsWith("/") ? cmd : `/${cmd}`);
   const scoreOf = (cmd: string) => usageScores?.get(canonical(cmd)) ?? 0;
@@ -301,26 +311,29 @@ export function workbenchSuggestions(
   if (query === "") {
     flat.sort(
       (a, b) =>
-        scoreOf(b[0]) - scoreOf(a[0]) ||
-        priorityRank(canonical(a[0])) - priorityRank(canonical(b[0])),
+        scoreOf(b.entry[0]) - scoreOf(a.entry[0]) ||
+        priorityRank(canonical(a.entry[0])) - priorityRank(canonical(b.entry[0])),
     );
-    return [replaceLen, new Map(flat)];
+    return [replaceLen, new Map(flat.map((f) => f.entry))];
   }
 
   // Match ranking:
   //   0) command prefix match
   //   1) command segment/token match (e.g. `unify` -> `skills unify check`)
-  //   2) fuzzy subsequence match (e.g. `skls` -> `skills ...`)
+  //   2) fuzzy subsequence match (e.g. `skls` -> `skills ...`) or explicit CommandSpec.keywords match
   //   3) description match (e.g. `整理` -> `skills unify check`, `快照` -> `storage backup`)
   const qTokens = query.split(/\s+/).filter(Boolean);
   const scored: Array<{ rank: number; entry: [string, string] }> = [];
-  for (const entry of flat) {
+  for (const item of flat) {
+    const { entry, keywords } = item;
     const hayNoSlash = canonical(entry[0]).slice(1).toLowerCase();
     const desc = entry[1].toLowerCase();
     if (hayNoSlash.startsWith(query)) {
       scored.push({ rank: 0, entry });
     } else if (qTokens.every((t) => hayNoSlash.includes(t))) {
       scored.push({ rank: 1, entry });
+    } else if (keywords && qTokens.every((t) => keywords.includes(t))) {
+      scored.push({ rank: 2, entry });
     } else {
       let qi = 0;
       const needle = query.replace(/\s+/g, "");

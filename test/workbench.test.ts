@@ -1,13 +1,24 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readdirSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Registry } from "../src/cli/registry.ts";
 import { append, type CommandSpec, flag, str } from "../src/cli/spec.ts";
+import { Database } from "../src/core/db.ts";
 import { result } from "../src/core/result.ts";
 import { candidates, suggestions } from "../src/workbench/candidates.ts";
 import { Session } from "../src/workbench/session.ts";
 import { shlexQuote, shlexSplit } from "../src/workbench/shlex.ts";
-import { windows } from "./helpers/platform.ts";
+import { isolatedHome, windows } from "./helpers/platform.ts";
 import { Pty } from "./helpers/pty.ts";
 
 const seen: Record<string, any>[] = [];
@@ -244,13 +255,20 @@ describe("session", () => {
 // ---- real program under a pseudo-terminal ---------------------------------
 
 const ptys: Pty[] = [];
+const tmpDirs: string[] = [];
 const open = (...a: ConstructorParameters<typeof Pty>) => {
   const p = new Pty(...a);
   ptys.push(p);
   return p;
 };
+const makeTempDir = (prefix: string): string => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tmpDirs.push(dir);
+  return dir;
+};
 afterEach(() => {
   for (const p of ptys.splice(0)) p.kill();
+  for (const d of tmpDirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
 // Bun's `terminal` (PTY) option needs a POSIX pseudo-terminal.
@@ -510,5 +528,278 @@ describe.skipIf(windows)("pseudo-terminal", () => {
 
     await p.type("/exit\r");
     expect(await p.exit()).toBe(0);
+  });
+
+  test("DEVKIT_BASIC=1 forces basic fallback on color TTY, cancels cleanly, restores on exact yes, isolates history", async () => {
+    const root = makeTempDir("devkit-basic-fallback-");
+    const snap = join(root, "valid-snap.db");
+    new Database(snap).open().close();
+    const home = join(root, "home");
+    mkdirSync(home, { recursive: true });
+
+    const p = open([], { NO_COLOR: "", TERM: "xterm-256color", DEVKIT_BASIC: "1" }, home);
+    await p.waitFor("DevKit · 本地工作台");
+    expect(p.output).not.toContain("直接输入命令");
+
+    // Confirm cancel via Ctrl-C leaves zero destination writes
+    const cancelledTarget = join(root, "cancelled.db");
+    let m = p.mark;
+    await p.type(`/storage restore --from ${snap} --db-path ${cancelledTarget} --yes\r`);
+    await p.waitFor("输入 yes 确认 [默认取消]", m);
+    await p.type("\x03");
+    await p.waitFor("[退出码 2]", m);
+    expect(existsSync(cancelledTarget)).toBe(false);
+
+    // Normal confirm via exact `yes` actually restores the valid snapshot
+    const restoredTarget = join(root, "restored.db");
+    m = p.mark;
+    await p.type(`/storage restore --from ${snap} --db-path ${restoredTarget} --yes\r`);
+    await p.waitFor("输入 yes 确认 [默认取消]", m);
+    await p.type("yes\r");
+    await p.waitFor("[退出码 0]", m);
+    expect(existsSync(restoredTarget)).toBe(true);
+
+    // Up-arrow must not recall sensitive args or confirmation input
+    m = p.mark;
+    await p.type("\x1b[A");
+    await Bun.sleep(250);
+    expect(p.output.slice(m)).not.toContain("storage");
+    expect(p.output.slice(m)).not.toContain("yes");
+
+    await p.type("/exit\r");
+    expect(await p.exit()).toBe(0);
+  });
+
+  test("direct mutating command on a TTY never prompts interactively (with or without --yes)", async () => {
+    const root = makeTempDir("devkit-direct-tty-");
+    const snap = join(root, "valid-snap.db");
+    new Database(snap).open().close();
+    const home = join(root, "home");
+    mkdirSync(home, { recursive: true });
+
+    const deniedTarget = join(root, "denied.db");
+    const pNo = open(["storage", "restore", "--from", snap, "--db-path", deniedTarget], {}, home);
+    expect(await pNo.exit()).toBe(2);
+    expect(pNo.output).not.toContain("输入 yes 确认");
+    expect(existsSync(deniedTarget)).toBe(false);
+
+    const okTarget = join(root, "direct-restored.db");
+    const pYes = open(
+      ["storage", "restore", "--from", snap, "--db-path", okTarget, "--yes"],
+      {},
+      home,
+    );
+    expect(await pYes.exit()).toBe(0);
+    expect(pYes.output).not.toContain("输入 yes 确认");
+    expect(existsSync(okTarget)).toBe(true);
+  });
+
+  test("Ctrl-C during active command execution aborts child process and recovers terminal in basic and Ink modes", async () => {
+    const root = makeTempDir("devkit-exec-interrupt-");
+    const binDir = join(root, "bin");
+    const skillsDir = join(root, "skills");
+    const skill = join(skillsDir, "demo");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, "SKILL.md"), "---\nname: demo\n---\n# demo\n");
+
+    const marker = join(root, "engine-started");
+    const fakeScanner = join(binDir, "skill-scanner");
+    writeFileSync(
+      fakeScanner,
+      `#!/bin/sh
+for a in "$@"; do
+  if [ "$a" = "--version" ]; then
+    echo "skill-scanner 2.3.3"
+    exit 0
+  fi
+done
+echo started > "${marker}"
+exec sleep 10
+`,
+    );
+    chmodSync(fakeScanner, 0o755);
+    const pathEnv = `${binDir}:${process.env.PATH ?? "/usr/bin:/bin"}`;
+
+    // 1. Basic fallback (DEVKIT_BASIC=1)
+    {
+      const home = join(root, "home-basic");
+      mkdirSync(home, { recursive: true });
+      const p = open(
+        [],
+        { NO_COLOR: "", TERM: "xterm-256color", DEVKIT_BASIC: "1", PATH: pathEnv },
+        home,
+      );
+      await p.waitFor("DevKit · 本地工作台");
+      const m = p.mark;
+      await p.type(
+        `/skills scan --engine cisco --no-db --extra ${skillsDir} --output-dir ${join(root, "out-basic")}\r`,
+      );
+      const t0 = Date.now();
+      while (!existsSync(marker) && Date.now() - t0 < 5000) await Bun.sleep(20);
+      expect(existsSync(marker)).toBe(true);
+
+      const tCtrlC = Date.now();
+      await p.type("\x03");
+      await p.waitFor("[退出码 130]", m, 5000);
+      expect(Date.now() - tCtrlC).toBeLessThan(4000);
+      await p.waitFor("❯", p.mark - 20, 5000);
+
+      const mRec = p.mark;
+      await p.type("/status\r");
+      await p.waitFor("[退出码 0]", mRec, 5000);
+      await p.waitFor("❯", p.mark - 20, 5000);
+      await p.type("/exit\r");
+      expect(await p.exit()).toBe(0);
+    }
+
+    // 2. Enhanced Ink workbench
+    {
+      rmSync(marker, { force: true });
+      const home = join(root, "home-ink");
+      mkdirSync(home, { recursive: true });
+      const p = open(
+        [],
+        { NO_COLOR: "", TERM: "xterm-256color", DEVKIT_BASIC: "", PATH: pathEnv },
+        home,
+      );
+      await p.waitFor("直接输入命令");
+      const m = p.mark;
+      const outInk = join(root, "out-ink");
+      await p.type(
+        `/skills scan --engine cisco --no-db --extra ${skillsDir} --output-dir ${outInk}`,
+      );
+      await p.waitFor("out-ink", m);
+      await Bun.sleep(100);
+      await p.type("\r");
+      const t0 = Date.now();
+      while (!existsSync(marker) && Date.now() - t0 < 5000) await Bun.sleep(20);
+      expect(existsSync(marker)).toBe(true);
+
+      const tCtrlC = Date.now();
+      await p.type("\x03");
+      await p.waitFor("取消", m, 5000);
+      expect(Date.now() - tCtrlC).toBeLessThan(4000);
+
+      // Edit abort with Ctrl-C + blank line must not replay + /status recovers cleanly
+      const mEdit = p.mark;
+      await p.type("/skills scan --extra /secret/path");
+      await p.waitFor("/secret/path", mEdit);
+      await p.type("\x03");
+      await Bun.sleep(150);
+      await p.type("\r");
+      await Bun.sleep(200);
+      expect(p.output.slice(mEdit)).not.toContain("完成");
+
+      const mRec = p.mark;
+      await p.type("/status");
+      await Bun.sleep(100);
+      await p.type("\r");
+      await p.waitFor("完成", mRec, 5000);
+      await p.type("/exit\r");
+      expect(await p.exit()).toBe(0);
+    }
+  });
+});
+
+describe("large JSON redirection and broken pipe (EPIPE)", () => {
+  setDefaultTimeout(30000);
+
+  test("large JSON (>100 KiB) redirects intact to file, keeps stderr isolated, and handles early EPIPE cleanly", async () => {
+    const root = makeTempDir("devkit-large-json-");
+    const home = join(root, "home");
+    const skillsDir = join(root, "skills");
+    const outDir = join(root, "reports");
+    mkdirSync(home, { recursive: true });
+    mkdirSync(skillsDir, { recursive: true });
+    mkdirSync(outDir, { recursive: true });
+
+    for (let i = 0; i < 100; i++) {
+      const sd = join(skillsDir, `syn-skill-${String(i).padStart(4, "0")}`);
+      mkdirSync(sd, { recursive: true });
+      writeFileSync(
+        join(sd, "SKILL.md"),
+        `---\nname: syn-skill-${String(i).padStart(4, "0")}\ndescription: synthetic ${i} ${"x".repeat(200)}\n---\n# Body ${i}\n`,
+      );
+    }
+
+    const mainPath = join(import.meta.dir, "../src/main.ts");
+    const env = isolatedHome(home, { CI: "" });
+    const argv = [
+      process.execPath,
+      mainPath,
+      "skills",
+      "scan",
+      "--inventory-only",
+      "--no-db",
+      "--json",
+      "--extra",
+      skillsDir,
+      "--output-dir",
+      outDir,
+    ];
+
+    // 1. Redirect stdout to file (>100 KiB, exceeding 64 KiB pipe buffer)
+    const jsonFile = join(root, "large.json");
+    const errFile = join(root, "large.err");
+    const rFile = Bun.spawn(argv, {
+      cwd: home,
+      env,
+      stdin: "ignore",
+      stdout: Bun.file(jsonFile),
+      stderr: Bun.file(errFile),
+    });
+    expect(await rFile.exited).toBe(0);
+    const rawJson = readFileSync(jsonFile, "utf8");
+    const rawErr = readFileSync(errFile, "utf8");
+    expect(Buffer.byteLength(rawJson, "utf8")).toBeGreaterThan(100_000);
+    expect(rawErr).toBe("");
+    const parsed = JSON.parse(rawJson) as { skills: unknown[] };
+    expect(parsed.skills).toHaveLength(100);
+
+    // 2. JSON failure emits valid JSON on stdout and diagnostics exclusively on stderr
+    const errProc = Bun.spawn(
+      [
+        process.execPath,
+        mainPath,
+        "storage",
+        "restore",
+        "--from",
+        join(root, "missing.db"),
+        "--db-path",
+        join(root, "never.db"),
+        "--json",
+      ],
+      { cwd: home, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+    );
+    const [errOut, errDiag, errCode] = await Promise.all([
+      new Response(errProc.stdout).text(),
+      new Response(errProc.stderr).text(),
+      errProc.exited,
+    ]);
+    expect(errCode).toBe(2);
+    expect(JSON.parse(errOut).code).toBe(2);
+    expect(errDiag).toContain("ERROR:");
+
+    // 3. Downstream early close (EPIPE) must not crash or emit unhandled EPIPE errors
+    if (!windows) {
+      const producer = Bun.spawn(argv, {
+        cwd: home,
+        env,
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const reader = producer.stdout.getReader();
+      const firstChunk = await reader.read();
+      expect((firstChunk.value?.byteLength ?? 0) > 0).toBe(true);
+      await reader.cancel();
+      const [prodErr, prodCode] = await Promise.all([
+        new Response(producer.stderr).text(),
+        producer.exited,
+      ]);
+      expect(prodCode).toBe(0);
+      expect(prodErr).toBe("");
+    }
   });
 });

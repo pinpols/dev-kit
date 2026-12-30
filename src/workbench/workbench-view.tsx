@@ -42,9 +42,10 @@ export function printWelcomeHeader(statusText: string | null, cwd: string): void
     `  ${sky("╭──╮")}  ${white("DevKit")} ${slate(`v${VERSION}`)}  ${muted("·")}  ${slate("多 Agent 安全与开发工作站中控台")}`,
     `  ${indigo("╰")}${sky("❯")}${white("_")}${indigo("╯")}  ${muted(tildePath(cwd))}`,
     `  ${border("─".repeat(barW))}`,
+    `  ${muted("常用:")} ${slate("/doctor")} ${muted("环境诊断 ·")} ${slate("/skills scan")} ${muted("Skills审计 ·")} ${slate("/agent auth")} ${muted("认证盘点 ·")} ${slate("/git overview")} ${muted("Git概览")}`,
   ];
   if (statusText) {
-    lines.push(`  ${muted(statusText)}`);
+    lines.push(`  ${muted("历史结果 ·")} ${muted(statusText)}`);
   }
   lines.push("");
   process.stdout.write(`${lines.join("\n")}\n`);
